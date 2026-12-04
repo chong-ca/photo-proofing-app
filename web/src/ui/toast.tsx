@@ -30,8 +30,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role={t.tone === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto max-w-md rounded-lg px-4 py-2 text-sm shadow-lg ${
-              t.tone === 'error' ? 'bg-red-600 text-white' : 'bg-neutral-900 text-white'
+            className={`pointer-events-auto max-w-md animate-sheet-in rounded-full px-5 py-2.5 text-sm font-medium shadow-xl ${
+              t.tone === 'error' ? 'bg-red-600 text-white' : 'bg-neutral-900/90 text-white backdrop-blur'
             }`}
           >
             {t.message}

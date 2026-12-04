@@ -30,10 +30,13 @@ export function PinGate({ token }: { token: string }) {
   }, [lockedUntil, locked, reset]);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 p-6">
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
       <div className="text-center">
-        <h1 className="text-xl font-semibold text-neutral-900">Album được bảo vệ</h1>
-        <p className="mt-1 text-sm text-neutral-600">Nhập mã PIN studio đã gửi kèm đường link.</p>
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-2xl" aria-hidden="true">
+          🔒
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">Album được bảo vệ</h1>
+        <p className="mt-1.5 text-sm text-neutral-500">Nhập mã PIN studio đã gửi kèm đường link.</p>
       </div>
       <form
         className="flex flex-col gap-3"
@@ -45,7 +48,7 @@ export function PinGate({ token }: { token: string }) {
         <label className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
           Mã PIN
           <input
-            className={`${input} text-center text-2xl tracking-[0.5em]`}
+            className={`${input} py-3.5 text-center text-2xl font-semibold tracking-[0.5em]`}
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
             inputMode="numeric"

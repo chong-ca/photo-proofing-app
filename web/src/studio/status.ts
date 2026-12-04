@@ -11,8 +11,17 @@ export const STATUS_LABEL: Record<AlbumStatus, string> = {
   DELIVERED: 'Đã giao',
 };
 
+export const STATUS_DOT: Record<AlbumStatus, string> = {
+  DRAFT: 'bg-neutral-400',
+  SENT: 'bg-sky-500',
+  SELECTING: 'bg-indigo-500',
+  SUBMITTED: 'bg-amber-500',
+  EDITING: 'bg-fuchsia-500',
+  DELIVERED: 'bg-emerald-500',
+};
+
 export const STATUS_TONE: Record<AlbumStatus, string> = {
-  DRAFT: 'bg-neutral-100 text-neutral-700',
+  DRAFT: 'bg-neutral-200/70 text-neutral-700',
   SENT: 'bg-sky-100 text-sky-800',
   SELECTING: 'bg-indigo-100 text-indigo-800',
   SUBMITTED: 'bg-amber-100 text-amber-900',

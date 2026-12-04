@@ -1,6 +1,7 @@
 import type { PublicAlbum } from '@proofing/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
+import { HeartIcon } from '../ui/icons';
 
 interface QuotaBarProps {
   album: PublicAlbum;
@@ -20,17 +21,18 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="pointer-events-auto flex w-full max-w-xl items-center gap-4 rounded-full bg-neutral-900/90 py-2 pl-5 pr-2 text-white shadow-2xl shadow-black/20 backdrop-blur-xl">
+          <HeartIcon filled width={20} height={20} className="shrink-0 text-rose-400" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-neutral-900" aria-live="polite">
-              Đã chọn <span className="text-lg font-semibold">{pickedCount}</span>
-              {quota !== null && <span className="text-neutral-500">/{quota}</span>} ảnh
-              {meId && <span className="text-neutral-500"> · bạn chọn {mine}</span>}
+            <p className="truncate text-sm text-white/70" aria-live="polite">
+              Đã chọn <span className="text-base font-semibold text-white">{pickedCount}</span>
+              {quota !== null && <span>/{quota}</span>} ảnh
+              {meId && <span className="hidden sm:inline"> · bạn chọn {mine}</span>}
             </p>
             {quota !== null && (
               <div
-                className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-200"
+                className="mt-1 h-1 overflow-hidden rounded-full bg-white/15"
                 role="progressbar"
                 aria-label="Số ảnh đã chọn so với giới hạn"
                 aria-valuemin={0}
@@ -38,18 +40,18 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
                 aria-valuenow={pickedCount}
               >
                 <div
-                  className={`h-full rounded-full ${pickedCount >= quota ? 'bg-emerald-500' : 'bg-rose-500'}`}
+                  className={`h-full rounded-full transition-[width] duration-500 ${pickedCount >= quota ? 'bg-emerald-400' : 'bg-rose-400'}`}
                   style={{ width: `${ratio * 100}%` }}
                 />
               </div>
             )}
           </div>
           {album.selectionOpen ? (
-            <button type="button" className={btn.primary} disabled={pickedCount === 0} onClick={onSubmit}>
+            <button type="button" className={btn.accent} disabled={pickedCount === 0} onClick={onSubmit}>
               Chốt
             </button>
           ) : (
-            <span className="text-sm font-medium text-neutral-500">
+            <span className="rounded-full bg-white/10 px-4 py-2.5 text-sm font-medium text-white/80">
               {album.closedReason === 'submitted' ? 'Đã chốt' : 'Đã khoá'}
             </span>
           )}
@@ -59,7 +61,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
       <Dialog open={confirming} title={`Chốt ${pickedCount} ảnh?`} onClose={onCancel} locked={submitting}>
         <div className="flex flex-col gap-2 text-sm text-neutral-700">
           {remaining !== null && remaining > 0 && (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-amber-900">
               Bạn còn được chọn thêm {remaining} ảnh nữa.
             </p>
           )}
@@ -72,7 +74,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
           <button type="button" className={btn.secondary} onClick={onCancel} disabled={submitting}>
             Xem lại
           </button>
-          <button type="button" className={btn.primary} onClick={onConfirm} disabled={submitting}>
+          <button type="button" className={btn.accent} onClick={onConfirm} disabled={submitting}>
             {submitting ? 'Đang chốt…' : 'Chốt và gửi studio'}
           </button>
         </div>

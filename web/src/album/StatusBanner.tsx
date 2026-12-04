@@ -44,16 +44,18 @@ export function StatusBanner({ album }: { album: PublicAlbum }) {
 }
 
 const TONES = {
-  info: 'bg-sky-50 text-sky-900 border-sky-200',
-  urgent: 'bg-amber-50 text-amber-900 border-amber-300',
-  warn: 'bg-red-50 text-red-900 border-red-200',
-  ok: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+  info: 'bg-sky-50 text-sky-900',
+  urgent: 'bg-amber-50 text-amber-900',
+  warn: 'bg-red-50 text-red-900',
+  ok: 'bg-emerald-50 text-emerald-900',
 };
 
 function Banner({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
   return (
-    <div role="status" className={`border-y px-4 py-2 text-center text-sm ${TONES[tone]}`}>
-      {children}
+    <div className="mx-auto max-w-[1600px] px-3 pt-4 sm:px-4">
+      <div role="status" className={`rounded-2xl px-4 py-3 text-center text-sm ${TONES[tone]}`}>
+        {children}
+      </div>
     </div>
   );
 }

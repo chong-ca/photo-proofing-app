@@ -12,14 +12,15 @@ export function SettingsPage() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: ({ signal }) => studioApi.settings(signal) });
   const tags = useQuery({ queryKey: tagPresetsKey, queryFn: ({ signal }) => studioApi.tagPresets(signal) });
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-8 px-4 py-6">
-      <section>
-        <h1 className="mb-3 text-xl font-semibold">Thông tin studio</h1>
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
+      <h1 className="text-3xl font-semibold tracking-tight">Cài đặt</h1>
+      <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+        <h2 className="mb-4 text-lg font-semibold tracking-tight">Thông tin studio</h2>
         {settings.data ? <StudioForm settings={settings.data} /> : <p className="text-sm text-neutral-500">Đang tải…</p>}
       </section>
-      <section>
-        <h2 className="mb-1 text-lg font-semibold">Tag góp ý nhanh</h2>
-        <p className="mb-3 text-sm text-neutral-600">Khách bấm chọn tag khi góp ý một ảnh, đỡ phải gõ. Thứ tự ở đây là thứ tự khách thấy.</p>
+      <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+        <h2 className="mb-1 text-lg font-semibold tracking-tight">Tag góp ý nhanh</h2>
+        <p className="mb-4 text-sm text-neutral-500">Khách bấm chọn tag khi góp ý một ảnh, đỡ phải gõ. Thứ tự ở đây là thứ tự khách thấy.</p>
         {tags.data ? <TagEditor initial={tags.data.labels} /> : <p className="text-sm text-neutral-500">Đang tải…</p>}
       </section>
     </main>
@@ -99,8 +100,8 @@ function TagEditor({ initial }: { initial: string[] }) {
     <div className="flex flex-col gap-3">
       <ul className="flex flex-col gap-1">
         {labels.map((label, i) => (
-          <li key={label} className="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm">
-            <span className="flex-1">{label}</span>
+          <li key={label} className="flex items-center gap-1 rounded-2xl bg-neutral-50 py-1 pl-4 pr-1 text-sm">
+            <span className="flex-1 font-medium">{label}</span>
             <button type="button" className={btn.ghost} aria-label={`Đưa ${label} lên`} disabled={i === 0} onClick={() => move(i, -1)}>
               ↑
             </button>

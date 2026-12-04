@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { PublicAlbum } from '@proofing/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
+import { HeartIcon } from '../ui/icons';
 import { NameForm } from './NameForm';
 
 const storageKey = (token: string) => `proofing:welcomed:${token}`;
@@ -40,14 +41,15 @@ export function WelcomeDialog({ token, album, state }: { token: string; album: P
   const quotaText = album.quota === null ? 'bao nhiêu ảnh tuỳ thích' : `tối đa ${album.quota} ảnh`;
   return (
     <Dialog open={state.open} title={`Chào mừng đến album “${album.title}”`} onClose={state.dismiss}>
-      <ol className="mb-4 flex list-decimal flex-col gap-1.5 pl-5 text-sm text-neutral-700">
-        <li>
-          Bấm dấu <span className="font-semibold">✓</span> ở góc ảnh để chọn, cả nhà được chọn {quotaText}.
-        </li>
-        <li>Mở ảnh để góp ý chỉnh sửa, có thể vẽ khoanh vùng lên ảnh.</li>
-        <li>
+      <ol className="mb-5 flex flex-col gap-3 text-sm text-neutral-700">
+        <Step n={1}>
+          Thả tim <HeartIcon filled width={14} height={14} className="inline -mt-0.5 text-rose-500" /> ở góc ảnh (hoặc chạm
+          đúp khi xem ảnh lớn) để chọn, cả nhà được chọn {quotaText}.
+        </Step>
+        <Step n={2}>Mở ảnh để góp ý chỉnh sửa, có thể vẽ khoanh vùng lên ảnh.</Step>
+        <Step n={3}>
           Chọn xong bấm <span className="font-semibold">Chốt</span> để gửi danh sách cho {album.studio.name}.
-        </li>
+        </Step>
       </ol>
       <NameForm
         token={token}
@@ -61,5 +63,16 @@ export function WelcomeDialog({ token, album, state }: { token: string; album: P
         }
       />
     </Dialog>
+  );
+}
+
+function Step({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
+        {n}
+      </span>
+      <span className="pt-0.5">{children}</span>
+    </li>
   );
 }

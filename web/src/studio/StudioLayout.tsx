@@ -37,13 +37,18 @@ export function StudioLayout() {
   }
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'}`;
+    `rounded-full px-3.5 py-1.5 text-sm font-medium transition ${isActive ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`;
   return (
     <div className="min-h-dvh bg-neutral-50">
-      <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2">
-          <span className="mr-2 truncate font-semibold text-neutral-900">{me.data.studio.name}</span>
-          <nav className="flex gap-1">
+      <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-sm font-semibold text-white" aria-hidden="true">
+              {me.data.studio.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="truncate font-semibold tracking-tight text-neutral-900">{me.data.studio.name}</span>
+          </span>
+          <nav className="flex gap-0.5 rounded-full bg-neutral-100 p-1">
             <NavLink to="/studio" end className={navClass}>
               Album
             </NavLink>

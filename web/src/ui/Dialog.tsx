@@ -27,7 +27,7 @@ export function Dialog({ open, title, onClose, children, locked = false }: Dialo
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-neutral-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !locked) onClose();
       }}
@@ -37,9 +37,10 @@ export function Dialog({ open, title, onClose, children, locked = false }: Dialo
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
+        className="max-h-[90dvh] w-full max-w-md animate-sheet-in overflow-y-auto rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
       >
-        <h2 id={titleId} className="mb-3 text-lg font-semibold text-neutral-900">
+        <div className="mx-auto -mt-2 mb-4 h-1 w-10 rounded-full bg-neutral-200 sm:hidden" aria-hidden="true" />
+        <h2 id={titleId} className="mb-3 text-lg font-semibold tracking-tight text-neutral-900">
           {title}
         </h2>
         {children}

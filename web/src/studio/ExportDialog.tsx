@@ -33,16 +33,16 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
     <Dialog open={open} title="Xuất danh sách ảnh" onClose={onClose}>
       <div className="flex flex-col gap-3 text-sm">
         <div className="flex flex-wrap gap-4">
-          <label className="flex items-center gap-1.5">
-            <input type="radio" checked={scope === 'picked'} onChange={() => setScope('picked')} />
+          <label className="flex items-center gap-2">
+            <input className="h-4 w-4 accent-neutral-900" type="radio" checked={scope === 'picked'} onChange={() => setScope('picked')} />
             Ảnh khách đã chọn ({album.pickedCount})
           </label>
-          <label className="flex items-center gap-1.5">
-            <input type="radio" checked={scope === 'all'} onChange={() => setScope('all')} />
+          <label className="flex items-center gap-2">
+            <input className="h-4 w-4 accent-neutral-900" type="radio" checked={scope === 'all'} onChange={() => setScope('all')} />
             Tất cả ({album.photoCount})
           </label>
-          <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={withExtension} onChange={(e) => setWithExtension(e.target.checked)} />
+          <label className="flex items-center gap-2">
+            <input className="h-4 w-4 accent-neutral-900" type="checkbox" checked={withExtension} onChange={(e) => setWithExtension(e.target.checked)} />
             Kèm đuôi file
           </label>
         </div>
@@ -52,7 +52,7 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
           <textarea
             readOnly
             aria-label="Chuỗi lọc Lightroom"
-            className="h-24 w-full rounded-lg border border-neutral-300 p-2 font-mono text-xs"
+            className="h-24 w-full rounded-2xl border border-neutral-200 bg-neutral-50 p-3 font-mono text-xs outline-none focus:border-neutral-900"
             value={filter}
             onFocus={(e) => e.currentTarget.select()}
           />

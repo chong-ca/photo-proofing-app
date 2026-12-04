@@ -6,8 +6,8 @@ import { errorMessage } from '../api/http';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useEscapeLayer } from '../ui/escape-stack';
-import { btn } from '../ui/button';
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../ui/icons';
+import { btn, input } from '../ui/button';
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, HeartIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { DrawingLayer } from '../album/DrawingLayer';
 import { formatDateTime } from '../album/deadline';
@@ -100,20 +100,20 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
   const showCompare = photo.edited !== null && compare;
 
   return (
-    <div role="dialog" aria-label={`Ảnh ${photo.fileName}`} className="fixed inset-0 z-40 flex flex-col bg-neutral-950 text-white md:flex-row">
+    <div role="dialog" aria-label={`Ảnh ${photo.fileName}`} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row">
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 px-3 py-2 text-sm">
-          <button type="button" aria-label="Đóng" className="rounded-full p-2 hover:bg-white/10" onClick={onClose}>
-            <CloseIcon />
+        <div className="flex items-center gap-2 px-3 py-3 text-sm">
+          <button type="button" aria-label="Đóng" className="rounded-full bg-white/10 p-2 transition hover:bg-white/20" onClick={onClose}>
+            <CloseIcon width={18} height={18} />
           </button>
-          <span className="truncate font-medium">{photo.fileName}</span>
+          <span className="truncate font-medium text-white/90">{photo.fileName}</span>
           {photo.edited && (
             <label className="ml-3 flex items-center gap-1.5 text-white/80">
-              <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
+              <input className="h-4 w-4 accent-rose-500" type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
               So sánh trước/sau
             </label>
           )}
-          <span className="ml-auto shrink-0 text-white/60">
+          <span className="ml-auto shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums text-white/70">
             {index + 1}/{order.length}
           </span>
         </div>
@@ -130,7 +130,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
               <img
                 src={photo.previewUrl}
                 alt={photo.fileName}
-                className="block max-h-[60dvh] max-w-full object-contain md:max-h-[calc(100dvh-6rem)]"
+                className="block max-h-[60dvh] max-w-full rounded-lg object-contain md:max-h-[calc(100dvh-6rem)]"
               />
               {shown?.drawing && <DrawingLayer strokes={shown.drawing} />}
             </div>
@@ -139,7 +139,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
             <button
               type="button"
               aria-label="Ảnh trước"
-              className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 hover:bg-black/60"
+              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20"
               onClick={() => onNavigate(prevId)}
             >
               <ChevronLeftIcon />
@@ -149,7 +149,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
             <button
               type="button"
               aria-label="Ảnh sau"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 hover:bg-black/60"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20"
               onClick={() => onNavigate(nextId)}
             >
               <ChevronRightIcon />
@@ -158,18 +158,19 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
         </div>
       </div>
 
-      <aside className="flex max-h-[40dvh] min-h-0 flex-col bg-white text-neutral-900 md:max-h-none md:w-96">
-        <div className="border-b border-neutral-200 px-4 py-3 text-sm">
+      <aside className="flex max-h-[40dvh] min-h-0 flex-col rounded-t-3xl bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
+        <div className="border-b border-neutral-100 px-5 py-4 text-sm">
           <p>
             {photo.pickedBy.length > 0 ? (
               <>
-                <span className="font-semibold text-rose-700">Đã chọn</span> bởi {photo.pickedBy.map((id) => names.get(id) ?? '?').join(', ')}
+                <HeartIcon filled width={14} height={14} className="-mt-0.5 mr-1 inline text-rose-500" />
+                <span className="font-semibold text-rose-600">Đã chọn</span> bởi {photo.pickedBy.map((id) => names.get(id) ?? '?').join(', ')}
               </>
             ) : (
               <span className="text-neutral-500">Khách chưa chọn ảnh này</span>
             )}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
               className={`${btn.secondary} py-1.5`}
@@ -184,13 +185,13 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
           </div>
         </div>
 
-        <ul className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-sm" aria-label="Góp ý">
-          {photoComments.length === 0 && <li className="text-neutral-500">Chưa có góp ý.</li>}
+        <ul className="min-h-0 flex-1 overflow-y-auto px-5 py-3 text-sm" aria-label="Góp ý">
+          {photoComments.length === 0 && <li className="text-neutral-400">Chưa có góp ý.</li>}
           {photoComments.map((c) => (
-            <li key={c.id} className={`mb-2 rounded-lg px-3 py-2 ${c.author.kind === 'studio' ? 'bg-rose-50' : 'bg-neutral-100'}`}>
+            <li key={c.id} className={`mb-2 rounded-2xl px-3.5 py-2.5 ${c.author.kind === 'studio' ? 'bg-rose-50' : 'bg-neutral-50'}`}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-semibold">{c.author.kind === 'studio' ? `${c.author.name} (studio)` : c.author.name}</span>
-                <time className="text-xs text-neutral-500" dateTime={c.createdAt}>
+                <time className="text-xs text-neutral-400" dateTime={c.createdAt}>
                   {formatDateTime(c.createdAt)}
                 </time>
               </div>
@@ -220,14 +221,14 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
         </ul>
 
         <form
-          className="flex gap-2 border-t border-neutral-200 px-4 py-3"
+          className="flex gap-2 border-t border-neutral-100 px-5 py-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (reply.trim()) addReply.mutate(reply.trim());
           }}
         >
           <input
-            className="min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            className={`${input} min-w-0 flex-1 rounded-full py-2 text-sm`}
             placeholder="Trả lời khách…"
             aria-label="Trả lời góp ý"
             value={reply}

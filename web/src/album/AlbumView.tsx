@@ -61,7 +61,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
   const openPhotoExists = openPhotoId !== null && album.photos.some((p) => p.id === openPhotoId);
 
   return (
-    <div className="min-h-dvh bg-neutral-50 pb-28">
+    <div className="min-h-dvh bg-white pb-28">
       <AlbumHeader token={token} album={album} onRename={() => setRenaming(true)} />
       <StatusBanner album={album} />
       <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />

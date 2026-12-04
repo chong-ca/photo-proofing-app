@@ -6,8 +6,9 @@ import { albumsKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { formatDateTime } from '../album/deadline';
+import { PlusIcon, SearchIcon } from '../ui/icons';
 import { useNow } from '../ui/use-now';
-import { STATUS_LABEL, STATUS_ORDER } from './status';
+import { STATUS_DOT, STATUS_LABEL, STATUS_ORDER } from './status';
 
 export function PipelinePage() {
   const [search, setSearch] = useState('');
@@ -24,27 +25,30 @@ export function PipelinePage() {
   }, [albums.data, search]);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-4">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold text-neutral-900">Album</h1>
-        <input
-          className={`${input} ml-auto max-w-xs py-2`}
-          type="search"
-          placeholder="Tìm theo tên hoặc mã album"
-          aria-label="Tìm album"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+    <main className="mx-auto max-w-7xl px-4 py-8">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Album</h1>
+        <div className="relative ml-auto w-full max-w-xs">
+          <SearchIcon width={16} height={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+          <input
+            className={`${input} rounded-full bg-white py-2 pl-10`}
+            type="search"
+            placeholder="Tìm theo tên hoặc mã album"
+            aria-label="Tìm album"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
         <Link to="/studio/albums/new" className={btn.primary}>
-          + Tạo album
+          <PlusIcon width={16} height={16} /> Tạo album
         </Link>
       </div>
 
       {albums.isPending && <p className="text-sm text-neutral-500">Đang tải album…</p>}
       {albums.isError && <p className="text-sm text-red-600">{errorMessage(albums.error)}</p>}
       {albums.data?.length === 0 && (
-        <div className="rounded-xl border border-dashed border-neutral-300 p-10 text-center">
-          <p className="mb-3 text-neutral-600">Chưa có album nào.</p>
+        <div className="rounded-3xl border-2 border-dashed border-neutral-200 bg-white p-14 text-center">
+          <p className="mb-4 text-neutral-500">Chưa có album nào.</p>
           <Link to="/studio/albums/new" className={btn.primary}>
             Tạo album đầu tiên
           </Link>
@@ -52,15 +56,16 @@ export function PipelinePage() {
       )}
 
       {albums.data && albums.data.length > 0 && (
-        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-4">
+        <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4">
           {STATUS_ORDER.map((status) => {
             const items = columns.get(status) ?? [];
             return (
-              <section key={status} aria-label={STATUS_LABEL[status]} className="w-72 shrink-0 snap-start rounded-xl bg-neutral-100 p-2">
-                <h2 className="mb-2 flex items-center justify-between px-1 text-sm font-semibold text-neutral-700">
-                  {STATUS_LABEL[status]} <span className="rounded-full bg-white px-2 text-xs">{items.length}</span>
+              <section key={status} aria-label={STATUS_LABEL[status]} className="w-72 shrink-0 snap-start">
+                <h2 className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold text-neutral-800">
+                  <span className={`h-2 w-2 rounded-full ${STATUS_DOT[status]}`} aria-hidden="true" />
+                  {STATUS_LABEL[status]} <span className="font-normal text-neutral-400">{items.length}</span>
                 </h2>
-                <ul className="flex flex-col gap-2">
+                <ul className="flex min-h-24 flex-col gap-3 rounded-3xl bg-neutral-100/70 p-2">
                   {items.map((a) => (
                     <li key={a.id}>
                       <AlbumCard album={a} now={now} />
@@ -82,14 +87,19 @@ function AlbumCard({ album, now }: { album: AlbumSummary; now: number }) {
     (album.status === 'SENT' || album.status === 'SELECTING') &&
     Date.parse(album.selectionDeadline) <= now;
   return (
-    <Link to={`/studio/albums/${album.id}`} className="block overflow-hidden rounded-lg bg-white shadow-sm hover:shadow">
-      <div className="aspect-[3/1] bg-neutral-200">
-        {album.coverUrl && <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+    <Link
+      to={`/studio/albums/${album.id}`}
+      className="group block overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-neutral-900/5 transition hover:-translate-y-0.5 hover:shadow-lg"
+    >
+      <div className="aspect-[16/9] overflow-hidden bg-neutral-100">
+        {album.coverUrl && (
+          <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+        )}
       </div>
-      <div className="p-2.5">
-        <p className="truncate font-medium text-neutral-900">{album.title}</p>
-        <p className="truncate text-xs text-neutral-500">{album.code}</p>
-        <p className="mt-1 text-xs text-neutral-700">
+      <div className="p-3.5">
+        <p className="truncate font-semibold tracking-tight text-neutral-900">{album.title}</p>
+        <p className="truncate text-xs text-neutral-400">{album.code}</p>
+        <p className="mt-2 text-xs text-neutral-600">
           {album.photoCount} ảnh · đã chọn {album.pickedCount}
           {album.quota !== null && `/${album.quota}`}
           {album.editedCount > 0 && ` · ${album.editedCount} bản sửa`}

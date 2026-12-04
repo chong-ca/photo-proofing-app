@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMMENT_BODY_MAX, DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@proofing/shared';
 import { albumKey, commentsKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
-import { btn } from '../ui/button';
+import { btn, input } from '../ui/button';
 import { PencilIcon, TrashIcon, UndoIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from './deadline';
@@ -73,25 +73,26 @@ export function CommentPanel(props: CommentPanelProps) {
 
   return (
     <section aria-label="Góp ý cho ảnh" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <h2 className="px-5 pt-4 text-sm font-semibold text-neutral-900">Góp ý</h2>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
         {comments.isPending && <p className="text-sm text-neutral-500">Đang tải góp ý…</p>}
         {comments.isError && <p className="text-sm text-red-600">{errorMessage(comments.error)}</p>}
-        {comments.data?.length === 0 && <p className="text-sm text-neutral-500">Chưa có góp ý cho ảnh này.</p>}
+        {comments.data?.length === 0 && <p className="text-sm text-neutral-400">Chưa có góp ý cho ảnh này.</p>}
         <ul className="flex flex-col gap-3">
           {comments.data?.map((c) => (
-            <li key={c.id} className="rounded-lg bg-neutral-100 px-3 py-2 text-sm">
+            <li key={c.id} className={`rounded-2xl px-3.5 py-2.5 text-sm ${c.author.kind === 'studio' ? 'bg-rose-50' : 'bg-neutral-50'}`}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className={`font-semibold ${c.author.kind === 'studio' ? 'text-rose-700' : 'text-neutral-900'}`}>
                   {c.author.name}
                 </span>
-                <time className="text-xs text-neutral-500" dateTime={c.createdAt}>
+                <time className="text-xs text-neutral-400" dateTime={c.createdAt}>
                   {formatDateTime(c.createdAt)}
                 </time>
               </div>
               {c.tags.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {c.tags.map((t) => (
-                    <span key={t} className="rounded-full bg-white px-2 py-0.5 text-xs text-neutral-700">
+                    <span key={t} className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 shadow-sm">
                       {t}
                     </span>
                   ))}
@@ -127,7 +128,7 @@ export function CommentPanel(props: CommentPanelProps) {
 
       {album.selectionOpen ? (
         <form
-          className="flex flex-col gap-2 border-t border-neutral-200 px-4 py-3"
+          className="flex flex-col gap-2.5 border-t border-neutral-100 px-5 py-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (!album.me) onNeedName();
@@ -142,8 +143,8 @@ export function CommentPanel(props: CommentPanelProps) {
                   type="button"
                   aria-pressed={tags.includes(t)}
                   onClick={() => toggleTag(t)}
-                  className={`rounded-full border px-2.5 py-1 text-xs ${
-                    tags.includes(t) ? 'border-rose-500 bg-rose-50 text-rose-700' : 'border-neutral-300 text-neutral-700'
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    tags.includes(t) ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
                 >
                   {t}
@@ -153,7 +154,7 @@ export function CommentPanel(props: CommentPanelProps) {
           )}
           <textarea
             aria-label="Nội dung góp ý"
-            className="min-h-16 w-full resize-none rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-rose-500"
+            className={`${input} min-h-16 resize-none text-sm`}
             placeholder="Góp ý chỉnh sửa cho ảnh này…"
             value={body}
             maxLength={COMMENT_BODY_MAX}
@@ -197,7 +198,7 @@ export function CommentPanel(props: CommentPanelProps) {
           </div>
         </form>
       ) : (
-        <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-500">Album đã khoá, không thêm góp ý được.</p>
+        <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-400">Album đã khoá, không thêm góp ý được.</p>
       )}
     </section>
   );

@@ -6,8 +6,9 @@ import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio'
 import { ApiError, errorMessage } from '../api/http';
 import { FullScreenMessage } from '../NotFoundPage';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { btn } from '../ui/button';
-import { ChatIcon, CheckIcon } from '../ui/icons';
+import { MasonryGrid } from '../ui/MasonryGrid';
+import { btn, chip } from '../ui/button';
+import { ChatIcon, ChevronLeftIcon, HeartIcon, LinkIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
 import { EditAlbumForm } from './AlbumForm';
@@ -161,17 +162,17 @@ export function AlbumDetailPage() {
   const pendingAction = confirm && confirm !== 'delete' ? confirm : null;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-4">
-      <Link to="/studio" className="text-sm text-neutral-500 hover:underline">
-        ← Danh sách album
+    <main className="mx-auto max-w-7xl px-4 py-6">
+      <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
+        <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
-      <div className="mt-1 flex flex-wrap items-start gap-3">
+      <div className="mt-3 flex flex-wrap items-start gap-4">
         <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-neutral-900">
+          <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight text-neutral-900">
             {data.title}
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
           </h1>
-          <p className="text-sm text-neutral-500">
+          <p className="mt-1.5 text-sm text-neutral-500">
             {data.code} · {data.photoCount} ảnh · khách chọn {data.pickedCount}
             {data.quota !== null && `/${data.quota}`} · {data.editedCount} bản sửa
             {data.selectionDeadline && ` · hạn chọn ${formatDateTime(data.selectionDeadline)}`}
@@ -184,7 +185,7 @@ export function AlbumDetailPage() {
         <div className="ml-auto flex flex-wrap gap-2">
           {data.status !== 'DRAFT' && (
             <button type="button" className={btn.secondary} onClick={() => void copyLink()}>
-              Copy link khách{data.hasPin ? ' (có PIN)' : ''}
+              <LinkIcon width={16} height={16} /> Copy link khách{data.hasPin ? ' (có PIN)' : ''}
             </button>
           )}
           {data.photoCount > 0 && (
@@ -207,7 +208,7 @@ export function AlbumDetailPage() {
         </div>
       </div>
 
-      <div role="tablist" className="mt-4 flex gap-1 border-b border-neutral-200">
+      <div role="tablist" className="mt-6 inline-flex gap-0.5 rounded-full bg-neutral-200/60 p-1">
         {(
           [
             ['photos', `Ảnh (${data.photoCount})`],
@@ -221,74 +222,93 @@ export function AlbumDetailPage() {
             role="tab"
             aria-selected={tab === value}
             onClick={() => setTab(value)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === value ? 'border-rose-600 font-semibold text-rose-700' : 'border-transparent text-neutral-600'}`}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${tab === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      <div className="py-4">
+      <div className="py-6">
         {tab === 'photos' && (
           <>
-            <div role="group" aria-label="Lọc ảnh" className="mb-3 flex flex-wrap gap-1">
+            <div role="group" aria-label="Lọc ảnh" className="mb-4 flex flex-wrap gap-1.5">
               {(Object.keys(FILTER_LABEL) as PhotoFilter[]).map((f) => (
                 <button
                   key={f}
                   type="button"
                   aria-pressed={filter === f}
                   onClick={() => setFilter(f)}
-                  className={`rounded-full px-3 py-1.5 text-sm ${filter === f ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-700'}`}
+                  className={chip(filter === f)}
                 >
-                  {FILTER_LABEL[f]} <span className="opacity-70">{data.photos.filter((p) => matches(p, f)).length}</span>
+                  {FILTER_LABEL[f]} <span className="text-xs opacity-60">{data.photos.filter((p) => matches(p, f)).length}</span>
                 </button>
               ))}
             </div>
             {visible.length === 0 ? (
-              <p className="py-10 text-center text-sm text-neutral-500">
+              <p className="py-16 text-center text-sm text-neutral-400">
                 {data.photoCount === 0 ? 'Album chưa có ảnh. Vào tab Upload để thêm ảnh.' : 'Không có ảnh nào khớp bộ lọc.'}
               </p>
             ) : (
-              <ul className="grid grid-cols-3 gap-1 sm:grid-cols-5 sm:gap-2 lg:grid-cols-8">
-                {visible.map((p) => (
-                  <li key={p.id} className="relative aspect-square overflow-hidden rounded bg-neutral-200">
+              <MasonryGrid
+                items={visible}
+                getKey={(p) => p.id}
+                columnWidth={200}
+                gap={8}
+                itemClassName="[content-visibility:auto]"
+                renderItem={(p) => (
+                  <div className="group relative h-full w-full overflow-hidden rounded-xl bg-neutral-200">
                     <button type="button" className="block h-full w-full" aria-label={`Xem ảnh ${p.fileName}`} onClick={() => setPhoto(p.id)}>
-                      <img src={p.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      <img
+                        src={p.thumbUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                      />
                     </button>
-                    <div className="pointer-events-none absolute inset-x-1 top-1 flex justify-between">
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-2 top-2 flex justify-between">
                       {p.pickedBy.length > 0 ? (
-                        <span className="flex items-center gap-0.5 rounded-full bg-rose-500 px-1.5 text-[11px] text-white" title="Khách đã chọn">
-                          <CheckIcon width={12} height={12} />
+                        <span
+                          className="flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-semibold text-white shadow"
+                          title="Khách đã chọn"
+                        >
+                          <HeartIcon filled width={11} height={11} />
                           {p.pickedBy.length > 1 && p.pickedBy.length}
                         </span>
                       ) : (
                         <span />
                       )}
-                      {p.edited && <span className="rounded bg-emerald-600 px-1.5 text-[11px] text-white">Đã sửa</span>}
+                      {p.edited && (
+                        <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">Đã sửa</span>
+                      )}
                     </div>
-                    <div className="pointer-events-none absolute inset-x-1 bottom-1 flex justify-between text-[11px] text-white">
-                      <span className="truncate rounded bg-black/60 px-1">{p.fileName}</span>
+                    <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 text-[11px] font-medium text-white">
+                      <span className="truncate">{p.fileName}</span>
                       {p.commentCount > 0 && (
-                        <span className="flex items-center gap-0.5 rounded bg-black/60 px-1">
-                          <ChatIcon width={12} height={12} />
+                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">
+                          <ChatIcon width={11} height={11} />
                           {p.commentCount}
                         </span>
                       )}
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  </div>
+                )}
+              />
             )}
           </>
         )}
         {tab === 'upload' && <UploadPanel album={data} />}
         {tab === 'settings' && (
           <div className="flex max-w-2xl flex-col gap-8">
-            <EditAlbumForm key={data.id} album={data} />
-            <section className="rounded-xl border border-red-200 p-4">
+            <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+              <EditAlbumForm key={data.id} album={data} />
+            </section>
+            <section className="rounded-3xl bg-red-50/60 p-6 ring-1 ring-red-100">
               <h2 className="font-semibold text-red-700">Xoá album</h2>
-              <p className="mb-2 text-sm text-neutral-600">Xoá toàn bộ ảnh, lượt chọn và góp ý. Link khách sẽ không mở được nữa.</p>
-              <button type="button" className={`${btn.secondary} border-red-300 text-red-700`} onClick={() => setConfirm('delete')}>
+              <p className="mb-4 mt-1 text-sm text-neutral-600">Xoá toàn bộ ảnh, lượt chọn và góp ý. Link khách sẽ không mở được nữa.</p>
+              <button type="button" className={`${btn.secondary} bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50`} onClick={() => setConfirm('delete')}>
                 Xoá album
               </button>
             </section>

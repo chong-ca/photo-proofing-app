@@ -291,6 +291,69 @@ describe('xem ảnh lớn', () => {
     expect(fake.callsTo('DELETE', '/picks')).toHaveLength(0);
   });
 
+  describe('chạm đúp để thả tim', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('double-click vào ảnh: thả tim; double-click lần nữa không bỏ tim', async () => {
+      const { viewer, fake } = await openFirst();
+      fireEvent.doubleClick(within(viewer).getByRole('img', { name: 'IMG_0001.jpg' }));
+      await waitFor(() => expect(within(viewer).getByRole('button', { name: /Đã chọn/ })).toBeInTheDocument());
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(1);
+
+      // Qua khỏi khoảng chống bắn trùng để chắc là lần double-click sau bị bỏ qua vì đã có tim, không phải vì quá nhanh.
+      const later = Date.now() + 1000;
+      vi.spyOn(Date, 'now').mockReturnValue(later);
+      fireEvent.doubleClick(within(viewer).getByRole('img', { name: 'IMG_0001.jpg' }));
+      expect(fake.callsTo('DELETE', '/picks')).toHaveLength(0);
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(1);
+    });
+
+    it('chạm đúp bằng ngón tay: thả tim một lần dù trình duyệt bắn thêm dblclick', async () => {
+      const { viewer, fake } = await openFirst();
+      const img = within(viewer).getByRole('img', { name: 'IMG_0001.jpg' });
+      for (let i = 0; i < 2; i++) {
+        fireEvent.pointerDown(img, { pointerType: 'touch', clientX: 100, clientY: 100 });
+        fireEvent.pointerUp(img, { pointerType: 'touch', clientX: 102, clientY: 101 });
+      }
+      await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(1));
+      fireEvent.doubleClick(img);
+      await waitFor(() => expect(within(viewer).getByRole('button', { name: /Đã chọn/ })).toBeInTheDocument());
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(1);
+      expect(fake.callsTo('DELETE', '/picks')).toHaveLength(0);
+    });
+
+    it('chạm 2 lần ở 2 chỗ xa nhau thì không phải chạm đúp', async () => {
+      const { viewer, fake } = await openFirst();
+      const img = within(viewer).getByRole('img', { name: 'IMG_0001.jpg' });
+      fireEvent.pointerDown(img, { pointerType: 'touch', clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(img, { pointerType: 'touch', clientX: 10, clientY: 10 });
+      fireEvent.pointerDown(img, { pointerType: 'touch', clientX: 200, clientY: 200 });
+      fireEvent.pointerUp(img, { pointerType: 'touch', clientX: 200, clientY: 200 });
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(0);
+    });
+
+    it('bấm nhanh 2 lần nút Ảnh sau không thả tim', async () => {
+      const { viewer, fake } = await openFirst();
+      fireEvent.doubleClick(within(viewer).getByRole('button', { name: 'Ảnh sau' }));
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(0);
+    });
+
+    it('đang vẽ thì double-click không thả tim', async () => {
+      const { viewer, fake } = await openFirst();
+      fireEvent.click(within(viewer).getByRole('button', { name: 'Vẽ lên ảnh' }));
+      fireEvent.doubleClick(within(viewer).getByRole('img', { name: 'IMG_0001.jpg' }));
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(0);
+    });
+
+    it('album đã khoá: double-click không thả tim', async () => {
+      const { fake } = setup({ closedReason: 'submitted' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
+      const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+      fireEvent.doubleClick(within(viewer).getByRole('img', { name: 'IMG_0001.jpg' }));
+      expect(fake.callsTo('PUT', '/picks')).toHaveLength(0);
+    });
+  });
+
   it('đang lọc Chưa chọn, chọn ảnh trong lightbox: ảnh không biến mất, vẫn chuyển tiếp được', async () => {
     const ctx = setup();
     ctx.fake.state.choosers.push({ id: 'ch-me', displayName: 'Tôi' });

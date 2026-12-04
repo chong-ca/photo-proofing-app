@@ -6,6 +6,7 @@ import { meKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
+import { HeartIcon } from '../ui/icons';
 
 function useAfterAuth() {
   const qc = useQueryClient();
@@ -25,7 +26,7 @@ export function LoginPage() {
   const login = useMutation({ mutationFn: studioApi.login, onSuccess: done });
 
   return (
-    <AuthShell title="Đăng nhập studio" footer={<>Chưa có tài khoản? <Link className="text-rose-600 hover:underline" to="/studio/register">Đăng ký</Link></>}>
+    <AuthShell title="Đăng nhập studio" footer={<>Chưa có tài khoản? <Link className="font-medium text-neutral-900 underline-offset-4 hover:underline" to="/studio/register">Đăng ký</Link></>}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -68,7 +69,7 @@ export function RegisterPage() {
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
 
   return (
-    <AuthShell title="Tạo tài khoản studio" footer={<>Đã có tài khoản? <Link className="text-rose-600 hover:underline" to="/studio/login">Đăng nhập</Link></>}>
+    <AuthShell title="Tạo tài khoản studio" footer={<>Đã có tài khoản? <Link className="font-medium text-neutral-900 underline-offset-4 hover:underline" to="/studio/login">Đăng nhập</Link></>}>
       <form
         className="flex flex-col gap-3"
         noValidate
@@ -103,17 +104,24 @@ export function RegisterPage() {
 
 function AuthShell({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 p-6">
-      <h1 className="text-center text-xl font-semibold text-neutral-900">{title}</h1>
-      {children}
-      <p className="text-center text-sm text-neutral-600">{footer}</p>
+    <main className="flex min-h-dvh items-center justify-center bg-neutral-50 p-4">
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-3xl bg-white p-8 shadow-xl shadow-neutral-900/5">
+        <div className="text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-neutral-900 text-white" aria-hidden="true">
+            <HeartIcon filled width={22} height={22} className="text-rose-400" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">{title}</h1>
+        </div>
+        {children}
+        <p className="text-center text-sm text-neutral-500">{footer}</p>
+      </div>
     </main>
   );
 }
 
 export function Field({ label, error, children, hint }: { label: string; error?: string | undefined; hint?: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
+    <label className="flex flex-col gap-1.5 text-sm font-medium text-neutral-700">
       {label}
       {children}
       {hint && !error && <span className="text-xs font-normal text-neutral-500">{hint}</span>}

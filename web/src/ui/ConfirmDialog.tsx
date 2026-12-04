@@ -23,7 +23,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, danger, bus
         </button>
         <button
           type="button"
-          className={danger ? `${btn.primary} bg-red-600 hover:bg-red-700` : btn.primary}
+          className={danger ? btn.danger : btn.primary}
           onClick={onConfirm}
           disabled={busy}
         >

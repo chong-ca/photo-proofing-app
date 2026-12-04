@@ -36,7 +36,7 @@ export function NameForm({ token, mode, initialName = '', submitLabel, onDone, s
         if (trimmed) mutation.mutate(trimmed);
       }}
     >
-      <label className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
+      <label className="flex flex-col gap-1.5 text-sm font-medium text-neutral-700">
         Tên của bạn
         <input
           className={input}

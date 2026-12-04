@@ -12,6 +12,7 @@ import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { fieldErrors, fromLocalInput, toLocalInput } from '../ui/form';
 import { useToast } from '../ui/toast';
+import { ChevronLeftIcon } from '../ui/icons';
 import { Field } from './AuthPages';
 
 type PinMode = 'keep' | 'set' | 'remove';
@@ -64,21 +65,23 @@ export function NewAlbumPage() {
     },
   });
   return (
-    <main className="mx-auto max-w-xl px-4 py-6">
-      <Link to="/studio" className="text-sm text-neutral-500 hover:underline">
-        ← Danh sách album
+    <main className="mx-auto max-w-2xl px-4 py-6">
+      <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
+        <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
-      <h1 className="mb-4 mt-1 text-xl font-semibold">Tạo album</h1>
-      <AlbumFormFields
-        submitLabel="Tạo album"
-        pending={create.isPending}
-        serverError={create.isError ? errorMessage(create.error) : null}
-        onSubmit={(f, setErrors) => {
-          const parsed = createAlbumRequestSchema.safeParse({ ...toBody(f), pin: f.pin.trim() || null });
-          if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
-          create.mutate(parsed.data);
-        }}
-      />
+      <h1 className="mb-6 mt-3 text-3xl font-semibold tracking-tight">Tạo album</h1>
+      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+        <AlbumFormFields
+          submitLabel="Tạo album"
+          pending={create.isPending}
+          serverError={create.isError ? errorMessage(create.error) : null}
+          onSubmit={(f, setErrors) => {
+            const parsed = createAlbumRequestSchema.safeParse({ ...toBody(f), pin: f.pin.trim() || null });
+            if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
+            create.mutate(parsed.data);
+          }}
+        />
+      </div>
     </main>
   );
 }
@@ -129,7 +132,7 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
   return (
     <form
       noValidate
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         setErrors({});
@@ -176,8 +179,8 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
                 ...(album.hasPin ? ([['remove', 'Bỏ PIN']] as const) : []),
               ] as const
             ).map(([mode, label]) => (
-              <label key={mode} className="flex items-center gap-1.5">
-                <input type="radio" name="pinMode" checked={form.pinMode === mode} onChange={() => set('pinMode')(mode)} />
+              <label key={mode} className="flex items-center gap-2">
+                <input className="h-4 w-4 accent-neutral-900" type="radio" name="pinMode" checked={form.pinMode === mode} onChange={() => set('pinMode')(mode)} />
                 {label}
               </label>
             ))}
@@ -200,8 +203,8 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
         )}
       </fieldset>
 
-      <label className="flex items-center gap-2 text-sm text-neutral-800">
-        <input type="checkbox" checked={form.allowDownload} onChange={(e) => set('allowDownload')(e.target.checked)} />
+      <label className="flex items-center gap-2.5 text-sm text-neutral-800">
+        <input className="h-4 w-4 accent-neutral-900" type="checkbox" checked={form.allowDownload} onChange={(e) => set('allowDownload')(e.target.checked)} />
         Cho khách tải ảnh về
       </label>
 

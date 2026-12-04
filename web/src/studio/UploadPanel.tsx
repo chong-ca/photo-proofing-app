@@ -4,6 +4,7 @@ import { ALLOWED_IMAGE_TYPES, type AlbumDetail } from '@proofing/shared';
 import { albumKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
+import { UploadIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { useUploader, type UploadKind } from './use-uploader';
 
@@ -38,7 +39,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
 
   return (
     <section className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Loại ảnh upload" className="flex gap-2">
+      <div role="radiogroup" aria-label="Loại ảnh upload" className="inline-flex w-fit gap-0.5 rounded-full bg-neutral-200/60 p-1">
         {(
           [
             ['ORIGINAL', 'Ảnh gốc cho khách chọn'],
@@ -51,7 +52,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
             role="radio"
             aria-checked={kind === value}
             onClick={() => setKind(value)}
-            className={`rounded-lg border px-3 py-2 text-sm ${kind === value ? 'border-rose-500 bg-rose-50 text-rose-700' : 'border-neutral-300'}`}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             {label}
           </button>
@@ -90,7 +91,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           </form>
         </div>
       ) : (
-        <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        <p className="rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Bản sửa tự ghép với ảnh gốc cùng tên (khác đuôi file vẫn được, vd IMG_0001.jpg ↔ IMG_0001.png). Upload lại cùng tên sẽ
           thay bản cũ. Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.
         </p>
@@ -107,12 +108,15 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           setDragging(false);
           addFiles(e.dataTransfer.files);
         }}
-        className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-center ${
-          dragging ? 'border-rose-500 bg-rose-50' : 'border-neutral-300 bg-white'
+        className={`flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed px-8 py-14 text-center transition ${
+          dragging ? 'border-neutral-900 bg-neutral-100' : 'border-neutral-200 bg-white'
         }`}
       >
-        <p className="text-sm text-neutral-700">Kéo thả ảnh vào đây (JPEG, PNG, WebP, tối đa 50MB/ảnh)</p>
-        <button type="button" className={btn.secondary} onClick={() => fileInput.current?.click()}>
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-600" aria-hidden="true">
+          <UploadIcon />
+        </span>
+        <p className="text-sm text-neutral-600">Kéo thả ảnh vào đây (JPEG, PNG, WebP, tối đa 50MB/ảnh)</p>
+        <button type="button" className={btn.primary} onClick={() => fileInput.current?.click()}>
           Chọn ảnh từ máy
         </button>
         <input
@@ -130,7 +134,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
       </div>
 
       {uploader.items.length > 0 && (
-        <div className="rounded-xl bg-white p-3">
+        <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5 p-4">
           <div className="mb-2 flex items-center gap-2 text-sm">
             <span aria-live="polite">
               Xong {done}/{uploader.items.length}
@@ -152,7 +156,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
                 ) : i.status === 'done' ? (
                   <span className="shrink-0 text-xs text-emerald-700">Xong</span>
                 ) : (
-                  <progress className="h-1.5 w-28 shrink-0" max={1} value={i.progress} aria-label={`Tiến độ ${i.file.name}`} />
+                  <progress className="h-1.5 w-28 shrink-0 accent-neutral-900" max={1} value={i.progress} aria-label={`Tiến độ ${i.file.name}`} />
                 )}
               </li>
             ))}
