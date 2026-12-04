@@ -10,3 +10,4 @@ playwright-report/
 .DS_Store
 server/src/generated/
 .vitest/
+sample_albums/

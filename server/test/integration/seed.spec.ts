@@ -1,6 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { SEED_ALBUM_CODE, SEED_OWNER_EMAIL, SEED_PHOTO_COUNT, seed } from '../../prisma/seed.js';
+import sharp from 'sharp';
+import { SEED_ALBUM_CODE, SEED_OWNER_EMAIL, SEED_PHOTO_COUNT, SEED_SAMPLE_ALBUM_CODE, seed } from '../../prisma/seed.js';
 import { thumbKey } from '../../src/storage/storage-keys.js';
 import { PhotoIngestService } from '../../src/albums/photo-ingest.service.js';
 import { createTestApp, type TestApp } from '../app.js';
@@ -82,5 +86,92 @@ describe('seed', () => {
     await seed(deps);
 
     expect(await t.prisma.photo.count({ where: { albumId } })).toBe(SEED_PHOTO_COUNT);
+  });
+});
+
+describe('album mẫu từ thư mục ảnh thật', () => {
+  let dir: string;
+  const jpeg = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: '#c08070' } }).jpeg().toBuffer();
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'seed-sample-'));
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function writeSamples() {
+    await writeFile(join(dir, 'B_ngang.jpg'), await jpeg(600, 400));
+    await writeFile(join(dir, 'A_doc.JPG'), await jpeg(400, 600));
+    await writeFile(join(dir, 'C_vuong.png'), await sharp({ create: { width: 300, height: 300, channels: 3, background: '#000' } }).png().toBuffer());
+    await writeFile(join(dir, '.DS_Store'), 'rác');
+    await writeFile(join(dir, 'ghi-chu.txt'), 'không phải ảnh');
+  }
+
+  const findSample = () => t.prisma.album.findFirst({ where: { code: SEED_SAMPLE_ALBUM_CODE } });
+  const getSample = () => t.prisma.album.findFirstOrThrow({ where: { code: SEED_SAMPLE_ALBUM_CODE } });
+
+  it('tạo album đang mở chọn với ảnh ngang/dọc/vuông đúng kích thước, bỏ qua file không phải ảnh', async () => {
+    await writeSamples();
+    const result = await seed(deps, undefined, { sampleDir: dir });
+
+    const album = await getSample();
+    expect(album).toMatchObject({ status: 'SELECTING', publicToken: result.sample?.publicToken });
+    const photos = await t.prisma.photo.findMany({ where: { albumId: album.id }, orderBy: { fileName: 'asc' } });
+    expect(photos.map((p) => [p.fileName, p.width, p.height])).toEqual([
+      ['A_doc.JPG', 400, 600],
+      ['B_ngang.jpg', 600, 400],
+      ['C_vuong.png', 300, 300],
+    ]);
+    expect(album.coverPhotoId).toBe(photos[0]?.id);
+    expect(await t.storage.headSize(thumbKey(album.id, photos[1]?.id ?? '', 480))).toBeGreaterThan(0);
+    // Album demo cũ không bị ảnh hưởng.
+    expect(await t.prisma.photo.count({ where: { album: { code: SEED_ALBUM_CODE } } })).toBe(SEED_PHOTO_COUNT);
+  });
+
+  it('một file ảnh hỏng: cảnh báo và bỏ qua, các ảnh còn lại vẫn vào album', async () => {
+    await writeSamples();
+    await writeFile(join(dir, 'D_hong.jpg'), 'không phải jpeg');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await seed(deps, undefined, { sampleDir: dir });
+
+    const album = await getSample();
+    expect(await t.prisma.photo.count({ where: { albumId: album.id } })).toBe(3);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('D_hong.jpg'));
+  });
+
+  it('chạy lại không nhân bản ảnh, giữ nguyên publicToken; thêm file mới thì bù vào', async () => {
+    await writeSamples();
+    const first = await seed(deps, undefined, { sampleDir: dir });
+    await writeFile(join(dir, 'E_moi.jpg'), await jpeg(500, 500));
+
+    const second = await seed(deps, undefined, { sampleDir: dir });
+
+    expect(second.sample).toEqual(first.sample);
+    const album = await getSample();
+    expect(await t.prisma.photo.count({ where: { albumId: album.id } })).toBe(4);
+  });
+
+  it.each([
+    ['thư mục rỗng', () => Promise.resolve(dir)],
+    ['thư mục không tồn tại', () => Promise.resolve(join(dir, 'khong-co'))],
+    ['chỉ có file không phải ảnh', async () => {
+      await writeFile(join(dir, 'ghi-chu.txt'), 'x');
+      return dir;
+    }],
+  ])('%s: không tạo album mẫu, album demo vẫn đủ ảnh', async (_label, makeDir) => {
+    const result = await seed(deps, undefined, { sampleDir: await makeDir() });
+    expect(result.sample).toBeUndefined();
+    expect(await findSample()).toBeNull();
+    expect(await t.prisma.photo.count()).toBe(SEED_PHOTO_COUNT);
+  });
+
+  it('không truyền sampleDir thì seed như cũ', async () => {
+    const result = await seed(deps);
+    expect(result.sample).toBeUndefined();
+    expect(await findSample()).toBeNull();
   });
 });

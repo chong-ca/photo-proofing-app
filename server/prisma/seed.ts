@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readdir, readFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { loadEnv } from '../src/config/env.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -15,6 +17,14 @@ export const SEED_STUDIO_SLUG = 'studio-demo';
 export const SEED_OWNER_EMAIL = 'owner@studio-demo.local';
 export const SEED_ALBUM_CODE = 'DEMO-DH-01';
 export const SEED_PHOTO_COUNT = 30;
+export const SEED_SAMPLE_ALBUM_CODE = 'DEMO-SAMPLE-01';
+
+const SAMPLE_CONTENT_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
 
 const TAG_PRESETS = ['Làm mịn da', 'Xoá người thừa', 'Chỉnh sáng', 'In khổ lớn', 'Giữ màu gốc'];
 
@@ -41,10 +51,17 @@ export function seedHasExif(i: number): boolean {
  * Chạy lại an toàn: bản ghi đã có được giữ nguyên (không đè thay đổi tay), ảnh thiếu được tạo bù.
  * `ownerPassword` vắng thì không tạo tài khoản đăng nhập.
  */
+export interface SeededAlbum {
+  albumId: string;
+  publicToken: string;
+}
+
 export async function seed(
-  { prisma, storage, ingestion }: SeedDeps,
+  deps: SeedDeps,
   ownerPassword?: string,
-): Promise<{ albumId: string; publicToken: string }> {
+  options: { sampleDir?: string } = {},
+): Promise<SeededAlbum & { sample?: SeededAlbum }> {
+  const { prisma, storage, ingestion } = deps;
   const { album, folderId } = await prisma.$transaction(async (tx) => {
     const studio = await tx.studio.upsert({
       where: { slug: SEED_STUDIO_SLUG },
@@ -117,6 +134,68 @@ export async function seed(
     await prisma.album.update({ where: { id: album.id }, data: { coverPhotoId: first.id } });
   }
 
+  const sample = options.sampleDir ? await seedSampleAlbum(deps, album.studioId, options.sampleDir) : undefined;
+  return { albumId: album.id, publicToken: album.publicToken, ...(sample ? { sample } : {}) };
+}
+
+/**
+ * Album thứ hai dùng ảnh thật trên máy dev (không commit), để xem giao diện với ảnh chụp thật.
+ * Thư mục không có hoặc không có ảnh thì bỏ qua, seed vẫn chạy như máy không có ảnh mẫu.
+ */
+async function seedSampleAlbum(
+  { prisma, storage, ingestion }: SeedDeps,
+  studioId: string,
+  dir: string,
+): Promise<SeededAlbum | undefined> {
+  const files = existsSync(dir)
+    ? (await readdir(dir)).filter((f) => !f.startsWith('.') && extname(f).toLowerCase() in SAMPLE_CONTENT_TYPES).sort()
+    : [];
+  if (files.length === 0) return undefined;
+
+  const { album, folderId } = await prisma.$transaction(async (tx) => {
+    const now = Date.now();
+    const album = await tx.album.upsert({
+      where: { studioId_code: { studioId, code: SEED_SAMPLE_ALBUM_CODE } },
+      update: {},
+      create: {
+        studioId,
+        code: SEED_SAMPLE_ALBUM_CODE,
+        title: 'Album mẫu (ảnh thật)',
+        status: 'SELECTING',
+        quota: 40,
+        selectionDeadline: new Date(now + 14 * DAY_MS),
+        storageExpiresAt: new Date(now + 180 * DAY_MS),
+        publicToken: randomBytes(24).toString('base64url'),
+      },
+    });
+    const folder = await tx.folder.upsert({
+      where: { albumId_name: { albumId: album.id, name: DEFAULT_FOLDER_NAME } },
+      update: {},
+      create: { albumId: album.id, name: DEFAULT_FOLDER_NAME },
+    });
+    return { album, folderId: folder.id };
+  });
+
+  const existing = new Set(
+    (await prisma.photo.findMany({ where: { folderId }, select: { fileName: true } })).map((p) => p.fileName),
+  );
+  for (const fileName of files) {
+    if (existing.has(fileName)) continue;
+    const key = `${originalsPrefix(album.id)}sample-${fileName}`;
+    try {
+      await storage.put(key, await readFile(join(dir, fileName)), SAMPLE_CONTENT_TYPES[extname(fileName).toLowerCase()] ?? 'image/jpeg');
+      const result = await ingestion.ingest({ albumId: album.id, folderId, fileName, key });
+      if (result.kind !== 'created' && result.kind !== 'existing') throw new Error(result.kind);
+    } catch (err) {
+      // Một ảnh hỏng trong thư mục mẫu không đáng làm hỏng cả lượt seed hàng trăm ảnh.
+      console.warn(`Bỏ qua ảnh mẫu ${fileName}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (album.coverPhotoId === null) {
+    const first = await prisma.photo.findFirst({ where: { albumId: album.id }, orderBy: { fileName: 'asc' } });
+    if (first) await prisma.album.update({ where: { id: album.id }, data: { coverPhotoId: first.id } });
+  }
   return { albumId: album.id, publicToken: album.publicToken };
 }
 
@@ -152,8 +231,10 @@ async function main(): Promise<void> {
   const ingestion = new PhotoIngestService(prisma, storage);
   try {
     await storage.ensureBucket([`http://localhost:${process.env.WEB_PORT ?? 4101}`]);
-    const { publicToken } = await seed({ prisma, storage, ingestion }, process.env.SEED_OWNER_PASSWORD);
+    const sampleDir = fileURLToPath(new URL('../../sample_albums', import.meta.url));
+    const { publicToken, sample } = await seed({ prisma, storage, ingestion }, process.env.SEED_OWNER_PASSWORD, { sampleDir });
     console.log(`Seed xong. Đăng nhập: ${SEED_OWNER_EMAIL}. Link khách: /a/${publicToken}`);
+    if (sample) console.log(`Album mẫu ảnh thật: /a/${sample.publicToken}`);
   } finally {
     await prisma.$disconnect();
   }
