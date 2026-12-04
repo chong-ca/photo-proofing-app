@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { tagPresetsSchema, updateStudioRequestSchema } from './studio.js';
+import { presignLogoRequestSchema, tagPresetsSchema, updateStudioRequestSchema } from './studio.js';
+import { createAlbumRequestSchema } from './album.js';
 import { finalizeUploadRequestSchema, presignUploadRequestSchema } from './upload.js';
 
 describe('updateStudioRequestSchema', () => {
@@ -19,6 +20,65 @@ describe('updateStudioRequestSchema', () => {
   it('không gửi gì thì lỗi; tên rỗng thì lỗi', () => {
     expect(updateStudioRequestSchema.safeParse({}).success).toBe(false);
     expect(updateStudioRequestSchema.safeParse({ name: '  ' }).success).toBe(false);
+  });
+});
+
+describe('updateStudioRequestSchema: thông tin liên hệ và màu', () => {
+  it('website thiếu https:// thì tự thêm; giữ nguyên http/https', () => {
+    expect(updateStudioRequestSchema.parse({ website: 'studio.vn' })).toEqual({ website: 'https://studio.vn' });
+    expect(updateStudioRequestSchema.parse({ website: 'http://studio.vn/album' })).toEqual({ website: 'http://studio.vn/album' });
+    expect(updateStudioRequestSchema.parse({ website: ' https://www.studio.vn ' })).toEqual({ website: 'https://www.studio.vn' });
+  });
+
+  it.each(['abc', 'ftp://studio.vn', 'javascript:alert(1)', 'https://', 'studio .vn'])('từ chối website %s', (website) => {
+    expect(updateStudioRequestSchema.safeParse({ website }).success).toBe(false);
+  });
+
+  it('email hợp lệ; sai định dạng thì lỗi', () => {
+    expect(updateStudioRequestSchema.parse({ email: ' lienhe@studio.vn ' })).toEqual({ email: 'lienhe@studio.vn' });
+    expect(updateStudioRequestSchema.safeParse({ email: 'lienhe@' }).success).toBe(false);
+    expect(updateStudioRequestSchema.safeParse({ email: 'khong-phai-email' }).success).toBe(false);
+  });
+
+  it('địa chỉ tối đa 255 ký tự', () => {
+    expect(updateStudioRequestSchema.parse({ address: ' 12 Lê Lợi, Q1 ' })).toEqual({ address: '12 Lê Lợi, Q1' });
+    expect(updateStudioRequestSchema.safeParse({ address: 'a'.repeat(256) }).success).toBe(false);
+  });
+
+  it('màu #rrggbb, chuyển về chữ thường; sai dạng thì lỗi', () => {
+    expect(updateStudioRequestSchema.parse({ primaryColor: '#E11D48' })).toEqual({ primaryColor: '#e11d48' });
+    for (const bad of ['e11d48', '#e11', '#e11d48ff', 'red', '#gggggg']) {
+      expect(updateStudioRequestSchema.safeParse({ primaryColor: bad }).success).toBe(false);
+    }
+  });
+
+  it('chuỗi rỗng hoặc null là xoá giá trị', () => {
+    expect(updateStudioRequestSchema.parse({ address: '', website: '', email: '', primaryColor: '' })).toEqual({
+      address: null,
+      website: null,
+      email: null,
+      primaryColor: null,
+    });
+    expect(updateStudioRequestSchema.parse({ website: null, primaryColor: null })).toEqual({ website: null, primaryColor: null });
+  });
+});
+
+describe('presignLogoRequestSchema', () => {
+  it('nhận JPEG/PNG/WebP tới đúng 2MB', () => {
+    expect(presignLogoRequestSchema.safeParse({ contentType: 'image/png', sizeBytes: 2 * 1024 * 1024 }).success).toBe(true);
+  });
+
+  it('từ chối file quá 2MB, rỗng hoặc sai định dạng', () => {
+    expect(presignLogoRequestSchema.safeParse({ contentType: 'image/png', sizeBytes: 2 * 1024 * 1024 + 1 }).success).toBe(false);
+    expect(presignLogoRequestSchema.safeParse({ contentType: 'image/png', sizeBytes: 0 }).success).toBe(false);
+    expect(presignLogoRequestSchema.safeParse({ contentType: 'image/svg+xml', sizeBytes: 100 }).success).toBe(false);
+  });
+});
+
+describe('createAlbumRequestSchema: hạn lưu trữ', () => {
+  it('không gửi thì để server đặt mặc định; null là không hết hạn', () => {
+    expect(createAlbumRequestSchema.parse({ code: 'A', title: 'B' }).storageExpiresAt).toBeUndefined();
+    expect(createAlbumRequestSchema.parse({ code: 'A', title: 'B', storageExpiresAt: null }).storageExpiresAt).toBeNull();
   });
 });
 

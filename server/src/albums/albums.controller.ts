@@ -25,6 +25,7 @@ import {
   type AlbumSummary,
   type Comment,
   type Folder,
+  type NextAlbumCode,
   type Photo,
   type PresignUploadResponse,
   type SessionUser,
@@ -53,12 +54,18 @@ export class AlbumsController {
     return this.albums.list(user.studio.id, status);
   }
 
+  // Khai báo trước ':albumId' để "next-code" không bị hiểu là id album.
+  @Get('next-code')
+  async nextCode(@CurrentUser() user: SessionUser): Promise<NextAlbumCode> {
+    return { code: await this.albums.nextCode(user.studio.id, new Date()) };
+  }
+
   @Post()
   create(
     @CurrentUser() user: SessionUser,
     @Body(new ZodValidationPipe(createAlbumRequestSchema)) body: z.output<typeof createAlbumRequestSchema>,
   ): Promise<AlbumDetail> {
-    return this.albums.create(user.studio.id, body);
+    return this.albums.create(user.studio.id, body, new Date());
   }
 
   @Get(':albumId')
@@ -85,6 +92,12 @@ export class AlbumsController {
   @HttpCode(200)
   send(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
     return this.albums.send(user.studio.id, albumId);
+  }
+
+  @Post(':albumId/lock')
+  @HttpCode(200)
+  lock(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
+    return this.albums.lock(user.studio.id, albumId);
   }
 
   @Post(':albumId/unlock')

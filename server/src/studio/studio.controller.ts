@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Patch, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import type { z } from 'zod';
 import {
+  presignLogoRequestSchema,
+  setLogoRequestSchema,
   tagPresetsSchema,
   updateStudioRequestSchema,
+  type PresignLogoResponse,
   type SessionUser,
   type StudioSettings,
   type TagPresets,
@@ -27,6 +30,28 @@ export class StudioController {
     @Body(new ZodValidationPipe(updateStudioRequestSchema)) body: z.output<typeof updateStudioRequestSchema>,
   ): Promise<StudioSettings> {
     return this.studio.update(user.studio.id, body);
+  }
+
+  @Post('logo/upload')
+  @HttpCode(200)
+  presignLogo(
+    @CurrentUser() user: SessionUser,
+    @Body(new ZodValidationPipe(presignLogoRequestSchema)) body: z.output<typeof presignLogoRequestSchema>,
+  ): Promise<PresignLogoResponse> {
+    return this.studio.presignLogo(user.studio.id, body);
+  }
+
+  @Put('logo')
+  setLogo(
+    @CurrentUser() user: SessionUser,
+    @Body(new ZodValidationPipe(setLogoRequestSchema)) body: z.output<typeof setLogoRequestSchema>,
+  ): Promise<StudioSettings> {
+    return this.studio.setLogo(user.studio.id, body.key);
+  }
+
+  @Delete('logo')
+  removeLogo(@CurrentUser() user: SessionUser): Promise<StudioSettings> {
+    return this.studio.removeLogo(user.studio.id);
   }
 
   @Get('tag-presets')

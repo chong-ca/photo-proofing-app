@@ -20,7 +20,7 @@ const photo = (id: string, pickedBy: string[] = []): PublicPhoto => ({
 function album(photos: PublicPhoto[], quota: number | null): PublicAlbum {
   return {
     title: 't',
-    studio: { name: 's', phone: null },
+    studio: { name: 's', phone: null, address: null, website: null, email: null, primaryColor: null, logoUrl: null },
     status: 'SELECTING',
     quota,
     selectionDeadline: null,

@@ -11,6 +11,8 @@ import { NameForm } from './NameForm';
 import { PhotoGrid } from './PhotoGrid';
 import { QuotaBar } from './QuotaBar';
 import { StatusBanner } from './StatusBanner';
+import { StudioFooter } from './StudioFooter';
+import { useBrandColor } from '../ui/brand';
 import { WelcomeDialog, useWelcome } from './WelcomeDialog';
 import { applyPhotoQuery, DEFAULT_QUERY, type PhotoQuery } from './photo-filters';
 import { useAlbumActions } from './use-album-actions';
@@ -23,6 +25,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
   const [lightboxOrder, setLightboxOrder] = useState<string[] | null>(null);
   const actions = useAlbumActions(token, album);
   const welcome = useWelcome(token, album);
+  useBrandColor(album.studio.primaryColor);
 
   const meId = album.me?.id ?? null;
   const visible = useMemo(() => applyPhotoQuery(album.photos, query, meId), [album.photos, query, meId]);
@@ -73,6 +76,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
       <StatusBanner album={album} />
       <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
       <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
+      <StudioFooter studio={album.studio} />
       <QuotaBar
         album={album}
         onSubmit={actions.requestSubmit}

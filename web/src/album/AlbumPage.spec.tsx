@@ -486,6 +486,59 @@ describe('lightbox kiểu mạng xã hội', () => {
     expect(within(viewer).getByRole('button', { name: 'Chọn ảnh' })).toHaveTextContent('');
   });
 
+  it('Enter gửi góp ý; Shift+Enter và Enter lúc đang gõ dấu (IME) thì không gửi', async () => {
+    const { viewer, fake } = await openFirst();
+    openComments(viewer);
+    const box = within(viewer).getByLabelText('Nội dung góp ý');
+    fireEvent.change(box, { target: { value: 'Sáng hơn' } });
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(fake.callsTo('POST', '/photos')).toHaveLength(0);
+
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await within(viewer).findByText('Sáng hơn')).toBeInTheDocument();
+    expect(fake.callsTo('POST', '/photos')).toHaveLength(1);
+  });
+
+  it('Enter khi ô trống không gửi gì', async () => {
+    const { viewer, fake } = await openFirst();
+    openComments(viewer);
+    fireEvent.keyDown(within(viewer).getByLabelText('Nội dung góp ý'), { key: 'Enter' });
+    expect(fake.callsTo('POST', '/photos')).toHaveLength(0);
+  });
+
+  it('nút vẽ nằm ở hàng icon ngoài: bấm thì bật vẽ và mở luôn khung góp ý', async () => {
+    const { viewer } = await openFirst();
+    expect(within(viewer).queryByLabelText('Nội dung góp ý')).not.toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Vẽ lên ảnh' }));
+    expect(within(viewer).getByRole('img', { name: 'Vùng vẽ ghi chú lên ảnh' })).toBeInTheDocument();
+    expect(within(viewer).getByLabelText('Nội dung góp ý')).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Xong vẽ' }));
+    expect(within(viewer).queryByRole('img', { name: 'Vùng vẽ ghi chú lên ảnh' })).not.toBeInTheDocument();
+  });
+
+  it('album đã khoá: không có nút vẽ', async () => {
+    setup({ closedReason: 'submitted' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    expect(within(viewer).queryByRole('button', { name: 'Vẽ lên ảnh' })).not.toBeInTheDocument();
+  });
+
+  it('chuyển ảnh: hiện ảnh nhỏ (đã có sẵn) trong lúc ảnh lớn đang tải để không nháy', async () => {
+    const { viewer } = await openFirst();
+    const placeholder = within(viewer).getByTestId('preview-placeholder');
+    expect(placeholder).toHaveAttribute('src', '/thumb/1.webp');
+    const big = within(viewer).getByRole('img', { name: 'IMG_0001.jpg' });
+    expect(big).toHaveClass('opacity-0');
+    fireEvent.load(big);
+    expect(within(viewer).queryByTestId('preview-placeholder')).not.toBeInTheDocument();
+    expect(big).toHaveClass('opacity-100');
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    const next = await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    expect(within(next).getByTestId('preview-placeholder')).toHaveAttribute('src', '/thumb/2.webp');
+  });
+
   it('nút + phóng to từng nấc, tối đa 400%; nút − và mức % đưa về 100%', async () => {
     const { viewer } = await openFirst();
     const zoomIn = within(viewer).getByRole('button', { name: 'Phóng to' });
@@ -663,5 +716,52 @@ describe('album đã giao ảnh chỉnh sửa', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Tải ảnh/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Tải ảnh về máy' });
     expect(within(dialog).queryByRole('link', { name: /Ảnh đã chỉnh sửa/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('nhận diện studio', () => {
+  it('có logo và đủ liên hệ: logo ở ảnh bìa, footer có SĐT, email, website, địa chỉ', async () => {
+    setup({
+      studio: {
+        name: 'Studio Ánh Dương',
+        logoUrl: 'https://s3.test/logo.png',
+        phone: '0901 234 567',
+        email: 'lienhe@anhduong.vn',
+        website: 'https://anhduong.vn/',
+        address: '12 Lê Lợi, Q1',
+      },
+    });
+    const footer = await screen.findByRole('contentinfo');
+    const contacts = within(footer).getByRole('list', { name: 'Liên hệ studio' });
+    expect(within(contacts).getByRole('link', { name: '0901 234 567' })).toHaveAttribute('href', 'tel:0901234567');
+    expect(within(contacts).getByRole('link', { name: 'lienhe@anhduong.vn' })).toHaveAttribute('href', 'mailto:lienhe@anhduong.vn');
+    const web = within(contacts).getByRole('link', { name: 'anhduong.vn' });
+    expect(web).toHaveAttribute('href', 'https://anhduong.vn/');
+    expect(web).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(within(footer).getByText('12 Lê Lợi, Q1')).toBeInTheDocument();
+    expect(document.querySelectorAll('img[src="https://s3.test/logo.png"]')).toHaveLength(2);
+  });
+
+  it('chỉ có một vài mục: chỉ hiện mục có giá trị', async () => {
+    setup({ studio: { email: 'lienhe@anhduong.vn' } });
+    const footer = await screen.findByRole('contentinfo');
+    expect(within(footer).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('không có thông tin liên hệ nào: không có footer, không có logo', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Cưới Trang & Tín' });
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+    expect(document.querySelector('header img[src*="logo"]')).toBeNull();
+  });
+
+  it('studio có màu chủ đạo: trang khách dùng màu đó, rời trang thì gỡ', async () => {
+    const { unmount } = setup({ studio: { primaryColor: '#facc15' } });
+    await screen.findByRole('heading', { name: 'Cưới Trang & Tín' });
+    const style = document.documentElement.style;
+    expect(style.getPropertyValue('--color-primary')).toBe('#facc15');
+    expect(style.getPropertyValue('--color-on-primary')).toBe('#171717');
+    unmount();
+    expect(style.getPropertyValue('--color-primary')).toBe('');
   });
 });

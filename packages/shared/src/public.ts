@@ -64,7 +64,15 @@ export type PublicPhoto = z.infer<typeof publicPhotoSchema>;
 
 export const publicAlbumSchema = z.object({
   title: z.string(),
-  studio: z.object({ name: z.string(), phone: z.string().nullable() }),
+  studio: z.object({
+    name: z.string(),
+    phone: z.string().nullable(),
+    address: z.string().nullable(),
+    website: z.string().nullable(),
+    email: z.string().nullable(),
+    primaryColor: z.string().nullable(),
+    logoUrl: z.string().nullable(),
+  }),
   status: albumStatusSchema,
   quota: z.number().nullable(),
   selectionDeadline: z.string().nullable(),

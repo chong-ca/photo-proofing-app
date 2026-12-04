@@ -95,7 +95,12 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
         {album.coverUrl && <img src={album.coverUrl} alt="" className="h-full w-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/30" />
         <div className="absolute inset-x-0 bottom-0 mx-auto max-w-[1600px] px-5 pb-7 text-white sm:px-8 sm:pb-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">{album.studio.name}</p>
+          <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
+            {album.studio.logoUrl && (
+              <img src={album.studio.logoUrl} alt="" className="h-8 w-8 rounded-full bg-white object-contain ring-2 ring-white/40" />
+            )}
+            {album.studio.name}
+          </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{album.title}</h1>
           <p className="mt-3 text-sm text-white/80">
             {album.photos.length} ảnh

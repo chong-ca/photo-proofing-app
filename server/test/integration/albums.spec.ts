@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { AlbumDetail, AlbumSummary } from '@proofing/shared';
+import { albumCodePrefix, defaultStorageExpiry } from '@proofing/shared';
 import { createTestApp, registerStudio, type TestApp } from '../app.js';
 
 let t: TestApp;
@@ -54,9 +55,24 @@ describe('tạo album', () => {
     expect(album.publicToken.length).toBeGreaterThanOrEqual(32);
   });
 
-  it('mặc định không quota, không hạn, không PIN', async () => {
+  it('mặc định không quota, không hạn chọn, không PIN; hạn lưu trữ = hết ngày tạo (giờ VN) + 6 tháng', async () => {
     const album = await createAlbum(cookie);
-    expect(album).toMatchObject({ quota: null, selectionDeadline: null, storageExpiresAt: null, hasPin: false });
+    expect(album).toMatchObject({ quota: null, selectionDeadline: null, hasPin: false, pin: null, lockedAt: null });
+    expect(album.storageExpiresAt).toBe(defaultStorageExpiry(new Date(album.createdAt)).toISOString());
+  });
+
+  it('gửi hạn lưu trữ null thì album không hết hạn', async () => {
+    const album = await createAlbum(cookie, { storageExpiresAt: null });
+    expect(album.storageExpiresAt).toBeNull();
+  });
+
+  it('hạn chọn sau hạn lưu trữ mặc định (6 tháng) thì 400, không tạo album', async () => {
+    await request(t.http())
+      .post('/api/albums')
+      .set('Cookie', cookie)
+      .send({ code: 'XA', title: 'x', selectionDeadline: iso(400 * DAY) })
+      .expect(400);
+    expect(await t.prisma.album.count()).toBe(0);
   });
 
   it('mã album trùng trong studio trả 409', async () => {
@@ -205,5 +221,68 @@ describe('xoá album', () => {
     await request(t.http()).delete(`/api/albums/${a.id}`).set('Cookie', cookie).expect(204);
     await request(t.http()).get(`/api/albums/${a.id}`).set('Cookie', cookie).expect(404);
     expect(await t.prisma.folder.count()).toBe(0);
+  });
+});
+
+describe('mã album gợi ý', () => {
+  const nextCode = async (c = cookie) =>
+    ((await request(t.http()).get('/api/albums/next-code').set('Cookie', c).expect(200)).body as { code: string }).code;
+
+  it('album đầu tiên trong ngày là YYMMDD-001 (giờ VN)', async () => {
+    expect(await nextCode()).toBe(`${albumCodePrefix(new Date())}001`);
+  });
+
+  it('lấy số lớn nhất trong ngày + 1, bỏ qua mã tự đặt và mã ngày khác', async () => {
+    const prefix = albumCodePrefix(new Date());
+    for (const code of [`${prefix}001`, `${prefix}005`, `${prefix}abc`, '000101-009', 'DH CD TRANG']) {
+      await createAlbum(cookie, { code });
+    }
+    expect(await nextCode()).toBe(`${prefix}006`);
+  });
+
+  it('mỗi studio đánh số riêng', async () => {
+    const other = await registerStudio(t);
+    await createAlbum(other.cookie, { code: `${albumCodePrefix(new Date())}004` });
+    expect(await nextCode()).toBe(`${albumCodePrefix(new Date())}001`);
+    expect(await nextCode(other.cookie)).toBe(`${albumCodePrefix(new Date())}005`);
+  });
+
+  it('chưa đăng nhập 401', async () => {
+    await request(t.http()).get('/api/albums/next-code').expect(401);
+  });
+});
+
+describe('PIN hiện cho studio', () => {
+  it('đặt PIN khi tạo thì studio xem lại được, ở cả danh sách', async () => {
+    const album = await createAlbum(cookie, { pin: '024680' });
+    expect(album).toMatchObject({ hasPin: true, pin: '024680' });
+    const list = (await request(t.http()).get('/api/albums').set('Cookie', cookie).expect(200)).body as AlbumSummary[];
+    expect(list[0]?.pin).toBe('024680');
+  });
+
+  it('đổi PIN và bỏ PIN', async () => {
+    const album = await createAlbum(cookie, { pin: '1111' });
+    const changed = await request(t.http()).patch(`/api/albums/${album.id}`).set('Cookie', cookie).send({ pin: '2222' }).expect(200);
+    expect(changed.body as AlbumDetail).toMatchObject({ hasPin: true, pin: '2222' });
+    const removed = await request(t.http()).patch(`/api/albums/${album.id}`).set('Cookie', cookie).send({ pin: null }).expect(200);
+    expect(removed.body as AlbumDetail).toMatchObject({ hasPin: false, pin: null });
+  });
+
+  it('album cũ chỉ có hash: hasPin true nhưng pin null', async () => {
+    const album = await createAlbum(cookie, { pin: '1234' });
+    await t.prisma.album.update({ where: { id: album.id }, data: { pin: null } });
+    const res = await request(t.http()).get(`/api/albums/${album.id}`).set('Cookie', cookie).expect(200);
+    expect(res.body as AlbumDetail).toMatchObject({ hasPin: true, pin: null });
+  });
+
+  it('API khách không bao giờ trả PIN', async () => {
+    const album = await createAlbum(cookie, { pin: '135790' });
+    await t.prisma.album.update({ where: { id: album.id }, data: { status: 'SENT' } });
+    const locked = await request(t.http()).get(`/api/public/a/${album.publicToken}`);
+    expect(JSON.stringify(locked.body)).not.toContain('135790');
+    const agent = request.agent(t.http());
+    await agent.post(`/api/public/a/${album.publicToken}/unlock`).send({ pin: '135790' }).expect(204);
+    const view = await agent.get(`/api/public/a/${album.publicToken}`).expect(200);
+    expect(JSON.stringify(view.body)).not.toContain('135790');
   });
 });

@@ -16,6 +16,7 @@ import { verifySecret } from '../auth/password.js';
 import { coverUrl, photoUrls } from '../albums/photo-urls.js';
 import { hashDeviceToken, newDeviceToken } from './album-access.js';
 import { PinThrottleService } from './pin-throttle.service.js';
+import { toStudioProfile } from '../studio/studio-profile.js';
 import { PublicAccessService, type PublicContext } from './public-access.service.js';
 import { assertSelectionOpen, closedReason } from './selection-state.js';
 
@@ -60,7 +61,7 @@ export class PublicAlbumsService {
 
     return {
       title: album.title,
-      studio: { name: album.studio.name, phone: album.studio.phone },
+      studio: await toStudioProfile(this.storage, album.studio),
       status: album.status,
       quota: album.quota,
       selectionDeadline: album.selectionDeadline?.toISOString() ?? null,

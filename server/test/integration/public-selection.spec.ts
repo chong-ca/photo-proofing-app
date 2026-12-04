@@ -336,3 +336,73 @@ describe('studio: gửi và mở khoá', () => {
     await request(t.http()).post(`/api/albums/${a.id}/unlock`).set('Cookie', cookie).expect(409);
   });
 });
+
+describe('studio: khoá thủ công', () => {
+  const lock = (albumId: string, c = cookie) => request(t.http()).post(`/api/albums/${albumId}/lock`).set('Cookie', c);
+  const unlock = (albumId: string) => request(t.http()).post(`/api/albums/${albumId}/unlock`).set('Cookie', cookie);
+
+  it('khoá album đang chọn: khách xem được nhưng chọn, bỏ chọn, góp ý, chốt đều 423', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const g = guest(t, a.publicToken);
+    await g.join('Mẹ').expect(201);
+    await g.pick(a.photoIds[0] ?? '').expect(204);
+
+    const res = await lock(a.id).expect(200);
+    expect(res.body as AlbumDetail).toMatchObject({ status: 'SELECTING' });
+    expect((res.body as AlbumDetail).lockedAt).not.toBeNull();
+
+    const view = (await g.view().expect(200)).body as PublicAlbum;
+    expect(view).toMatchObject({ selectionOpen: false, closedReason: 'locked' });
+    await g.pick(a.photoIds[1] ?? '').expect(423);
+    await g.unpick(a.photoIds[0] ?? '').expect(423);
+    await g.comment(a.photoIds[0] ?? '', { body: 'sáng hơn' }).expect(423);
+    await g.submit().expect(423);
+  });
+
+  it('mở khoá: album SELECTING vẫn là SELECTING, khách chọn tiếp được', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const g = guest(t, a.publicToken);
+    await g.join('Mẹ').expect(201);
+    await lock(a.id).expect(200);
+
+    const res = await unlock(a.id).expect(200);
+    expect(res.body as AlbumDetail).toMatchObject({ status: 'SELECTING', lockedAt: null });
+    await g.pick(a.photoIds[0] ?? '').expect(204);
+  });
+
+  it('khoá khi chưa ai vào chọn (SENT): mở khoá xong vẫn là SENT', async () => {
+    const a = await createSentAlbum(t, cookie);
+    await lock(a.id).expect(200);
+    expect(await status(a.id)).toBe('SENT');
+    const res = await unlock(a.id).expect(200);
+    expect(res.body as AlbumDetail).toMatchObject({ status: 'SENT', lockedAt: null });
+  });
+
+  it('khoá lần hai trả 409 và không đổi thời điểm khoá', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const first = (await lock(a.id).expect(200)).body as AlbumDetail;
+    await lock(a.id).expect(409);
+    const row = await t.prisma.album.findUniqueOrThrow({ where: { id: a.id } });
+    expect(row.lockedAt?.toISOString()).toBe(first.lockedAt);
+  });
+
+  it('hai lần bấm khoá đồng thời: đúng một lần 200, lần kia 409', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const codes = (await Promise.all([lock(a.id), lock(a.id)])).map((r) => r.status).sort();
+    expect(codes).toEqual([200, 409]);
+  });
+
+  it.each(['DRAFT', 'SUBMITTED', 'EDITING', 'DELIVERED'] as const)('album %s không khoá thủ công được (409)', async (s) => {
+    const a = await createSentAlbum(t, cookie);
+    await t.prisma.album.update({ where: { id: a.id }, data: { status: s } });
+    await lock(a.id).expect(409);
+    expect((await t.prisma.album.findUniqueOrThrow({ where: { id: a.id } })).lockedAt).toBeNull();
+  });
+
+  it('album studio khác trả 404; id sai dạng trả 400', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const other = await registerStudio(t);
+    await lock(a.id, other.cookie).expect(404);
+    await lock('khong-phai-uuid').expect(400);
+  });
+});

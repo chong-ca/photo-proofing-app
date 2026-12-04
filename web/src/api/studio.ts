@@ -4,6 +4,8 @@ import {
   commentListSchema,
   commentSchema,
   folderSchema,
+  nextAlbumCodeSchema,
+  presignLogoResponseSchema,
   photoSchema,
   presignUploadResponseSchema,
   sessionUserSchema,
@@ -13,6 +15,7 @@ import {
   type CreateCommentRequest,
   type FinalizeUploadRequest,
   type LoginRequest,
+  type PresignLogoRequest,
   type PresignUploadRequest,
   type RegisterRequest,
   type UpdateAlbumRequest,
@@ -24,6 +27,7 @@ const albumList = { parse: (data: unknown) => albumSummarySchema.array().parse(d
 
 export const meKey = ['studio-me'] as const;
 export const albumsKey = ['studio-albums'] as const;
+export const nextAlbumCodeKey = ['studio-next-album-code'] as const;
 export const albumKey = (id: string) => ['studio-album', id] as const;
 export const albumCommentsKey = (id: string) => ['studio-album-comments', id] as const;
 export const settingsKey = ['studio-settings'] as const;
@@ -39,10 +43,11 @@ export const studioApi = {
 
   albums: (signal?: AbortSignal) => api('/api/albums', { schema: albumList, signal }),
   album: (id: string, signal?: AbortSignal) => api(a(id), { schema: albumDetailSchema, signal }),
+  nextAlbumCode: (signal?: AbortSignal) => api('/api/albums/next-code', { schema: nextAlbumCodeSchema, signal }),
   createAlbum: (body: CreateAlbumRequest) => api('/api/albums', { method: 'POST', body, schema: albumDetailSchema }),
   updateAlbum: (id: string, body: UpdateAlbumRequest) => api(a(id), { method: 'PATCH', body, schema: albumDetailSchema }),
   deleteAlbum: (id: string) => api(a(id), { method: 'DELETE' }),
-  transition: (id: string, action: 'send' | 'unlock' | 'start-editing' | 'deliver') =>
+  transition: (id: string, action: 'send' | 'lock' | 'unlock' | 'start-editing' | 'deliver') =>
     api(`${a(id)}/${action}`, { method: 'POST', schema: albumDetailSchema }),
   createFolder: (id: string, name: string) => api(`${a(id)}/folders`, { method: 'POST', body: { name }, schema: folderSchema }),
   presign: (id: string, body: PresignUploadRequest) =>
@@ -57,6 +62,10 @@ export const studioApi = {
 
   settings: (signal?: AbortSignal) => api('/api/studio', { schema: studioSettingsSchema, signal }),
   updateSettings: (body: UpdateStudioRequest) => api('/api/studio', { method: 'PATCH', body, schema: studioSettingsSchema }),
+  presignLogo: (body: PresignLogoRequest) =>
+    api('/api/studio/logo/upload', { method: 'POST', body, schema: presignLogoResponseSchema }),
+  setLogo: (key: string) => api('/api/studio/logo', { method: 'PUT', body: { key }, schema: studioSettingsSchema }),
+  removeLogo: () => api('/api/studio/logo', { method: 'DELETE', schema: studioSettingsSchema }),
   tagPresets: (signal?: AbortSignal) => api('/api/studio/tag-presets', { schema: tagPresetsSchema, signal }),
   saveTagPresets: (labels: string[]) =>
     api('/api/studio/tag-presets', { method: 'PUT', body: { labels }, schema: tagPresetsSchema }),

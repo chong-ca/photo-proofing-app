@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import { albumCodePrefix, defaultStorageExpiry, nextAlbumCode } from '@proofing/shared';
 import type {
   AlbumDetail,
   AlbumStatus,
@@ -102,7 +103,22 @@ export class AlbumsService {
     };
   }
 
-  async create(studioId: string, input: CreateInput): Promise<AlbumDetail> {
+  /** Mã gợi ý cho form tạo album; studio sửa được nên chỉ là gợi ý, trùng thì create báo 409. */
+  async nextCode(studioId: string, now: Date): Promise<string> {
+    const rows = await this.prisma.album.findMany({
+      where: { studioId, code: { startsWith: albumCodePrefix(now) } },
+      select: { code: true },
+    });
+    return nextAlbumCode(now, rows.map((r) => r.code));
+  }
+
+  async create(studioId: string, input: CreateInput, now: Date): Promise<AlbumDetail> {
+    const selection = toDate(input.selectionDeadline);
+    const storage = input.storageExpiresAt === undefined ? defaultStorageExpiry(now) : toDate(input.storageExpiresAt);
+    // Schema đã kiểm khi cả hai được gửi; ở đây kiểm thêm trường hợp hạn lưu trữ là mặc định.
+    if (selection && storage && storage <= selection) {
+      throw new BadRequestException('Hạn lưu trữ phải sau hạn chọn ảnh');
+    }
     try {
       const album = await this.prisma.$transaction(async (tx) => {
         const created = await tx.album.create({
@@ -111,9 +127,10 @@ export class AlbumsService {
             code: input.code,
             title: input.title,
             quota: input.quota,
-            selectionDeadline: toDate(input.selectionDeadline),
-            storageExpiresAt: toDate(input.storageExpiresAt),
+            selectionDeadline: selection,
+            storageExpiresAt: storage,
             allowDownload: input.allowDownload,
+            pin: input.pin,
             pinHash: input.pin ? await hashSecret(input.pin) : null,
             publicToken: randomBytes(24).toString('base64url'),
           },
@@ -145,7 +162,10 @@ export class AlbumsService {
     if (input.allowDownload !== undefined) data.allowDownload = input.allowDownload;
     if (input.selectionDeadline !== undefined) data.selectionDeadline = selection;
     if (input.storageExpiresAt !== undefined) data.storageExpiresAt = storage;
-    if (input.pin !== undefined) data.pinHash = input.pin === null ? null : await hashSecret(input.pin);
+    if (input.pin !== undefined) {
+      data.pin = input.pin;
+      data.pinHash = input.pin === null ? null : await hashSecret(input.pin);
+    }
     if (input.coverPhotoId !== undefined) {
       if (input.coverPhotoId !== null) await this.requireOriginal(album.id, input.coverPhotoId);
       data.coverPhoto = input.coverPhotoId === null ? { disconnect: true } : { connect: { id: input.coverPhotoId } };
@@ -183,6 +203,21 @@ export class AlbumsService {
     return this.get(studioId, albumId);
   }
 
+  /** Studio khoá tạm khi khách đang chọn: khách vẫn xem được nhưng không chọn, góp ý hay chốt. */
+  async lock(studioId: string, albumId: string): Promise<AlbumDetail> {
+    const album = await this.requireAlbum(studioId, albumId);
+    if (album.status !== 'SENT' && album.status !== 'SELECTING') {
+      throw new ConflictException('Chỉ khoá được album đang gửi khách chọn');
+    }
+    // Điều kiện trong WHERE: hai lần bấm "Khoá" đồng thời, hoặc khách chốt đúng lúc đó, chỉ một bên có hiệu lực.
+    const { count } = await this.prisma.album.updateMany({
+      where: { id: album.id, status: { in: ['SENT', 'SELECTING'] }, lockedAt: null },
+      data: { lockedAt: new Date() },
+    });
+    if (count === 0) throw new ConflictException('Album đang bị khoá');
+    return this.get(studioId, albumId);
+  }
+
   /** Mở lại cho khách chọn sau khi đã chốt hoặc bị khoá. Lựa chọn cũ được giữ nguyên. */
   async unlock(studioId: string, albumId: string): Promise<AlbumDetail> {
     const album = await this.requireAlbum(studioId, albumId);
@@ -192,7 +227,9 @@ export class AlbumsService {
     if (album.status === 'EDITING' || album.status === 'DELIVERED') {
       throw new ConflictException('Album đã sang khâu chỉnh sửa, không mở lại cho chọn được');
     }
-    await this.prisma.album.update({ where: { id: album.id }, data: { status: 'SELECTING', lockedAt: null } });
+    // Album khoá khi chưa ai vào chọn (SENT) thì mở khoá vẫn là SENT; chỉ album đã chốt mới quay về SELECTING.
+    const data: Prisma.AlbumUpdateInput = album.status === 'SUBMITTED' ? { status: 'SELECTING', lockedAt: null } : { lockedAt: null };
+    await this.prisma.album.update({ where: { id: album.id }, data });
     return this.get(studioId, albumId);
   }
 
@@ -398,6 +435,8 @@ export class AlbumsService {
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
       allowDownload: album.allowDownload,
       hasPin: album.pinHash !== null,
+      pin: album.pin,
+      lockedAt: album.lockedAt?.toISOString() ?? null,
       publicToken: album.publicToken,
       photoCount: stats.photoCount,
       pickedCount: stats.pickedCount,

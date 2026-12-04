@@ -18,6 +18,7 @@ export interface FakeOptions {
   /** Album đã giao: ảnh 1 có bản chỉnh sửa, chọn ảnh đã đóng. */
   delivered?: boolean;
   allowDownload?: boolean;
+  studio?: Partial<PublicAlbum['studio']>;
 }
 
 export const TOKEN = 'tok-123';
@@ -63,7 +64,16 @@ export function createFakeApi(opts: FakeOptions = {}) {
 
   const view = (): PublicAlbum => ({
     title: 'Cưới Trang & Tín',
-    studio: { name: 'Studio Demo', phone: null },
+    studio: {
+      name: 'Studio Demo',
+      phone: null,
+      address: null,
+      website: null,
+      email: null,
+      primaryColor: null,
+      logoUrl: null,
+      ...opts.studio,
+    },
     status: opts.delivered ? 'DELIVERED' : state.closedReason === 'submitted' ? 'SUBMITTED' : 'SELECTING',
     quota: opts.quota ?? null,
     selectionDeadline: opts.selectionDeadline ?? null,

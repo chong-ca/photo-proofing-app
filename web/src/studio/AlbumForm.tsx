@@ -1,18 +1,20 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import {
   createAlbumRequestSchema,
+  defaultStorageExpiry,
   updateAlbumRequestSchema,
   type AlbumDetail,
   type UpdateAlbumRequest,
 } from '@proofing/shared';
-import { albumKey, albumsKey, studioApi } from '../api/studio';
+import { albumKey, albumsKey, nextAlbumCodeKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
-import { fieldErrors, fromLocalInput, toLocalInput } from '../ui/form';
+import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
-import { ChevronLeftIcon } from '../ui/icons';
+import { ChevronLeftIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
+import { DatePicker } from '../ui/DatePicker';
 import { Field } from './AuthPages';
 
 type PinMode = 'keep' | 'set' | 'remove';
@@ -21,20 +23,21 @@ interface FormState {
   code: string;
   title: string;
   quota: string;
-  selectionDeadline: string;
-  storageExpiresAt: string;
+  selectionDeadline: string | null;
+  storageExpiresAt: string | null;
   allowDownload: boolean;
   pinMode: PinMode;
   pin: string;
 }
 
-function initialState(album?: AlbumDetail): FormState {
+function initialState(album?: AlbumDetail, suggestedCode = ''): FormState {
   return {
-    code: album?.code ?? '',
+    code: album?.code ?? suggestedCode,
     title: album?.title ?? '',
     quota: album?.quota?.toString() ?? '',
-    selectionDeadline: toLocalInput(album?.selectionDeadline ?? null),
-    storageExpiresAt: toLocalInput(album?.storageExpiresAt ?? null),
+    selectionDeadline: album ? album.selectionDeadline : null,
+    // Album mới: điền sẵn hạn lưu trữ mặc định để studio thấy và sửa được, thay vì để server tự đặt ngầm.
+    storageExpiresAt: album ? album.storageExpiresAt : defaultStorageExpiry(new Date()).toISOString(),
     allowDownload: album?.allowDownload ?? true,
     pinMode: album ? 'keep' : 'set',
     pin: '',
@@ -47,8 +50,8 @@ function toBody(f: FormState) {
     title: f.title,
     // Ô quota trống = không giới hạn; để số lẻ/âm cho schema báo lỗi thay vì tự làm tròn.
     quota: f.quota.trim() === '' ? null : Number(f.quota),
-    selectionDeadline: fromLocalInput(f.selectionDeadline),
-    storageExpiresAt: fromLocalInput(f.storageExpiresAt),
+    selectionDeadline: f.selectionDeadline,
+    storageExpiresAt: f.storageExpiresAt,
     allowDownload: f.allowDownload,
   };
 }
@@ -56,6 +59,13 @@ function toBody(f: FormState) {
 export function NewAlbumPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // Mã gợi ý chỉ để điền sẵn: lấy mới mỗi lần mở form, lỗi thì để studio tự nhập.
+  const nextCode = useQuery({
+    queryKey: nextAlbumCodeKey,
+    queryFn: ({ signal }) => studioApi.nextAlbumCode(signal),
+    gcTime: 0,
+    retry: false,
+  });
   const create = useMutation({
     mutationFn: studioApi.createAlbum,
     onSuccess: async (album) => {
@@ -71,16 +81,21 @@ export function NewAlbumPage() {
       </Link>
       <h1 className="mb-6 mt-3 text-3xl font-semibold tracking-tight">Tạo album</h1>
       <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
-        <AlbumFormFields
-          submitLabel="Tạo album"
-          pending={create.isPending}
-          serverError={create.isError ? errorMessage(create.error) : null}
-          onSubmit={(f, setErrors) => {
-            const parsed = createAlbumRequestSchema.safeParse({ ...toBody(f), pin: f.pin.trim() || null });
-            if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
-            create.mutate(parsed.data);
-          }}
-        />
+        {nextCode.isPending ? (
+          <p className="text-sm text-neutral-500">Đang chuẩn bị…</p>
+        ) : (
+          <AlbumFormFields
+            suggestedCode={nextCode.data?.code ?? ''}
+            submitLabel="Tạo album"
+            pending={create.isPending}
+            serverError={create.isError ? errorMessage(create.error) : null}
+            onSubmit={(f, setErrors) => {
+              const parsed = createAlbumRequestSchema.safeParse({ ...toBody(f), pin: f.pin.trim() || null });
+              if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
+              create.mutate(parsed.data);
+            }}
+          />
+        )}
       </div>
     </main>
   );
@@ -115,14 +130,15 @@ export function EditAlbumForm({ album }: { album: AlbumDetail }) {
 
 interface FieldsProps {
   album?: AlbumDetail;
+  suggestedCode?: string;
   submitLabel: string;
   pending: boolean;
   serverError: string | null;
   onSubmit: (form: FormState, setErrors: (e: Record<string, string>) => void) => void;
 }
 
-function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }: FieldsProps) {
-  const [form, setForm] = useState(() => initialState(album));
+function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverError, onSubmit }: FieldsProps) {
+  const [form, setForm] = useState(() => initialState(album, suggestedCode));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set =
     <K extends keyof FormState>(key: K) =>
@@ -140,8 +156,8 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
       }}
     >
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Mã album" error={errors.code} hint="Mã nội bộ, khách không thấy">
-          <input className={input} value={form.code} onChange={(e) => set('code')(e.target.value)} placeholder="DH-2026-001" />
+        <Field label="Mã album" error={errors.code} hint={album ? 'Mã nội bộ, khách không thấy' : 'Tự tạo theo ngày, sửa được. Khách không thấy'}>
+          <input className={input} value={form.code} onChange={(e) => set('code')(e.target.value)} placeholder="261205-001" />
         </Field>
         <div className="sm:col-span-2">
           <Field label="Tên album (khách thấy)" error={errors.title}>
@@ -160,16 +176,27 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
             onChange={(e) => set('quota')(e.target.value)}
           />
         </Field>
-        <Field label="Hạn chọn ảnh" error={errors.selectionDeadline}>
-          <input className={input} type="datetime-local" value={form.selectionDeadline} onChange={(e) => set('selectionDeadline')(e.target.value)} />
-        </Field>
-        <Field label="Hạn lưu trữ" error={errors.storageExpiresAt} hint="Sau hạn này khách không mở được album">
-          <input className={input} type="datetime-local" value={form.storageExpiresAt} onChange={(e) => set('storageExpiresAt')(e.target.value)} />
-        </Field>
+        <DatePicker
+          label="Hạn chọn ảnh"
+          value={form.selectionDeadline}
+          onChange={set('selectionDeadline')}
+          error={errors.selectionDeadline}
+          hint="Hết ngày này khách không chọn được nữa"
+          placeholder="Không giới hạn"
+        />
+        <DatePicker
+          label="Hạn lưu trữ"
+          value={form.storageExpiresAt}
+          onChange={set('storageExpiresAt')}
+          error={errors.storageExpiresAt}
+          hint={album ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
+          placeholder="Không hết hạn"
+        />
       </div>
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium text-neutral-700">Mã PIN mở album</legend>
+        {album?.hasPin && <CurrentPin pin={album.pin} />}
         {album && (
           <div className="flex flex-wrap gap-3 text-sm">
             {(
@@ -180,7 +207,7 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
               ] as const
             ).map(([mode, label]) => (
               <label key={mode} className="flex items-center gap-2">
-                <input className="h-4 w-4 accent-neutral-900" type="radio" name="pinMode" checked={form.pinMode === mode} onChange={() => set('pinMode')(mode)} />
+                <input className="h-4 w-4 accent-primary" type="radio" name="pinMode" checked={form.pinMode === mode} onChange={() => set('pinMode')(mode)} />
                 {label}
               </label>
             ))}
@@ -204,7 +231,7 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
       </fieldset>
 
       <label className="flex items-center gap-2.5 text-sm text-neutral-800">
-        <input className="h-4 w-4 accent-neutral-900" type="checkbox" checked={form.allowDownload} onChange={(e) => set('allowDownload')(e.target.checked)} />
+        <input className="h-4 w-4 accent-primary" type="checkbox" checked={form.allowDownload} onChange={(e) => set('allowDownload')(e.target.checked)} />
         Cho khách tải ảnh về
       </label>
 
@@ -219,5 +246,40 @@ function AlbumFormFields({ album, submitLabel, pending, serverError, onSubmit }:
         </button>
       </div>
     </form>
+  );
+}
+
+function CurrentPin({ pin }: { pin: string | null }) {
+  const toast = useToast();
+  const [shown, setShown] = useState(false);
+  if (pin === null) {
+    return (
+      <p className="text-sm text-neutral-500">
+        PIN đặt trước đây chưa được lưu để xem lại. Chọn <span className="font-medium text-neutral-700">Đổi PIN</span> để đặt lại và xem được.
+      </p>
+    );
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(pin);
+      toast('Đã copy PIN');
+    } catch {
+      toast('Trình duyệt chặn copy. Hãy copy PIN thủ công.', 'error');
+    }
+  };
+  const iconBtn = 'rounded-full p-2 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900';
+  return (
+    <div className="flex items-center gap-1 text-sm">
+      <span className="text-neutral-500">PIN hiện tại:</span>
+      <span className="min-w-16 rounded-lg bg-neutral-100 px-2.5 py-1 font-mono text-base tracking-[0.3em] text-neutral-900">
+        {shown ? pin : '•'.repeat(pin.length)}
+      </span>
+      <button type="button" className={iconBtn} aria-label={shown ? 'Ẩn PIN' : 'Hiện PIN'} onClick={() => setShown(!shown)}>
+        {shown ? <EyeOffIcon width={18} height={18} /> : <EyeIcon width={18} height={18} />}
+      </button>
+      <button type="button" className={iconBtn} aria-label="Copy PIN" onClick={() => void copy()}>
+        <CopyIcon width={18} height={18} />
+      </button>
+    </div>
   );
 }

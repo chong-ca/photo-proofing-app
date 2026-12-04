@@ -39,6 +39,7 @@ export async function createTestApp(): Promise<TestApp> {
     reset: async () => {
       await resetDb(prisma);
       await storage.deletePrefix('albums/');
+      await storage.deletePrefix('studios/');
     },
     close: () => app.close(),
   };

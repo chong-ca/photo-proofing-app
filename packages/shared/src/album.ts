@@ -33,7 +33,8 @@ export const createAlbumRequestSchema = z
     title: albumFields.title,
     quota: albumFields.quota.default(null),
     selectionDeadline: albumFields.selectionDeadline.default(null),
-    storageExpiresAt: albumFields.storageExpiresAt.default(null),
+    // Vắng mặt = server đặt mặc định (ngày tạo + 6 tháng); null = không hết hạn.
+    storageExpiresAt: albumFields.storageExpiresAt.optional(),
     allowDownload: albumFields.allowDownload.default(true),
     pin: pin.nullable().default(null),
   })
@@ -57,6 +58,10 @@ export const updateAlbumRequestSchema = z
   .refine((v) => Object.keys(v).length > 0, { message: 'Không có thay đổi nào' })
   .refine(deadlinesInOrder, deadlineOrderIssue);
 export type UpdateAlbumRequest = z.input<typeof updateAlbumRequestSchema>;
+
+/** Mã album gợi ý cho form tạo mới. */
+export const nextAlbumCodeSchema = z.object({ code: z.string() });
+export type NextAlbumCode = z.infer<typeof nextAlbumCodeSchema>;
 
 export const createFolderRequestSchema = z.object({
   name: z.string().trim().min(1, 'Cần nhập tên thư mục').max(120),
@@ -88,8 +93,11 @@ export const albumSummarySchema = z.object({
   selectionDeadline: z.string().nullable(),
   storageExpiresAt: z.string().nullable(),
   allowDownload: z.boolean(),
-  // Không bao giờ trả pinHash ra ngoài; client chỉ cần biết album có PIN hay không.
   hasPin: z.boolean(),
+  /** PIN để studio xem lại gửi khách. null khi không có PIN hoặc album cũ chỉ còn hash. Không có trong API khách. */
+  pin: z.string().nullable(),
+  /** Studio khoá tạm (hoặc khách đã chốt). */
+  lockedAt: z.string().nullable(),
   publicToken: z.string(),
   /** Số ảnh gốc (không tính bản chỉnh sửa). */
   photoCount: z.number(),

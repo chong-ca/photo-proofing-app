@@ -30,13 +30,19 @@ enum PhotoKind {
 }
 
 model Studio {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String
-  slug      String   @unique
-  phone     String?
-  logoKey   String?  @map("logo_key")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String
+  slug         String   @unique
+  phone        String?
+  logoKey      String?  @map("logo_key")
+  address      String?
+  website      String?
+  // Email liên hệ hiện cho khách, khác email đăng nhập của từng user.
+  contactEmail String?  @map("contact_email")
+  // "#rrggbb"; null = màu mặc định của app.
+  primaryColor String?  @map("primary_color")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   users      User[]
   albums     Album[]
@@ -73,6 +79,9 @@ model Album {
   selectionDeadline DateTime?   @map("selection_deadline") @db.Timestamptz(3)
   storageExpiresAt  DateTime?   @map("storage_expires_at") @db.Timestamptz(3)
   pinHash           String?     @map("pin_hash")
+  // PIN 4–6 số hash cũng dò ra nhanh, nên lưu bản đọc được để studio xem lại gửi khách.
+  // null khi album không có PIN hoặc PIN đặt trước khi có cột này (chỉ còn hash).
+  pin               String?
   allowDownload     Boolean     @default(true) @map("allow_download")
   lockedAt          DateTime?   @map("locked_at") @db.Timestamptz(3)
   submittedAt       DateTime?   @map("submitted_at") @db.Timestamptz(3)

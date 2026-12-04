@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { albumSummarySchema } from '@proofing/shared';
-import type { AlbumDetail, AlbumStatus, Comment, SessionUser, StudioPhoto } from '@proofing/shared';
+import type { AlbumDetail, AlbumStatus, Comment, SessionUser, StudioPhoto, StudioSettings } from '@proofing/shared';
 
 /** Server studio giả trong bộ nhớ: cùng URL và mã lỗi với API thật cho các màn hình studio. */
 export const PASSWORD = 'mat-khau-dung';
@@ -36,6 +36,8 @@ export function album(id: string, over: Partial<AlbumDetail> = {}): AlbumDetail 
     storageExpiresAt: null,
     allowDownload: true,
     hasPin: false,
+    pin: null,
+    lockedAt: null,
     publicToken: `tok-${id}`,
     photoCount: photos.length,
     pickedCount: photos.filter((p) => p.pickedBy.length > 0).length,
@@ -65,11 +67,22 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
     role: 'OWNER',
     studio: { id: 's1', name: 'Studio Ánh Dương', slug: 'anh-duong' },
   };
+  const settings: StudioSettings = {
+    name: user.studio.name,
+    phone: null,
+    address: null,
+    website: null,
+    email: null,
+    primaryColor: null,
+    logoUrl: null,
+  };
   const state = {
     loggedIn: opts.loggedIn ?? true,
     albums: new Map((opts.albums ?? []).map((a) => [a.id, structuredClone(a)])),
     comments: [...(opts.comments ?? [])],
-    settings: { name: user.studio.name, phone: null as string | null },
+    settings,
+    nextCode: '261205-001',
+    logoUploads: new Map<string, string>(),
     tags: ['Làm mịn da', 'Xoá phông'],
     nextError: new Map<string, { status: number; message: string }>(),
   };
@@ -92,6 +105,8 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       state.nextError.delete(`${method} ${path}`);
       return fail(injected.status, injected.message);
     }
+    // PUT thẳng lên S3 bằng presigned URL (logo).
+    if (method === 'PUT' && path.startsWith('/studios/')) return new Response(null, { status: 200 });
     if (method === 'POST' && path === '/api/auth/login') {
       if (body.password !== PASSWORD) return fail(401, 'Email hoặc mật khẩu không đúng');
       state.loggedIn = true;
@@ -109,7 +124,20 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
     }
 
     if (path === '/api/studio') {
-      if (method === 'PATCH') Object.assign(state.settings, body);
+      if (method === 'PATCH') {
+        // Giống schema thật: chuỗi rỗng là xoá giá trị.
+        for (const [k, v] of Object.entries(body)) Object.assign(state.settings, { [k]: v === '' ? null : v });
+      }
+      return json(state.settings);
+    }
+    if (path === '/api/studio/logo/upload' && method === 'POST') {
+      const key = `studios/s1/logo/${state.logoUploads.size + 1}.png`;
+      state.logoUploads.set(key, `https://s3.test/${key}?put`);
+      return json({ key, url: state.logoUploads.get(key) });
+    }
+    if (path === '/api/studio/logo') {
+      if (method === 'PUT') state.settings.logoUrl = `https://s3.test/${String(body.key)}`;
+      if (method === 'DELETE') state.settings.logoUrl = null;
       return json(state.settings);
     }
     if (path === '/api/studio/tag-presets') {
@@ -117,6 +145,7 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       return json({ labels: state.tags });
     }
 
+    if (path === '/api/albums/next-code' && method === 'GET') return json({ code: state.nextCode });
     if (path === '/api/albums' && method === 'GET') return json([...state.albums.values()].map(summary));
     if (path === '/api/albums' && method === 'POST') {
       if ([...state.albums.values()].some((a) => a.code === body.code)) return fail(409, 'Mã album đã tồn tại trong studio');
@@ -126,6 +155,9 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
         title: String(body.title),
         quota: (body.quota as number | null) ?? null,
         hasPin: Boolean(body.pin),
+        pin: (body.pin as string | null | undefined) ?? null,
+        selectionDeadline: (body.selectionDeadline as string | null | undefined) ?? null,
+        storageExpiresAt: (body.storageExpiresAt as string | null | undefined) ?? null,
       });
       state.albums.set(id, created);
       return json(created, 201);
@@ -142,12 +174,25 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       for (const k of ['code', 'title', 'quota', 'allowDownload', 'selectionDeadline', 'storageExpiresAt'] as const) {
         if (k in body) (a as Record<string, unknown>)[k] = body[k];
       }
-      if ('pin' in body) a.hasPin = body.pin !== null;
+      if ('pin' in body) {
+        a.hasPin = body.pin !== null;
+        a.pin = (body.pin as string | null) ?? null;
+      }
       return json(a);
     }
     if (rest === '' && method === 'DELETE') {
       state.albums.delete(a.id);
       return json(undefined, 204);
+    }
+    if (rest === '/lock' && method === 'POST') {
+      if (a.status !== 'SENT' && a.status !== 'SELECTING') return fail(409, 'Chỉ khoá được album đang gửi khách chọn');
+      if (a.lockedAt) return fail(409, 'Album đang bị khoá');
+      a.lockedAt = '2026-12-05T03:00:00.000Z';
+      return json(a);
+    }
+    if (rest === '/unlock' && method === 'POST' && a.lockedAt && (a.status === 'SENT' || a.status === 'SELECTING')) {
+      a.lockedAt = null;
+      return json(a);
     }
     const action = NEXT[rest.slice(1)];
     if (action && method === 'POST') {

@@ -334,10 +334,11 @@ describe('cài đặt studio', () => {
   it('đổi tên và SĐT; khách thấy SĐT, phiên đăng nhập thấy tên mới', async () => {
     const a = await createSentAlbum(t, cookie);
     const res = await studio().patch('/studio', { name: 'Studio Mới', phone: '0901 234 567' }).expect(200);
-    expect(res.body as StudioSettings).toEqual({ name: 'Studio Mới', phone: '0901 234 567' });
+    const empty = { address: null, website: null, email: null, primaryColor: null, logoUrl: null };
+    expect(res.body as StudioSettings).toEqual({ name: 'Studio Mới', phone: '0901 234 567', ...empty });
     expect(((await studio().get('/auth/me').expect(200)).body as { studio: { name: string } }).studio.name).toBe('Studio Mới');
     const view = (await guest(t, a.publicToken).view()).body as PublicAlbum;
-    expect(view.studio).toEqual({ name: 'Studio Mới', phone: '0901 234 567' });
+    expect(view.studio).toEqual({ name: 'Studio Mới', phone: '0901 234 567', ...empty });
   });
 
   it('xoá SĐT bằng chuỗi rỗng; SĐT sai 400; body rỗng 400; chưa đăng nhập 401', async () => {
@@ -346,6 +347,116 @@ describe('cài đặt studio', () => {
     await studio().patch('/studio', { phone: 'gọi tôi' }).expect(400);
     await studio().patch('/studio', {}).expect(400);
     await request(t.http()).get('/api/studio').expect(401);
+  });
+});
+
+describe('cài đặt studio: liên hệ và màu chủ đạo', () => {
+  it('lưu địa chỉ, website, email, màu; khách thấy đủ', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const res = await studio()
+      .patch('/studio', { address: '12 Lê Lợi, Q1', website: 'studio.vn', email: 'lienhe@studio.vn', primaryColor: '#E11D48' })
+      .expect(200);
+    const expected = { address: '12 Lê Lợi, Q1', website: 'https://studio.vn', email: 'lienhe@studio.vn', primaryColor: '#e11d48' };
+    expect(res.body as StudioSettings).toMatchObject(expected);
+    expect((await studio().get('/studio').expect(200)).body as StudioSettings).toMatchObject(expected);
+    expect(((await guest(t, a.publicToken).view()).body as PublicAlbum).studio).toMatchObject(expected);
+  });
+
+  it('chuỗi rỗng xoá từng field, field khác giữ nguyên', async () => {
+    await studio().patch('/studio', { address: 'A', website: 'https://a.vn', email: 'a@a.vn', primaryColor: '#112233' }).expect(200);
+    const res = await studio().patch('/studio', { website: '', primaryColor: '' }).expect(200);
+    expect(res.body as StudioSettings).toMatchObject({ address: 'A', website: null, email: 'a@a.vn', primaryColor: null });
+  });
+
+  it('website, email, màu sai thì 400 và không lưu gì', async () => {
+    await studio().patch('/studio', { address: 'Cũ' }).expect(200);
+    await studio().patch('/studio', { address: 'Mới', website: 'javascript:alert(1)' }).expect(400);
+    await studio().patch('/studio', { email: 'khong-phai-email' }).expect(400);
+    await studio().patch('/studio', { primaryColor: 'red' }).expect(400);
+    expect((await studio().get('/studio').expect(200)).body as StudioSettings).toMatchObject({ address: 'Cũ', website: null });
+  });
+
+  it('cài đặt của studio này không lẫn sang studio khác', async () => {
+    const other = await registerStudio(t);
+    await studio().patch('/studio', { primaryColor: '#112233' }).expect(200);
+    const res = await request(t.http()).get('/api/studio').set('Cookie', other.cookie).expect(200);
+    expect(res.body as StudioSettings).toMatchObject({ primaryColor: null });
+  });
+});
+
+describe('logo studio', () => {
+  async function uploadLogo(bytes: Buffer, contentType = 'image/png', c = cookie): Promise<string> {
+    const presign = await request(t.http())
+      .post('/api/studio/logo/upload')
+      .set('Cookie', c)
+      .send({ contentType, sizeBytes: bytes.length })
+      .expect(200);
+    const { key, url } = presign.body as { key: string; url: string };
+    const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': contentType }, body: new Uint8Array(bytes) });
+    if (!put.ok) throw new Error(`PUT lên S3 lỗi ${put.status}`);
+    return key;
+  }
+
+  it('upload logo: studio và khách thấy logoUrl; đổi logo thì file cũ bị xoá', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const first = await uploadLogo(await plainPng(120, 40));
+    const res = await studio().put('/studio/logo', { key: first }).expect(200);
+    expect((res.body as StudioSettings).logoUrl).toContain(encodeURI(first).split('/').pop());
+    expect(((await guest(t, a.publicToken).view()).body as PublicAlbum).studio.logoUrl).not.toBeNull();
+
+    const second = await uploadLogo(await plainPng(80, 80));
+    await studio().put('/studio/logo', { key: second }).expect(200);
+    expect(await t.storage.headSize(first)).toBeNull();
+    expect(await t.storage.headSize(second)).not.toBeNull();
+  });
+
+  it('gửi lại cùng key (retry) trả 200 và không xoá chính nó', async () => {
+    const key = await uploadLogo(await plainPng());
+    await studio().put('/studio/logo', { key }).expect(200);
+    await studio().put('/studio/logo', { key }).expect(200);
+    expect(await t.storage.headSize(key)).not.toBeNull();
+  });
+
+  it('xoá logo: logoUrl null và file bị xoá', async () => {
+    const key = await uploadLogo(await plainPng());
+    await studio().put('/studio/logo', { key }).expect(200);
+    const res = await studio().delete('/studio/logo').expect(200);
+    expect((res.body as StudioSettings).logoUrl).toBeNull();
+    expect(await t.storage.headSize(key)).toBeNull();
+  });
+
+  it('presign: quá 2MB hoặc sai định dạng thì 400', async () => {
+    await studio().post('/studio/logo/upload', { contentType: 'image/png', sizeBytes: 2 * 1024 * 1024 + 1 }).expect(400);
+    await studio().post('/studio/logo/upload', { contentType: 'image/svg+xml', sizeBytes: 100 }).expect(400);
+  });
+
+  it('chưa upload file thì 422', async () => {
+    const presign = await studio().post('/studio/logo/upload', { contentType: 'image/png', sizeBytes: 100 }).expect(200);
+    await studio().put('/studio/logo', { key: (presign.body as { key: string }).key }).expect(422);
+  });
+
+  it('file không phải ảnh thì 422 và bị xoá khỏi kho', async () => {
+    const key = await uploadLogo(Buffer.from('khong phai anh'), 'image/png');
+    await studio().put('/studio/logo', { key }).expect(422);
+    expect(await t.storage.headSize(key)).toBeNull();
+    expect((await studio().get('/studio').expect(200)).body as StudioSettings).toMatchObject({ logoUrl: null });
+  });
+
+  it('file thật lớn hơn 2MB (khai sai lúc presign) thì 422 và bị xoá', async () => {
+    const presign = await studio().post('/studio/logo/upload', { contentType: 'image/png', sizeBytes: 100 }).expect(200);
+    const { key } = presign.body as { key: string };
+    await t.storage.put(key, Buffer.alloc(2 * 1024 * 1024 + 1), 'image/png');
+    await studio().put('/studio/logo', { key }).expect(422);
+    expect(await t.storage.headSize(key)).toBeNull();
+  });
+
+  it('key của studio khác hoặc ngoài thư mục logo thì 422', async () => {
+    const other = await registerStudio(t);
+    const otherKey = await uploadLogo(await plainPng(), 'image/png', other.cookie);
+    await studio().put('/studio/logo', { key: otherKey }).expect(422);
+    const a = await createSentAlbum(t, cookie);
+    await studio().put('/studio/logo', { key: `albums/${a.id}/originals/IMG_0001.png` }).expect(422);
+    expect(await t.storage.headSize(otherKey)).not.toBeNull();
   });
 });
 

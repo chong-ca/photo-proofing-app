@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MasonryGrid } from '../ui/MasonryGrid';
 import { columnCount } from '../ui/masonry';
 import { btn, chip } from '../ui/button';
-import { ChatIcon, ChevronLeftIcon, HeartIcon, LinkIcon } from '../ui/icons';
+import { ChatIcon, ChevronLeftIcon, HeartIcon, LinkIcon, LockIcon, UnlockIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
 import { EditAlbumForm } from './AlbumForm';
@@ -19,7 +19,13 @@ import { UploadPanel } from './UploadPanel';
 import { STATUS_LABEL, STATUS_TONE } from './status';
 
 type Tab = 'photos' | 'upload' | 'settings';
-type Action = 'send' | 'unlock' | 'start-editing' | 'deliver';
+type Action = 'send' | 'lock' | 'unlock' | 'start-editing' | 'deliver';
+interface ActionCopy {
+  label: string;
+  confirm: string;
+  detail: string;
+  done: string;
+}
 type PhotoFilter = 'all' | 'picked' | 'commented' | 'edited' | 'missing-edit';
 
 const FILTER_LABEL: Record<PhotoFilter, string> = {
@@ -30,12 +36,18 @@ const FILTER_LABEL: Record<PhotoFilter, string> = {
   'missing-edit': 'Chọn mà chưa sửa',
 };
 
-const ACTION_COPY: Record<Action, { label: string; confirm: string; detail: string; done: string }> = {
+const ACTION_COPY: Record<Action, ActionCopy> = {
   send: {
     label: 'Gửi cho khách',
     confirm: 'Gửi album cho khách?',
     detail: 'Từ lúc này khách mở link sẽ xem và chọn được ảnh.',
     done: 'Đã gửi album. Copy link gửi cho khách nhé.',
+  },
+  lock: {
+    label: 'Khoá album',
+    confirm: 'Khoá album?',
+    detail: 'Khách vẫn xem được ảnh nhưng không chọn, góp ý hay chốt được cho tới khi bạn mở khoá.',
+    done: 'Đã khoá album',
   },
   unlock: {
     label: 'Mở lại cho khách chọn',
@@ -57,10 +69,25 @@ const ACTION_COPY: Record<Action, { label: string; confirm: string; detail: stri
   },
 };
 
+// Mở khoá album studio tự khoá (khách chưa chốt) khác với mở lại album khách đã chốt.
+const UNLOCK_MANUAL: ActionCopy = {
+  label: 'Mở khoá',
+  confirm: 'Mở khoá album?',
+  detail: 'Khách chọn và góp ý tiếp được như trước khi khoá.',
+  done: 'Đã mở khoá album',
+};
+
+function copyFor(action: Action, album: AlbumDetail): ActionCopy {
+  return action === 'unlock' && album.status !== 'SUBMITTED' ? UNLOCK_MANUAL : ACTION_COPY[action];
+}
+
 function actionsFor(album: AlbumDetail): Action[] {
   switch (album.status) {
     case 'DRAFT':
       return ['send'];
+    case 'SENT':
+    case 'SELECTING':
+      return [album.lockedAt ? 'unlock' : 'lock'];
     case 'SUBMITTED':
       return ['start-editing', 'unlock'];
     case 'EDITING':
@@ -92,11 +119,11 @@ export function AlbumDetailPage() {
   });
 
   const transition = useMutation({
-    mutationFn: (action: Action) => studioApi.transition(albumId, action),
-    onSuccess: async (saved, action) => {
+    mutationFn: ({ action }: { action: Action; copy: ActionCopy }) => studioApi.transition(albumId, action),
+    onSuccess: async (saved, { copy }) => {
       qc.setQueryData(albumKey(albumId), saved);
       setConfirm(null);
-      toast(ACTION_COPY[action].done);
+      toast(copy.done);
       await qc.invalidateQueries({ queryKey: albumsKey });
     },
     onError: (err) => {
@@ -161,6 +188,7 @@ export function AlbumDetailPage() {
     }
   };
   const pendingAction = confirm && confirm !== 'delete' ? confirm : null;
+  const pendingCopy = pendingAction ? copyFor(pendingAction, data) : null;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
@@ -172,6 +200,11 @@ export function AlbumDetailPage() {
           <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight text-neutral-900">
             {data.title}
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
+            {isManuallyLocked(data) && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-xs font-medium text-white">
+                <LockIcon width={12} height={12} /> Đang khoá
+              </span>
+            )}
           </h1>
           <p className="mt-1.5 text-sm text-neutral-500">
             {data.code} · {data.photoCount} ảnh · khách chọn {data.pickedCount}
@@ -203,7 +236,9 @@ export function AlbumDetailPage() {
               title={action === 'send' && data.photoCount === 0 ? 'Upload ảnh trước khi gửi' : undefined}
               onClick={() => setConfirm(action)}
             >
-              {ACTION_COPY[action].label}
+              {action === 'lock' && <LockIcon width={16} height={16} />}
+              {action === 'unlock' && isManuallyLocked(data) && <UnlockIcon width={16} height={16} />}
+              {copyFor(action, data).label}
             </button>
           ))}
         </div>
@@ -332,13 +367,13 @@ export function AlbumDetailPage() {
 
       <ConfirmDialog
         open={pendingAction !== null}
-        title={pendingAction ? ACTION_COPY[pendingAction].confirm : ''}
-        confirmLabel={pendingAction ? ACTION_COPY[pendingAction].label : ''}
+        title={pendingCopy?.confirm ?? ''}
+        confirmLabel={pendingCopy?.label ?? ''}
         busy={transition.isPending}
-        onConfirm={() => pendingAction && transition.mutate(pendingAction)}
+        onConfirm={() => pendingAction && pendingCopy && transition.mutate({ action: pendingAction, copy: pendingCopy })}
         onCancel={() => setConfirm(null)}
       >
-        {pendingAction && ACTION_COPY[pendingAction].detail}
+        {pendingCopy?.detail}
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === 'delete'}
@@ -368,4 +403,9 @@ function matches(p: StudioPhoto, f: PhotoFilter): boolean {
     case 'missing-edit':
       return p.pickedBy.length > 0 && p.edited === null;
   }
+}
+
+/** Studio tự khoá khi khách đang chọn (khác với khoá do khách chốt). */
+function isManuallyLocked(album: AlbumDetail): boolean {
+  return album.lockedAt !== null && (album.status === 'SENT' || album.status === 'SELECTING');
 }
