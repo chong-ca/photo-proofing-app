@@ -37,7 +37,7 @@ export function Dialog({ open, title, onClose, children, locked = false }: Dialo
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[90dvh] w-full max-w-md animate-sheet-in overflow-y-auto rounded-t-3xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
+        className="max-h-[90dvh] w-full max-w-md animate-sheet-in overflow-y-auto rounded-t-xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-xl"
       >
         <div className="mx-auto -mt-2 mb-4 h-1 w-10 rounded-full bg-neutral-200 sm:hidden" aria-hidden="true" />
         <h2 id={titleId} className="mb-3 text-lg font-semibold tracking-tight text-neutral-900">

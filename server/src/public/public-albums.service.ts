@@ -159,15 +159,9 @@ export class PublicAlbumsService {
       });
       if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
 
-      const existing = await tx.pick.findMany({ where: { photoId }, select: { chooserId: true } });
-      if (existing.some((p) => p.chooserId === me.id)) return;
-
-      // Quota tính trên số ảnh khác nhau cả nhà đã chọn: ảnh người khác đã chọn thì chọn thêm không tốn slot.
-      if (album.quota !== null && existing.length === 0) {
-        if ((await countPicked(tx, album.id)) >= album.quota) {
-          throw new ConflictException(`Đã chọn đủ ${album.quota} ảnh theo gói. Bỏ bớt ảnh khác để chọn ảnh này.`);
-        }
-      }
+      const existing = await tx.pick.findFirst({ where: { photoId, chooserId: me.id }, select: { photoId: true } });
+      if (existing) return;
+      // Cho chọn vượt quota để khách thoải mái cân nhắc; quota chỉ chặn ở bước chốt.
       await tx.pick.create({ data: { chooserId: me.id, photoId } });
     });
   }
@@ -200,6 +194,11 @@ export class PublicAlbumsService {
         now,
       );
       if (count === 0) throw new UnprocessableEntityException('Chưa chọn ảnh nào để chốt');
+      if (album.quota !== null && count > album.quota) {
+        throw new UnprocessableEntityException(
+          `Đã chọn ${count} ảnh, gói ${album.quota} ảnh. Bỏ bớt ${count - album.quota} ảnh để chốt.`,
+        );
+      }
 
       await tx.album.update({
         where: { id: album.id },

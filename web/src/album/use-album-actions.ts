@@ -4,7 +4,7 @@ import type { PublicAlbum } from '@proofing/shared';
 import { albumKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { useToast } from '../ui/toast';
-import { exceedsQuota, withPick } from './album-cache';
+import { withPick } from './album-cache';
 
 type PendingAction = { kind: 'pick'; photoId: string } | { kind: 'submit' } | { kind: 'name-only' };
 
@@ -74,13 +74,9 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
       const photo = current.photos.find((p) => p.id === photoId);
       if (!photo) return;
       const picked = !photo.pickedBy.includes(current.me.id);
-      if (picked && exceedsQuota(current, photoId)) {
-        toast(`Đã chọn đủ ${current.quota} ảnh. Bỏ bớt một ảnh để chọn ảnh khác.`, 'error');
-        return;
-      }
       pickMutation.mutate({ photoId, picked });
     },
-    [album, key, pickMutation, qc, toast],
+    [album, key, pickMutation, qc],
   );
 
   const requestSubmit = useCallback(() => {

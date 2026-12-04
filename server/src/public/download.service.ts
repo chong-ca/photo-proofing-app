@@ -1,5 +1,13 @@
-import { ConflictException, ForbiddenException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { once } from 'node:events';
+import { pipeline } from 'node:stream/promises';
 import type { Writable } from 'node:stream';
 import archiver from 'archiver';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -7,6 +15,19 @@ import { StorageService } from '../storage/storage.service.js';
 import { thumbKey } from '../storage/storage-keys.js';
 import { slugify } from '../auth/slug.js';
 import type { PublicContext } from './public-access.service.js';
+
+export interface PhotoFile {
+  key: string;
+  fileName: string;
+  contentType: string;
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+};
 
 export interface ZipPlan {
   fileName: string;
@@ -65,6 +86,31 @@ export class DownloadService {
     });
     const suffix = (scope === 'picked' ? '-da-chon' : '') + (size === 'edited' ? '-chinh-sua' : '');
     return { fileName: `${slugify(album.title)}${suffix}.zip`, entries };
+  }
+
+  /** Một ảnh: bản sửa nếu studio đã giao và ảnh có bản sửa, còn lại là ảnh gốc. */
+  async photoFile(ctx: PublicContext, photoId: string): Promise<PhotoFile> {
+    const { album } = ctx;
+    if (!album.allowDownload) throw new ForbiddenException('Studio chưa cho phép tải ảnh của album này');
+    const photo = await this.prisma.photo.findFirst({
+      where: { id: photoId, albumId: album.id, kind: 'ORIGINAL' },
+      include: { pairedBy: true },
+    });
+    if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
+    // Chưa giao thì bản sửa vẫn là việc nội bộ của studio, khách chỉ nhận ảnh gốc.
+    const file = album.status === 'DELIVERED' && photo.pairedBy ? photo.pairedBy : photo;
+    const ext = file.fileName.split('.').pop()?.toLowerCase() ?? '';
+    return { key: file.storageKey, fileName: file.fileName, contentType: CONTENT_TYPES[ext] ?? 'application/octet-stream' };
+  }
+
+  async streamPhoto(file: PhotoFile, out: Writable): Promise<void> {
+    try {
+      await pipeline(await this.storage.getStream(file.key), out);
+    } catch (err) {
+      // Như zip: header đã gửi, chỉ còn cách cắt kết nối để client không nhận file cụt mà tưởng đủ.
+      this.logger.error(`Tải ảnh ${file.fileName} lỗi: ${String(err)}`);
+      out.destroy(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 
   /** Ghi zip vào `out`. Mỗi lần chỉ mở một kết nối tới S3 để album lớn không mở hàng trăm kết nối cùng lúc. */

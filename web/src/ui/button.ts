@@ -13,7 +13,7 @@ export const btn = {
 };
 
 export const input =
-  'w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900 focus:bg-white focus:ring-4 focus:ring-neutral-900/5';
+  'w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-base text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900 focus:bg-white focus:ring-4 focus:ring-neutral-900/5';
 
 /** Chip lọc dạng pill, dùng ở trang khách và studio. */
 export const chip = (active: boolean) =>

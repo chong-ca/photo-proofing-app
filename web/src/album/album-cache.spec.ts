@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicAlbum, PublicPhoto } from '@proofing/shared';
-import { exceedsQuota, withPick } from './album-cache';
+import { overQuotaBy, withPick } from './album-cache';
 
 const photo = (id: string, pickedBy: string[] = []): PublicPhoto => ({
   id,
@@ -69,19 +69,17 @@ describe('withPick', () => {
   });
 });
 
-describe('exceedsQuota', () => {
-  const full = album([photo('a', ['me']), photo('b', ['mom']), photo('c')], 2);
-
-  it('đủ quota thì chọn ảnh chưa ai chọn bị chặn', () => {
-    expect(exceedsQuota(full, 'c')).toBe(true);
+describe('overQuotaBy', () => {
+  it('số ảnh vượt quota, tính trên ảnh khác nhau của cả nhà', () => {
+    expect(overQuotaBy(album([photo('a', ['me']), photo('b', ['mom', 'me']), photo('c', ['me'])], 2))).toBe(1);
   });
 
-  it('đủ quota vẫn chọn được ảnh người khác đã chọn', () => {
-    expect(exceedsQuota(full, 'b')).toBe(false);
+  it('vừa đủ hoặc chưa đủ quota thì 0', () => {
+    expect(overQuotaBy(album([photo('a', ['me']), photo('b', ['mom'])], 2))).toBe(0);
+    expect(overQuotaBy(album([photo('a', ['me']), photo('c')], 2))).toBe(0);
   });
 
-  it('chưa đủ quota hoặc không có quota thì không chặn', () => {
-    expect(exceedsQuota(album([photo('a', ['me']), photo('c')], 2), 'c')).toBe(false);
-    expect(exceedsQuota({ ...full, quota: null }, 'c')).toBe(false);
+  it('không có quota thì không bao giờ vượt', () => {
+    expect(overQuotaBy(album([photo('a', ['me']), photo('b', ['me']), photo('c', ['me'])], null))).toBe(0);
   });
 });

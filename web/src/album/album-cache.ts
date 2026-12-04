@@ -10,13 +10,8 @@ export function withPick(album: PublicAlbum, photoId: string, meId: string, pick
   return { ...album, photos, pickedCount: photos.filter((p) => p.pickedBy.length > 0).length };
 }
 
-/**
- * Chặn sớm ở client khi chắc chắn vượt quota (server vẫn kiểm lại): ảnh chưa ai chọn mà đã đủ số ảnh.
- * Ảnh người khác đã chọn thì chọn thêm không tốn slot.
- */
-export function exceedsQuota(album: PublicAlbum, photoId: string): boolean {
-  if (album.quota === null) return false;
-  const photo = album.photos.find((p) => p.id === photoId);
-  if (!photo || photo.pickedBy.length > 0) return false;
-  return album.pickedCount >= album.quota;
+/** Số ảnh vượt gói. Khách được chọn vượt để cân nhắc, nhưng phải bỏ bớt về đúng gói mới chốt được. */
+export function overQuotaBy(album: Pick<PublicAlbum, 'quota' | 'pickedCount'>): number {
+  if (album.quota === null) return 0;
+  return Math.max(0, album.pickedCount - album.quota);
 }

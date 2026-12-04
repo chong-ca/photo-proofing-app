@@ -33,3 +33,17 @@ export function formatDateTime(iso: string): string {
     timeZone: 'Asia/Ho_Chi_Minh',
   }).format(new Date(iso));
 }
+
+/** Thời gian kiểu mạng xã hội: "Vừa xong", "5 phút", "3 giờ", "2 ngày"; quá 1 tuần thì hiện ngày. */
+export function timeAgo(iso: string, now: number): string {
+  const ms = now - Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  if (ms < MINUTE) return 'Vừa xong';
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} phút`;
+  if (ms < DAY) return `${Math.floor(ms / HOUR)} giờ`;
+  if (ms < 7 * DAY) return `${Math.floor(ms / DAY)} ngày`;
+  // Intl vi-VN ghép ngày/tháng bằng dấu "-" khi không có năm; tự ghép để ra dạng quen thuộc 01/12.
+  const parts = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).formatToParts(new Date(iso));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('day')}/${part('month')}`;
+}

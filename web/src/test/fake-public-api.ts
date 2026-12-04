@@ -3,7 +3,7 @@ import type { Comment, PublicAlbum, PublicPhoto } from '@proofing/shared';
 
 /**
  * Server giả trong bộ nhớ cho test giao diện khách: cùng URL, cùng mã lỗi với API thật
- * (PIN 401/429, chưa khai tên 401, quota 409, khoá 423), để test đi đúng luồng người dùng.
+ * (PIN 401/429, chưa khai tên 401, quota chặn lúc chốt 422, khoá 423), để test đi đúng luồng người dùng.
  */
 export interface FakeOptions {
   photoCount?: number;
@@ -17,6 +17,7 @@ export interface FakeOptions {
   folders?: { id: string; name: string }[];
   /** Album đã giao: ảnh 1 có bản chỉnh sửa, chọn ảnh đã đóng. */
   delivered?: boolean;
+  allowDownload?: boolean;
 }
 
 export const TOKEN = 'tok-123';
@@ -67,7 +68,7 @@ export function createFakeApi(opts: FakeOptions = {}) {
     quota: opts.quota ?? null,
     selectionDeadline: opts.selectionDeadline ?? null,
     storageExpiresAt: null,
-    allowDownload: true,
+    allowDownload: opts.allowDownload ?? true,
     coverUrl: null,
     pickedCount: pickedCount(),
     selectionOpen: state.closedReason === null,
@@ -136,9 +137,6 @@ export function createFakeApi(opts: FakeOptions = {}) {
       const set = state.picks.get(pick[1] ?? '');
       if (!set) return fail(404, 'Không tìm thấy ảnh');
       if (method === 'PUT') {
-        if (set.size === 0 && opts.quota != null && pickedCount() >= opts.quota) {
-          return fail(409, `Album đã chọn đủ ${opts.quota} ảnh`);
-        }
         set.add(state.me);
       } else set.delete(state.me);
       return json(undefined, 204);
@@ -147,6 +145,7 @@ export function createFakeApi(opts: FakeOptions = {}) {
     if (method === 'POST' && path === '/submit') {
       if (!state.me) return fail(401, 'Cần nhập tên trước', { needsName: true });
       if (pickedCount() === 0) return fail(422, 'Chưa chọn ảnh nào');
+      if (opts.quota != null && pickedCount() > opts.quota) return fail(422, `Vượt gói ${opts.quota} ảnh`);
       state.closedReason = 'submitted';
       return json({ submittedAt: '2026-12-03T10:00:00.000Z', pickedCount: pickedCount() });
     }

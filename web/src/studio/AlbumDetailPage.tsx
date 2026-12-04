@@ -7,6 +7,7 @@ import { ApiError, errorMessage } from '../api/http';
 import { FullScreenMessage } from '../NotFoundPage';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MasonryGrid } from '../ui/MasonryGrid';
+import { columnCount } from '../ui/masonry';
 import { btn, chip } from '../ui/button';
 import { ChatIcon, ChevronLeftIcon, HeartIcon, LinkIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
@@ -253,7 +254,7 @@ export function AlbumDetailPage() {
               <MasonryGrid
                 items={visible}
                 getKey={(p) => p.id}
-                columnWidth={200}
+                columns={(w) => columnCount(w, 200, 8)}
                 gap={8}
                 itemClassName="[content-visibility:auto]"
                 renderItem={(p) => (

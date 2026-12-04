@@ -68,6 +68,7 @@ test.describe('khách dùng điện thoại', () => {
     await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
     const lightbox = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
 
+    await lightbox.getByRole('button', { name: /^Góp ý/ }).click();
     await lightbox.getByRole('button', { name: 'Vẽ lên ảnh' }).click();
     const canvas = lightbox.getByLabel('Vùng vẽ ghi chú lên ảnh');
     const box = await canvas.boundingBox();

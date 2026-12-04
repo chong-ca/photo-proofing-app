@@ -18,6 +18,9 @@ async function joinAs(name: string) {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: /Bạn là ai/ })).not.toBeInTheDocument());
 }
 
+// Góp ý chỉ hiện khi bấm nút 💬 ở lightbox.
+const openComments = (viewer: HTMLElement) => fireEvent.click(within(viewer).getByRole('button', { name: /^Góp ý/ }));
+
 const pickButton = (n: number) => screen.getByRole('button', { name: new RegExp(`(Bỏ chọn|Chọn) IMG_000${n}`) });
 
 beforeEach(() => localStorage.clear());
@@ -164,18 +167,16 @@ describe('chọn ảnh', () => {
     expect(pickButton(3)).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('đủ quota: chặn ngay ở máy, không gọi server; vẫn chọn được ảnh người khác đã chọn', async () => {
+  it('vượt quota vẫn chọn được (có gọi server), không báo lỗi', async () => {
     const { fake } = await asChooser({
       quota: 1,
       choosers: [{ id: 'ch-mom', displayName: 'Mẹ' }],
       picks: { [photoId(1)]: ['ch-mom'] },
     });
     fireEvent.click(pickButton(2));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Đã chọn đủ 1 ảnh');
-    expect(fake.callsTo('PUT', '/picks')).toHaveLength(0);
-
-    fireEvent.click(pickButton(1));
-    await waitFor(() => expect(fake.callsTo('PUT', `/picks/${photoId(1)}`)).toHaveLength(1));
+    await waitFor(() => expect(fake.callsTo('PUT', `/picks/${photoId(2)}`)).toHaveLength(1));
+    await waitFor(() => expect(pickButton(2)).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('hiện tên người khác đã chọn trên ảnh', async () => {
@@ -209,9 +210,11 @@ describe('chọn ảnh', () => {
 });
 
 describe('chốt', () => {
-  it('chưa chọn ảnh nào thì nút Chốt bị khoá', async () => {
-    setup();
-    expect(await screen.findByRole('button', { name: 'Chốt' })).toBeDisabled();
+  it('chưa chọn ảnh nào thì chưa có nút Chốt', async () => {
+    setup({ quota: 5 });
+    expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.queryByRole('button', { name: 'Chốt' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chốt danh sách' })).not.toBeInTheDocument();
   });
 
   it('xác nhận trước khi chốt, nhắc số ảnh còn được chọn; chốt xong thì khoá album', async () => {
@@ -223,18 +226,19 @@ describe('chốt', () => {
     fireEvent.click(pickButton(2));
     await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(2));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Chốt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chốt danh sách' }));
     const dialog = screen.getByRole('dialog', { name: 'Chốt 2 ảnh?' });
     expect(dialog).toHaveTextContent('còn được chọn thêm 3 ảnh');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lại' }));
     expect(fake.callsTo('POST', '/submit')).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Chốt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chốt danh sách' }));
     fireEvent.click(screen.getByRole('button', { name: 'Chốt và gửi studio' }));
     expect(await screen.findByText(/Đã chốt 2 ảnh/)).toBeInTheDocument();
     await waitFor(() => expect(pickButton(1)).toBeDisabled());
     expect(screen.getByText(/Đã chốt danh sách ảnh/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chốt' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chốt danh sách' })).not.toBeInTheDocument();
   });
 });
 
@@ -286,6 +290,7 @@ describe('xem ảnh lớn', () => {
     const { viewer, fake } = await openFirst();
     fireEvent.keyDown(window, { key: ' ' });
     await waitFor(() => expect(within(viewer).getByRole('button', { name: /Đã chọn/ })).toBeInTheDocument());
+    openComments(viewer);
     fireEvent.keyDown(within(viewer).getByLabelText('Nội dung góp ý'), { key: ' ' });
     await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(1));
     expect(fake.callsTo('DELETE', '/picks')).toHaveLength(0);
@@ -340,6 +345,7 @@ describe('xem ảnh lớn', () => {
 
     it('đang vẽ thì double-click không thả tim', async () => {
       const { viewer, fake } = await openFirst();
+      openComments(viewer);
       fireEvent.click(within(viewer).getByRole('button', { name: 'Vẽ lên ảnh' }));
       fireEvent.doubleClick(within(viewer).getByRole('img', { name: 'IMG_0001.jpg' }));
       expect(fake.callsTo('PUT', '/picks')).toHaveLength(0);
@@ -370,6 +376,7 @@ describe('xem ảnh lớn', () => {
 
   it('Esc chỉ đóng lớp trên cùng: đang vẽ thì Esc thoát vẽ, Esc lần nữa mới đóng ảnh', async () => {
     const { viewer } = await openFirst();
+    openComments(viewer);
     fireEvent.click(within(viewer).getByRole('button', { name: 'Vẽ lên ảnh' }));
     expect(within(viewer).getByRole('img', { name: 'Vùng vẽ ghi chú lên ảnh' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -392,6 +399,7 @@ describe('xem ảnh lớn', () => {
 
   it('góp ý chữ + tag hiện trong danh sách và tăng số góp ý; xoá được góp ý của mình', async () => {
     const { viewer, fake } = await openFirst({ tagPresets: ['Làm mịn da', 'Xoá phông'] });
+    openComments(viewer);
     expect(await within(viewer).findByText('Chưa có góp ý cho ảnh này.')).toBeInTheDocument();
     const send = within(viewer).getByRole('button', { name: 'Gửi góp ý' });
     expect(send).toBeDisabled();
@@ -411,6 +419,7 @@ describe('xem ảnh lớn', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
     const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    openComments(viewer);
     fireEvent.change(within(viewer).getByLabelText('Nội dung góp ý'), { target: { value: 'abc' } });
     fireEvent.click(within(viewer).getByRole('button', { name: 'Gửi góp ý' }));
     expect(await screen.findByRole('dialog', { name: /Bạn là ai/ })).toBeInTheDocument();
@@ -420,8 +429,189 @@ describe('xem ảnh lớn', () => {
     setup({ closedReason: 'submitted' });
     fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
     const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    openComments(viewer);
     expect(within(viewer).getByText(/không thêm góp ý được/)).toBeInTheDocument();
     expect(within(viewer).queryByRole('button', { name: /Chọn ảnh/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('lightbox kiểu mạng xã hội', () => {
+  async function openFirst(opts: FakeOptions = {}) {
+    const ctx = setup(opts);
+    ctx.fake.state.choosers.push({ id: 'ch-me', displayName: 'Tôi' });
+    ctx.fake.state.me = 'ch-me';
+    await screen.findByText('Tôi');
+    fireEvent.click(screen.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
+    return { ...ctx, viewer: await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' }) };
+  }
+  const zoomLevel = (viewer: HTMLElement) => within(viewer).getByRole('button', { name: 'Về kích thước gốc' });
+
+  it('góp ý ẩn cho tới khi bấm nút góp ý; nút đóng thì ẩn lại', async () => {
+    const { viewer } = await openFirst();
+    expect(within(viewer).queryByLabelText('Nội dung góp ý')).not.toBeInTheDocument();
+    const toggle = within(viewer).getByRole('button', { name: /^Góp ý/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(viewer).getByLabelText('Nội dung góp ý')).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Đóng góp ý' }));
+    expect(within(viewer).queryByLabelText('Nội dung góp ý')).not.toBeInTheDocument();
+  });
+
+  it('nút góp ý hiện số góp ý của ảnh', async () => {
+    const { viewer } = await openFirst();
+    openComments(viewer);
+    fireEvent.change(within(viewer).getByLabelText('Nội dung góp ý'), { target: { value: 'Sáng hơn' } });
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Gửi góp ý' }));
+    expect(await within(viewer).findByRole('button', { name: 'Góp ý (1)' })).toBeInTheDocument();
+  });
+
+  it('cho tải ảnh: có link tải ở lưới và trong lightbox, trỏ tới API tải một ảnh', async () => {
+    const { viewer } = await openFirst();
+    const link = within(viewer).getByRole('link', { name: 'Tải ảnh này' });
+    expect(link).toHaveAttribute('href', `/api/public/a/${TOKEN}/photos/${photoId(1)}/download`);
+    expect(link).toHaveAttribute('download');
+    expect(screen.getByRole('link', { name: 'Tải ảnh IMG_0002.jpg' })).toBeInTheDocument();
+  });
+
+  it('studio tắt tải ảnh: không có link tải nào', async () => {
+    const { viewer } = await openFirst({ allowDownload: false });
+    expect(within(viewer).queryByRole('link', { name: /Tải ảnh/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Tải ảnh IMG/ })).not.toBeInTheDocument();
+  });
+
+  it('không còn dòng "đã chọn" và chữ trên nút tim: nút tim chỉ là icon', async () => {
+    const { viewer } = await openFirst({ choosers: [{ id: 'ch-mom', displayName: 'Mẹ' }], picks: { [photoId(1)]: ['ch-mom'] } });
+    expect(within(viewer).queryByText(/đã chọn/)).not.toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'Chọn ảnh' })).toHaveTextContent('');
+  });
+
+  it('nút + phóng to từng nấc, tối đa 400%; nút − và mức % đưa về 100%', async () => {
+    const { viewer } = await openFirst();
+    const zoomIn = within(viewer).getByRole('button', { name: 'Phóng to' });
+    const zoomOut = within(viewer).getByRole('button', { name: 'Thu nhỏ' });
+    expect(zoomOut).toBeDisabled();
+    expect(zoomLevel(viewer)).toHaveTextContent('100%');
+
+    fireEvent.click(zoomIn);
+    expect(zoomLevel(viewer)).toHaveTextContent('150%');
+    for (let i = 0; i < 5; i++) fireEvent.click(zoomIn);
+    expect(zoomLevel(viewer)).toHaveTextContent('400%');
+    expect(zoomIn).toBeDisabled();
+
+    fireEvent.click(zoomOut);
+    expect(zoomLevel(viewer)).toHaveTextContent('267%');
+    fireEvent.click(zoomLevel(viewer));
+    expect(zoomLevel(viewer)).toHaveTextContent('100%');
+    expect(zoomOut).toBeDisabled();
+  });
+
+  it('cuộn chuột trên ảnh để phóng / thu', async () => {
+    const { viewer } = await openFirst();
+    const stage = within(viewer).getByTestId('zoom-layer').parentElement;
+    if (!stage) throw new Error('thiếu khung ảnh');
+    fireEvent.wheel(stage, { deltaY: -200 });
+    expect(zoomLevel(viewer)).not.toHaveTextContent('100%');
+    fireEvent.wheel(stage, { deltaY: 5000 });
+    expect(zoomLevel(viewer)).toHaveTextContent('100%');
+  });
+
+  it('chưa phóng thì vuốt chuyển ảnh; đang phóng thì kéo không chuyển ảnh', async () => {
+    const { viewer } = await openFirst();
+    const img = within(viewer).getByRole('img', { name: 'IMG_0001.jpg' });
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Phóng to' }));
+    fireEvent.pointerDown(img, { pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerMove(img, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(img, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    expect(screen.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).toBeInTheDocument();
+
+    fireEvent.click(zoomLevel(viewer));
+    fireEvent.pointerDown(img, { pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerUp(img, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    expect(await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' })).toBeInTheDocument();
+  });
+
+  it('chuyển sang ảnh khác thì về 100%', async () => {
+    const { viewer } = await openFirst();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Phóng to' }));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    const next = await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    expect(zoomLevel(next)).toHaveTextContent('100%');
+  });
+
+  it('bật vẽ thì về 100% và ẩn nút phóng (nét vẽ phải khớp ảnh gốc)', async () => {
+    const { viewer } = await openFirst();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Phóng to' }));
+    openComments(viewer);
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Vẽ lên ảnh' }));
+    expect(within(viewer).queryByRole('button', { name: 'Phóng to' })).not.toBeInTheDocument();
+    expect(within(viewer).getByTestId('zoom-layer').style.transform).toContain('scale(1)');
+  });
+
+  it('ảnh có bản sửa (thanh so sánh) thì không có nút phóng', async () => {
+    setup({ delivered: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    expect(within(viewer).queryByRole('button', { name: 'Phóng to' })).not.toBeInTheDocument();
+  });
+});
+
+describe('pill số ảnh đã chọn', () => {
+  async function asChooser(opts: FakeOptions) {
+    const ctx = setup(opts);
+    ctx.fake.state.choosers.push({ id: 'ch-me', displayName: 'Tôi' });
+    ctx.fake.state.me = 'ch-me';
+    await screen.findByText('Tôi');
+    return ctx;
+  }
+
+  it('chưa đủ quota: chỉ có Chốt sớm ở thanh lọc; đủ quota thì pill hiện nút Chốt', async () => {
+    const { fake } = await asChooser({ quota: 2 });
+    fireEvent.click(pickButton(1));
+    await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'Chốt danh sách' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chốt' })).not.toBeInTheDocument();
+
+    fireEvent.click(pickButton(2));
+    await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chốt' }));
+    expect(screen.getByRole('dialog', { name: 'Chốt 2 ảnh?' })).toBeInTheDocument();
+  });
+
+  it('album không giới hạn: chọn ít nhất 1 ảnh là pill có nút Chốt', async () => {
+    const { fake } = await asChooser({ quota: null });
+    expect(screen.queryByRole('button', { name: 'Chốt' })).not.toBeInTheDocument();
+    fireEvent.click(pickButton(1));
+    await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(1));
+    expect(await screen.findByRole('button', { name: 'Chốt' })).toBeInTheDocument();
+  });
+
+  it('vượt quota: pill cảnh báo, nút Chốt bị khoá ở cả 2 chỗ; bỏ bớt thì chốt được', async () => {
+    const { fake } = await asChooser({ quota: 2 });
+    for (const n of [1, 2, 3]) fireEvent.click(pickButton(n));
+    await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(3));
+
+    expect(await screen.findByText('Vượt 1 ảnh')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chốt danh sách' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Chốt' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Chốt danh sách' }));
+    expect(screen.queryByRole('dialog', { name: /^Chốt/ })).not.toBeInTheDocument();
+
+    fireEvent.click(pickButton(3));
+    await waitFor(() => expect(fake.callsTo('DELETE', '/picks')).toHaveLength(1));
+    expect(screen.queryByText('Vượt 1 ảnh')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chốt' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Chốt danh sách' }));
+    expect(screen.getByRole('dialog', { name: 'Chốt 2 ảnh?' })).toBeInTheDocument();
+  });
+
+  it('pill đếm cả album; rê chuột vào thì hiện số ảnh của chính mình', async () => {
+    const { fake } = await asChooser({ quota: 5, choosers: [{ id: 'ch-mom', displayName: 'Mẹ' }], picks: { [photoId(2)]: ['ch-mom'] } });
+    fireEvent.click(pickButton(1));
+    await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(1));
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
+    fireEvent.mouseEnter(screen.getByRole('progressbar'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Bạn đã chọn 1 ảnh');
   });
 });
 

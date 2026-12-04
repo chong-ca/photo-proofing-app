@@ -191,6 +191,16 @@ export function guest(t: TestApp, publicToken: string, ip = '203.0.113.10') {
     comment: (photoId: string, body: Record<string, unknown>) =>
       agent.post(`${base}/photos/${photoId}/comments`).set('X-Forwarded-For', ip).send(body),
     deleteComment: (commentId: string) => agent.delete(`${base}/comments/${commentId}`).set('X-Forwarded-For', ip),
+    downloadPhoto: (photoId: string) =>
+      agent
+        .get(`${base}/photos/${photoId}/download`)
+        .set('X-Forwarded-For', ip)
+        .buffer(true)
+        .parse((res, cb) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => cb(null, Buffer.concat(chunks)));
+        }),
     download: (query: string) =>
       agent
         .get(`${base}/download?${query}`)

@@ -158,9 +158,28 @@ export class PublicAlbumsController {
     await this.downloads.stream(plan, res);
   }
 
+  @Get('photos/:photoId/download')
+  async downloadPhoto(
+    @Param('token') token: string,
+    @Param('photoId', uuid) photoId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.downloads.photoFile(await this.ctx(token, req, new Date()), photoId);
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', attachmentHeader(file.fileName));
+    await this.downloads.streamPhoto(file, res);
+  }
+
   private ctx(token: string, req: Request, now: Date): Promise<PublicContext> {
     return this.access.resolve(token, req.headers.cookie, now);
   }
+}
+
+function attachmentHeader(fileName: string): string {
+  // Tên dự phòng chỉ giữ ký tự ASCII in được (bỏ dấu ", \) cho trình duyệt cũ; trình duyệt mới đọc filename*.
+  const fallback = fileName.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '').trim() || 'anh';
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }
 
 function clientIp(req: Request): string {

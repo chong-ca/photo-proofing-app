@@ -130,17 +130,12 @@ describe('chọn ảnh', () => {
     await g.pick('abc').expect(400);
   });
 
-  it('đủ quota thì chọn thêm ảnh mới trả 409; bỏ một ảnh thì chọn được', async () => {
+  it('vượt quota vẫn chọn được: khách tự cân nhắc, chỉ bị chặn lúc chốt', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 3, body: { quota: 2 } });
     const g = guest(t, a.publicToken);
     await g.join('Cô dâu').expect(201);
-    const [p1, p2, p3] = a.photoIds as [string, string, string];
-    await g.pick(p1).expect(204);
-    await g.pick(p2).expect(204);
-    const res = await g.pick(p3).expect(409);
-    expect((res.body as { message: string }).message).toMatch(/đủ 2 ảnh/);
-    await g.unpick(p1).expect(204);
-    await g.pick(p3).expect(204);
+    for (const id of a.photoIds) await g.pick(id).expect(204);
+    expect(((await g.view()).body as PublicAlbum).pickedCount).toBe(3);
   });
 
   it('quota tính trên ảnh khác nhau của cả nhà: chọn trùng ảnh người khác đã chọn không tốn slot', async () => {
@@ -149,19 +144,19 @@ describe('chọn ảnh', () => {
     const mom = guest(t, a.publicToken, '1.1.1.2');
     await bride.join('Cô dâu').expect(201);
     await mom.join('Mẹ').expect(201);
-    const [p1, p2, p3] = a.photoIds as [string, string, string];
+    const [p1, p2] = a.photoIds as [string, string, string];
 
     await bride.pick(p1).expect(204);
     await bride.pick(p2).expect(204);
     await mom.pick(p1).expect(204);
-    await mom.pick(p3).expect(409);
 
     const view = (await mom.view()).body as PublicAlbum;
     expect(view.pickedCount).toBe(2);
     expect(view.photos.find((p) => p.id === p1)?.pickedBy).toHaveLength(2);
+    await mom.submit().expect(200);
   });
 
-  it('nhiều người cùng chọn ảnh khác nhau ở slot cuối: chỉ đúng 1 người được', async () => {
+  it('nhiều người cùng chọn ảnh khác nhau khi đã đủ quota: đều được lưu, đếm đúng', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 6, body: { quota: 1 } });
     const guests = await Promise.all(
       a.photoIds.map(async (_, i) => {
@@ -171,9 +166,8 @@ describe('chọn ảnh', () => {
       }),
     );
     const results = await Promise.all(guests.map((g, i) => g.pick(a.photoIds[i] ?? '')));
-    expect(results.filter((r) => r.status === 204)).toHaveLength(1);
-    expect(results.filter((r) => r.status === 409)).toHaveLength(5);
-    expect(await t.prisma.pick.count()).toBe(1);
+    expect(results.map((r) => r.status)).toEqual(Array<number>(6).fill(204));
+    expect(await t.prisma.pick.count()).toBe(6);
   });
 
   it('không có quota thì chọn bao nhiêu cũng được', async () => {
@@ -219,6 +213,31 @@ describe('chốt', () => {
     await g.join('X').expect(201);
     await g.submit().expect(422);
     expect(await status(a.id)).toBe('SELECTING');
+  });
+
+  it('vượt quota thì không chốt được (422), báo số ảnh cần bỏ bớt; bỏ bớt rồi chốt được', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 4, body: { quota: 2 } });
+    const g = guest(t, a.publicToken);
+    await g.join('Cô dâu').expect(201);
+    for (const id of a.photoIds) await g.pick(id).expect(204);
+
+    const res = await g.submit().expect(422);
+    expect((res.body as { message: string }).message).toBe('Đã chọn 4 ảnh, gói 2 ảnh. Bỏ bớt 2 ảnh để chốt.');
+    expect(await status(a.id)).toBe('SELECTING');
+
+    await g.unpick(a.photoIds[0] ?? '').expect(204);
+    await g.submit().expect(422);
+    await g.unpick(a.photoIds[1] ?? '').expect(204);
+    const ok = await g.submit().expect(200);
+    expect((ok.body as { pickedCount: number }).pickedCount).toBe(2);
+  });
+
+  it('chọn ít hơn quota vẫn chốt được', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 3, body: { quota: 5 } });
+    const g = guest(t, a.publicToken);
+    await g.join('X').expect(201);
+    await g.pick(a.photoIds[0] ?? '').expect(204);
+    await g.submit().expect(200);
   });
 
   it('chốt: SUBMITTED + khoá; cả nhà không chọn/bỏ được nữa (423)', async () => {

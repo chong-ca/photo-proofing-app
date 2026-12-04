@@ -143,7 +143,8 @@ export const pick = (page: Page, fileName: string) => togglePick(page, fileName,
 export const unpick = (page: Page, fileName: string) => togglePick(page, fileName, false);
 
 export async function submitPicks(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Chốt', exact: true }).click();
+  // Nút Chốt trên thanh lọc luôn có khi đã chọn ảnh; nút ở pill chỉ hiện khi chọn đủ quota.
+  await page.getByRole('button', { name: 'Chốt danh sách' }).click();
   await page.getByRole('dialog', { name: /^Chốt \d+ ảnh/ }).getByRole('button', { name: 'Chốt và gửi studio' }).click();
   await expect(page.getByText(/Đã chốt danh sách ảnh/)).toBeVisible();
 }

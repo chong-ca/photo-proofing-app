@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMMENT_BODY_MAX, DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@proofing/shared';
 import { albumKey, commentsKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
-import { btn, input } from '../ui/button';
-import { PencilIcon, TrashIcon, UndoIcon } from '../ui/icons';
+import { Avatar } from '../ui/Avatar';
+import { ChatIcon, CloseIcon, PencilIcon, TrashIcon, UndoIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
-import { formatDateTime } from './deadline';
+import { useNow } from '../ui/use-now';
+import { formatDateTime, timeAgo } from './deadline';
 import type { Point } from './drawing';
 
 export interface DraftDrawing {
@@ -23,10 +24,12 @@ interface CommentPanelProps {
   shownDrawingId: string | null;
   onShowDrawing: (comment: Comment | null) => void;
   onNeedName: () => void;
+  onClose: () => void;
 }
 
 export function CommentPanel(props: CommentPanelProps) {
-  const { token, album, photoId, draft, onDraftChange, shownDrawingId, onShowDrawing, onNeedName } = props;
+  const { token, album, photoId, draft, onDraftChange, shownDrawingId, onShowDrawing, onNeedName, onClose } = props;
+  const now = useNow(60_000);
   const qc = useQueryClient();
   const toast = useToast();
   const [body, setBody] = useState('');
@@ -73,62 +76,85 @@ export function CommentPanel(props: CommentPanelProps) {
 
   return (
     <section aria-label="Góp ý cho ảnh" className="flex min-h-0 flex-1 flex-col">
-      <h2 className="px-5 pt-4 text-sm font-semibold text-neutral-900">Góp ý</h2>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-        {comments.isPending && <p className="text-sm text-neutral-500">Đang tải góp ý…</p>}
+      <header className="flex items-center gap-2 border-b border-neutral-100 px-5 py-3.5">
+        <h2 className="text-base font-semibold text-neutral-900">Góp ý</h2>
+        {comments.data && comments.data.length > 0 && <span className="text-sm text-neutral-400">{comments.data.length}</span>}
+        <button
+          type="button"
+          aria-label="Đóng góp ý"
+          className="ml-auto rounded-full p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+          onClick={onClose}
+        >
+          <CloseIcon width={18} height={18} />
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {comments.isPending && <p className="text-sm text-neutral-400">Đang tải góp ý…</p>}
         {comments.isError && <p className="text-sm text-red-600">{errorMessage(comments.error)}</p>}
-        {comments.data?.length === 0 && <p className="text-sm text-neutral-400">Chưa có góp ý cho ảnh này.</p>}
-        <ul className="flex flex-col gap-3">
-          {comments.data?.map((c) => (
-            <li key={c.id} className={`rounded-2xl px-3.5 py-2.5 text-sm ${c.author.kind === 'studio' ? 'bg-rose-50' : 'bg-neutral-50'}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className={`font-semibold ${c.author.kind === 'studio' ? 'text-rose-700' : 'text-neutral-900'}`}>
-                  {c.author.name}
-                </span>
-                <time className="text-xs text-neutral-400" dateTime={c.createdAt}>
-                  {formatDateTime(c.createdAt)}
-                </time>
-              </div>
-              {c.tags.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {c.tags.map((t) => (
-                    <span key={t} className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 shadow-sm">
-                      {t}
+        {comments.data?.length === 0 && (
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <ChatIcon width={32} height={32} strokeWidth={1.5} className="text-neutral-300" />
+            <p className="text-sm text-neutral-400">Chưa có góp ý cho ảnh này.</p>
+          </div>
+        )}
+        <ul className="flex flex-col gap-5">
+          {comments.data?.map((c) => {
+            const studio = c.author.kind === 'studio';
+            return (
+              <li key={c.id} className="flex gap-3 text-sm">
+                <Avatar name={c.author.name} dark={studio} />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words leading-snug text-neutral-800">
+                    <span className="mr-1.5 font-semibold text-neutral-900">
+                      {c.author.name}
+                      {studio && (
+                        <span className="ml-1.5 rounded bg-neutral-900 px-1 py-px align-[1px] text-[10px] font-semibold uppercase tracking-wide text-white">
+                          Studio
+                        </span>
+                      )}
                     </span>
-                  ))}
+                    {c.body && <span className="whitespace-pre-wrap">{c.body}</span>}
+                  </p>
+                  {c.tags.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {c.tags.map((t) => (
+                        <span key={t} className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-1.5 flex items-center gap-3 text-xs font-medium text-neutral-400">
+                    <time dateTime={c.createdAt} title={formatDateTime(c.createdAt)}>
+                      {timeAgo(c.createdAt, now)}
+                    </time>
+                    {c.drawing && (
+                      <button
+                        type="button"
+                        className="hover:text-neutral-700"
+                        aria-pressed={shownDrawingId === c.id}
+                        onClick={() => onShowDrawing(shownDrawingId === c.id ? null : c)}
+                      >
+                        {shownDrawingId === c.id ? 'Ẩn nét vẽ' : 'Xem nét vẽ'}
+                      </button>
+                    )}
+                    {c.mine && album.selectionOpen && (
+                      <button type="button" className="hover:text-red-600" disabled={remove.isPending} onClick={() => remove.mutate(c.id)}>
+                        Xoá
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
-              {c.body && <p className="mt-1 whitespace-pre-wrap break-words text-neutral-800">{c.body}</p>}
-              <div className="mt-1 flex gap-3 text-xs">
-                {c.drawing && (
-                  <button
-                    type="button"
-                    className="text-rose-600 hover:underline"
-                    aria-pressed={shownDrawingId === c.id}
-                    onClick={() => onShowDrawing(shownDrawingId === c.id ? null : c)}
-                  >
-                    {shownDrawingId === c.id ? 'Ẩn nét vẽ' : 'Xem nét vẽ'}
-                  </button>
-                )}
-                {c.mine && album.selectionOpen && (
-                  <button
-                    type="button"
-                    className="text-neutral-500 hover:text-red-600"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(c.id)}
-                  >
-                    Xoá
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       </div>
 
       {album.selectionOpen ? (
         <form
-          className="flex flex-col gap-2.5 border-t border-neutral-100 px-5 py-4"
+          className="flex flex-col gap-2.5 border-t border-neutral-100 px-4 py-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (!album.me) onNeedName();
@@ -136,14 +162,14 @@ export function CommentPanel(props: CommentPanelProps) {
           }}
         >
           {album.tagPresets.length > 0 && (
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Góp ý nhanh">
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Góp ý nhanh">
               {album.tagPresets.map((t) => (
                 <button
                   key={t}
                   type="button"
                   aria-pressed={tags.includes(t)}
                   onClick={() => toggleTag(t)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                     tags.includes(t) ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
                 >
@@ -152,49 +178,60 @@ export function CommentPanel(props: CommentPanelProps) {
               ))}
             </div>
           )}
-          <textarea
-            aria-label="Nội dung góp ý"
-            className={`${input} min-h-16 resize-none text-sm`}
-            placeholder="Góp ý chỉnh sửa cho ảnh này…"
-            value={body}
-            maxLength={COMMENT_BODY_MAX}
-            onChange={(e) => setBody(e.target.value)}
-          />
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              className={btn.ghost}
-              aria-pressed={draft.active}
-              onClick={() => onDraftChange({ ...draft, active: !draft.active })}
-            >
-              <PencilIcon width={16} height={16} /> {draft.active ? 'Xong vẽ' : 'Vẽ lên ảnh'}
-            </button>
-            {draft.strokes.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  className={btn.ghost}
-                  aria-label="Hoàn tác nét vẽ"
-                  onClick={() => onDraftChange({ ...draft, strokes: draft.strokes.slice(0, -1) })}
-                >
-                  <UndoIcon width={16} height={16} />
-                </button>
-                <button
-                  type="button"
-                  className={btn.ghost}
-                  aria-label="Xoá hết nét vẽ"
-                  onClick={() => onDraftChange({ ...draft, strokes: [] })}
-                >
-                  <TrashIcon width={16} height={16} />
-                </button>
-                <span className="text-xs text-neutral-500">
-                  {draft.strokes.length}/{DRAWING_STROKES_MAX} nét
-                </span>
-              </>
-            )}
-            <button type="submit" className={`${btn.primary} ml-auto py-2`} disabled={!canSend}>
-              {create.isPending ? 'Đang gửi…' : 'Gửi góp ý'}
-            </button>
+          {draft.strokes.length > 0 && (
+            <div className="flex items-center gap-1 text-xs text-neutral-500">
+              <span>
+                {draft.strokes.length}/{DRAWING_STROKES_MAX} nét
+              </span>
+              <button
+                type="button"
+                className="rounded-full p-1.5 hover:bg-neutral-100"
+                aria-label="Hoàn tác nét vẽ"
+                onClick={() => onDraftChange({ ...draft, strokes: draft.strokes.slice(0, -1) })}
+              >
+                <UndoIcon width={15} height={15} />
+              </button>
+              <button
+                type="button"
+                className="rounded-full p-1.5 hover:bg-neutral-100"
+                aria-label="Xoá hết nét vẽ"
+                onClick={() => onDraftChange({ ...draft, strokes: [] })}
+              >
+                <TrashIcon width={15} height={15} />
+              </button>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            {album.me ? <Avatar name={album.me.displayName} size={34} /> : null}
+            <div className="flex min-w-0 flex-1 items-end rounded-xl border border-neutral-200 bg-white py-1 pl-4 pr-1 focus-within:border-neutral-400">
+              <textarea
+                aria-label="Nội dung góp ý"
+                rows={1}
+                className="max-h-32 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none [field-sizing:content] placeholder:text-neutral-400"
+                placeholder="Thêm góp ý…"
+                value={body}
+                maxLength={COMMENT_BODY_MAX}
+                onChange={(e) => setBody(e.target.value)}
+              />
+              <button
+                type="button"
+                aria-pressed={draft.active}
+                aria-label={draft.active ? 'Xong vẽ' : 'Vẽ lên ảnh'}
+                title={draft.active ? 'Xong vẽ' : 'Vẽ khoanh vùng lên ảnh'}
+                className={`rounded-full p-2 transition ${draft.active ? 'bg-rose-500 text-white' : 'text-neutral-500 hover:bg-neutral-100'}`}
+                onClick={() => onDraftChange({ ...draft, active: !draft.active })}
+              >
+                <PencilIcon width={17} height={17} />
+              </button>
+              <button
+                type="submit"
+                aria-label="Gửi góp ý"
+                className="rounded-full px-3 py-2 text-sm font-semibold text-rose-600 transition hover:text-rose-700 disabled:text-neutral-300"
+                disabled={!canSend}
+              >
+                {create.isPending ? 'Đang gửi…' : 'Gửi'}
+              </button>
+            </div>
           </div>
         </form>
       ) : (

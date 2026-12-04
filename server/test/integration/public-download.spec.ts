@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
 import sharp from 'sharp';
-import { createSentAlbum, createTestApp, guest, registerStudio, type TestApp } from '../app.js';
+import { createSentAlbum, createTestApp, guest, plainPng, registerStudio, uploadEdited, type TestApp } from '../app.js';
 
 let t: TestApp;
 let cookie: string;
@@ -131,5 +131,75 @@ describe('tải ảnh', () => {
     await g.pick(a.photoIds[0] ?? '').expect(204);
     await g.submit().expect(200);
     await g.download('scope=picked').expect(200);
+  });
+});
+
+describe('tải một ảnh', () => {
+  it('tải ảnh gốc: đúng từng byte, tải xuống với tên file gốc', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 2, body: allowDownload });
+    const photoId = a.photoIds[1] ?? '';
+    const res = await guest(t, a.publicToken).downloadPhoto(photoId).expect(200);
+    const photo = await t.prisma.photo.findUniqueOrThrow({ where: { id: photoId } });
+    expect((res.body as Buffer).equals(await t.storage.getBytes(photo.storageKey))).toBe(true);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="IMG_0002.png"; filename*=UTF-8''IMG_0002.png`);
+  });
+
+  it('tên file tiếng Việt: có tên dự phòng ASCII và tên UTF-8 đúng', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
+    const photoId = a.photoIds[0] ?? '';
+    await t.prisma.photo.update({ where: { id: photoId }, data: { fileName: 'Cô dâu "đẹp".png' } });
+    const res = await guest(t, a.publicToken).downloadPhoto(photoId).expect(200);
+    const header = String(res.headers['content-disposition']);
+    expect(header).toContain(`filename*=UTF-8''${encodeURIComponent('Cô dâu "đẹp".png')}`);
+    expect(header).toMatch(/^attachment; filename="[\x20-\x7e]+"; /);
+    expect(header).not.toContain('"đẹp"');
+  });
+
+  it('đã giao bản sửa: tải bản sửa; ảnh chưa có bản sửa vẫn ra ảnh gốc', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 2, body: allowDownload });
+    const editedBytes = await plainPng(320, 200);
+    await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', editedBytes)).req().expect(201);
+    await t.prisma.album.update({ where: { id: a.id }, data: { status: 'DELIVERED' } });
+    const g = guest(t, a.publicToken);
+
+    const edited = await g.downloadPhoto(a.photoIds[0] ?? '').expect(200);
+    expect((edited.body as Buffer).equals(editedBytes)).toBe(true);
+
+    const second = await t.prisma.photo.findUniqueOrThrow({ where: { id: a.photoIds[1] ?? '' } });
+    const original = await g.downloadPhoto(second.id).expect(200);
+    expect((original.body as Buffer).equals(await t.storage.getBytes(second.storageKey))).toBe(true);
+  });
+
+  it('có bản sửa nhưng chưa giao: khách vẫn chỉ nhận ảnh gốc', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
+    await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', await plainPng(320, 200))).req().expect(201);
+    const photo = await t.prisma.photo.findUniqueOrThrow({ where: { id: a.photoIds[0] ?? '' } });
+    const res = await guest(t, a.publicToken).downloadPhoto(photo.id).expect(200);
+    expect((res.body as Buffer).equals(await t.storage.getBytes(photo.storageKey))).toBe(true);
+  });
+
+  it('studio tắt allowDownload: 403', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: { allowDownload: false } });
+    await guest(t, a.publicToken).downloadPhoto(a.photoIds[0] ?? '').expect(403);
+  });
+
+  it('ảnh của album khác hoặc id bản sửa: 404; id không phải uuid: 400', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
+    const b = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
+    const edited = (await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', await plainPng())).req().expect(201)).body as { id: string };
+    await t.prisma.album.update({ where: { id: a.id }, data: { status: 'DELIVERED' } });
+    const g = guest(t, a.publicToken);
+    await g.downloadPhoto(b.photoIds[0] ?? '').expect(404);
+    await g.downloadPhoto(edited.id).expect(404);
+    await g.downloadPhoto('khong-phai-uuid').expect(400);
+  });
+
+  it('album có PIN: chưa mở khoá thì 401, mở rồi thì tải được', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: { ...allowDownload, pin: '2468' } });
+    const g = guest(t, a.publicToken);
+    await g.downloadPhoto(a.photoIds[0] ?? '').expect(401);
+    await g.unlock('2468').expect(204);
+    await g.downloadPhoto(a.photoIds[0] ?? '').expect(200);
   });
 });

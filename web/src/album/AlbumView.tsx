@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import type { PublicAlbum } from '@proofing/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
+import { overQuotaBy } from './album-cache';
 import { AlbumHeader } from './AlbumHeader';
 import { FilterBar } from './FilterBar';
 import { Lightbox } from './Lightbox';
@@ -62,10 +63,16 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
 
   return (
     <div className="min-h-dvh bg-white pb-28">
-      <AlbumHeader token={token} album={album} onRename={() => setRenaming(true)} />
+      <AlbumHeader
+        token={token}
+        album={album}
+        onRename={() => setRenaming(true)}
+        onSubmit={actions.requestSubmit}
+        overQuota={overQuotaBy(album)}
+      />
       <StatusBanner album={album} />
       <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
-      <PhotoGrid album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
+      <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
       <QuotaBar
         album={album}
         onSubmit={actions.requestSubmit}

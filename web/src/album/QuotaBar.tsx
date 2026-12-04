@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import type { PublicAlbum } from '@proofing/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
-import { HeartIcon } from '../ui/icons';
+import { HeartIcon, WarningIcon } from '../ui/icons';
+import { overQuotaBy } from './album-cache';
 
 interface QuotaBarProps {
   album: PublicAlbum;
@@ -13,45 +15,92 @@ interface QuotaBarProps {
 }
 
 export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, onCancel }: QuotaBarProps) {
+  const [showMine, setShowMine] = useState(false);
   const { quota, pickedCount } = album;
   const meId = album.me?.id;
   const mine = meId ? album.photos.filter((p) => p.pickedBy.includes(meId)).length : 0;
   const ratio = quota ? Math.min(1, pickedCount / quota) : 0;
   const remaining = quota === null ? null : Math.max(0, quota - pickedCount);
+  const over = overQuotaBy(album);
+  // Nút Chốt ở góc chỉ hiện khi đã chọn đủ; muốn chốt sớm thì dùng nút Chốt ở thanh trên cùng.
+  const ready = album.selectionOpen && (quota === null ? pickedCount > 0 : pickedCount >= quota);
+  const full = quota !== null && pickedCount === quota;
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="pointer-events-auto flex w-full max-w-xl items-center gap-4 rounded-full bg-neutral-900/90 py-2 pl-5 pr-2 text-white shadow-2xl shadow-black/20 backdrop-blur-xl">
-          <HeartIcon filled width={20} height={20} className="shrink-0 text-rose-400" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-white/70" aria-live="polite">
-              Đã chọn <span className="text-base font-semibold text-white">{pickedCount}</span>
-              {quota !== null && <span>/{quota}</span>} ảnh
-              {meId && <span className="hidden sm:inline"> · bạn chọn {mine}</span>}
-            </p>
-            {quota !== null && (
-              <div
-                className="mt-1 h-1 overflow-hidden rounded-full bg-white/15"
-                role="progressbar"
-                aria-label="Số ảnh đã chọn so với giới hạn"
-                aria-valuemin={0}
-                aria-valuemax={quota}
-                aria-valuenow={pickedCount}
-              >
-                <div
-                  className={`h-full rounded-full transition-[width] duration-500 ${pickedCount >= quota ? 'bg-emerald-400' : 'bg-rose-400'}`}
-                  style={{ width: `${ratio * 100}%` }}
-                />
-              </div>
-            )}
-          </div>
-          {album.selectionOpen ? (
-            <button type="button" className={btn.accent} disabled={pickedCount === 0} onClick={onSubmit}>
+      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 flex flex-col items-end gap-2 sm:right-6">
+        {showMine && (
+          <p role="status" className="animate-sheet-in rounded-full bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
+            {meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}
+          </p>
+        )}
+        <div
+          className={`flex items-center gap-1 rounded-full p-1 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl ${
+            over > 0 ? 'bg-amber-50/95 ring-amber-300' : 'bg-white/90 ring-black/5'
+          }`}
+        >
+          <button
+            type="button"
+            aria-label={`Đã chọn ${pickedCount}${quota !== null ? `/${quota}` : ''} ảnh. Xem số ảnh bạn đã chọn`}
+            aria-expanded={showMine}
+            onClick={() => setShowMine((v) => !v)}
+            onMouseEnter={() => setShowMine(true)}
+            onMouseLeave={() => setShowMine(false)}
+            onBlur={() => setShowMine(false)}
+            className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-neutral-900"
+          >
+            <span className="relative flex h-8 w-8 items-center justify-center">
+              {quota !== null && (
+                <svg
+                  viewBox="0 0 36 36"
+                  className="absolute inset-0 -rotate-90"
+                  role="progressbar"
+                  aria-label="Số ảnh đã chọn so với giới hạn"
+                  aria-valuemin={0}
+                  aria-valuemax={quota}
+                  aria-valuenow={pickedCount}
+                >
+                  <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3" className="stroke-neutral-200" />
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15.5"
+                    fill="none"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    strokeDasharray={`${ratio * 100} 100`}
+                    className={`transition-[stroke-dasharray] duration-500 ${
+                      over > 0 ? 'stroke-amber-500' : full ? 'stroke-emerald-500' : 'stroke-rose-500'
+                    }`}
+                  />
+                </svg>
+              )}
+              {over > 0 ? (
+                <WarningIcon width={16} height={16} className="text-amber-600" />
+              ) : (
+                <HeartIcon filled width={15} height={15} className="text-rose-500" />
+              )}
+            </span>
+            <span aria-live="polite" className="tabular-nums">
+              <span className="font-semibold">{pickedCount}</span>
+              {quota !== null && <span className="text-neutral-400">/{quota}</span>}
+              {over > 0 && <span className="ml-1.5 text-xs font-semibold text-amber-700">Vượt {over} ảnh</span>}
+            </span>
+          </button>
+          {ready && (
+            <button
+              type="button"
+              className={`${btn.accent} animate-sheet-in px-4 py-2`}
+              onClick={onSubmit}
+              disabled={over > 0}
+              title={over > 0 ? `Bỏ bớt ${over} ảnh để chốt` : undefined}
+            >
               Chốt
             </button>
-          ) : (
-            <span className="rounded-full bg-white/10 px-4 py-2.5 text-sm font-medium text-white/80">
+          )}
+          {!album.selectionOpen && (
+            <span className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-500">
               {album.closedReason === 'submitted' ? 'Đã chốt' : 'Đã khoá'}
             </span>
           )}
@@ -61,7 +110,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
       <Dialog open={confirming} title={`Chốt ${pickedCount} ảnh?`} onClose={onCancel} locked={submitting}>
         <div className="flex flex-col gap-2 text-sm text-neutral-700">
           {remaining !== null && remaining > 0 && (
-            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-amber-900">
+            <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">
               Bạn còn được chọn thêm {remaining} ảnh nữa.
             </p>
           )}

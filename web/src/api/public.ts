@@ -30,6 +30,7 @@ export const publicApi = {
     api(`${base(token)}/photos/${photoId}/comments`, { method: 'POST', body, schema: commentSchema }),
   deleteComment: (token: string, commentId: string) =>
     api(`${base(token)}/comments/${commentId}`, { method: 'DELETE' }),
+  photoDownloadUrl: (token: string, photoId: string) => `${base(token)}/photos/${photoId}/download`,
   downloadUrl: (token: string, scope: 'all' | 'picked', size: 'web' | 'original' | 'edited') =>
     `${base(token)}/download?scope=${scope}&size=${size}`,
 };

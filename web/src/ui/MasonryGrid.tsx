@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { columnCount, layoutMasonry, type Sized } from './masonry';
+import { layoutMasonry, type Sized } from './masonry';
 
 interface MasonryGridProps<T extends Sized> {
   items: readonly T[];
   getKey: (item: T) => string;
   renderItem: (item: T) => ReactNode;
-  /** Bề rộng cột mong muốn (px); số cột tự tính theo khung. */
-  columnWidth: number;
+  /** Số cột theo bề rộng khung (px). */
+  columns: (containerWidth: number) => number;
   gap: number;
   itemClassName?: string;
   className?: string;
@@ -20,7 +20,7 @@ export function MasonryGrid<T extends Sized>({
   items,
   getKey,
   renderItem,
-  columnWidth,
+  columns,
   gap,
   itemClassName = '',
   className = '',
@@ -40,7 +40,7 @@ export function MasonryGrid<T extends Sized>({
     return () => observer.disconnect();
   }, []);
 
-  const { tiles, height } = layoutMasonry(items, width, columnCount(width, columnWidth, gap), gap);
+  const { tiles, height } = layoutMasonry(items, width, columns(width), gap);
 
   // Padding nằm ở khung ngoài: ô đặt tuyệt đối tính từ mép padding nên ul không được có padding.
   return (

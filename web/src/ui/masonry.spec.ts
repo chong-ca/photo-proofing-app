@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnCount, layoutMasonry, MAX_RATIO, MIN_COLUMNS, MIN_RATIO, tileRatio } from './masonry';
+import { columnCount, galleryColumns, layoutMasonry, MAX_RATIO, MIN_COLUMNS, MIN_RATIO, tileRatio } from './masonry';
 
 const landscape = { width: 300, height: 200 };
 const portrait = { width: 200, height: 300 };
@@ -36,6 +36,21 @@ describe('columnCount', () => {
   it('màn hẹp hoặc chưa đo được bề rộng vẫn có ít nhất 2 cột', () => {
     expect(columnCount(360, 280, 8)).toBe(MIN_COLUMNS);
     expect(columnCount(0, 280, 8)).toBe(MIN_COLUMNS);
+  });
+});
+
+describe('galleryColumns', () => {
+  it.each([
+    [0, 2],
+    [375, 2],
+    [619, 2],
+    [620, 3],
+    [999, 3],
+    [1000, 4],
+    [1568, 4],
+    [3000, 4],
+  ])('khung rộng %ipx → %i cột', (width, cols) => {
+    expect(galleryColumns(width)).toBe(cols);
   });
 });
 

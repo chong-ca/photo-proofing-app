@@ -26,6 +26,13 @@ export function columnCount(containerWidth: number, targetColumnWidth: number, g
   return Math.max(MIN_COLUMNS, Math.floor((containerWidth + gap) / (targetColumnWidth + gap)));
 }
 
+/** Lưới ảnh của khách: ảnh to kiểu Instagram/Pinterest, tối đa 4 cột kể cả màn lớn. */
+export function galleryColumns(containerWidth: number): number {
+  if (containerWidth >= 1000) return 4;
+  if (containerWidth >= 620) return 3;
+  return 2;
+}
+
 /**
  * Xếp ảnh vào cột đang thấp nhất, theo đúng thứ tự đầu vào.
  * Nhờ vậy mắt đọc trái→phải vẫn gần đúng thứ tự giờ chụp, khác CSS `columns` (đọc hết cột này mới sang cột kia).

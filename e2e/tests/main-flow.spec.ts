@@ -44,6 +44,7 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
 
     await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
     const lightbox = guest.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await lightbox.getByRole('button', { name: /^Góp ý/ }).click();
     await lightbox.getByLabel('Nội dung góp ý').fill('Làm sáng da giúp em');
     await lightbox.getByRole('button', { name: 'Gửi góp ý' }).click();
     await expect(lightbox.getByText('Làm sáng da giúp em')).toBeVisible();
@@ -93,6 +94,7 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
     const delivered = guest.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
     await expect(delivered.getByRole('slider')).toBeVisible();
+    await delivered.getByRole('button', { name: /^Góp ý/ }).click();
     await expect(delivered.getByText('Dạ studio chỉnh sáng da ạ')).toBeVisible();
     await guest.keyboard.press('Escape');
 
