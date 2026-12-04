@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openAsGuest, pick, submitPicks, test, type CreatedAlbum } from '../support/fixtures.js';
+import { expect, openAsGuest, pick, submitPicks, test, unpick, type CreatedAlbum } from '../support/fixtures.js';
 
 // Web poll 15s/lần: chờ quá một chu kỳ poll là đủ để thấy thay đổi của người khác.
 const AFTER_POLL = { timeout: 20_000 };
@@ -28,11 +28,13 @@ test.describe('hai người chọn trên cùng một album', () => {
     await pick(groom, 'IMG_0002.jpg');
     expect(await pickedCount(groom, album)).toBe(2);
 
-    // Quota đã đủ do người kia: ảnh mới bị chặn (giao diện hoặc server, tuỳ đã poll kịp chưa).
-    await bride.getByRole('button', { name: 'Chọn IMG_0003.jpg', exact: true }).click();
-    await expect(bride.getByText(/Đã chọn đủ 2 ảnh/).first()).toBeVisible();
-    await expect(bride.getByRole('button', { name: 'Chọn IMG_0003.jpg', exact: true })).toBeVisible();
-    expect(await pickedCount(bride, album)).toBe(2);
+    // Quota đã đủ do người kia: vẫn chọn thêm được, nhưng cả nhà thấy vượt gói và chưa chốt được.
+    await pick(bride, 'IMG_0003.jpg');
+    expect(await pickedCount(bride, album)).toBe(3);
+    await expect(groom.getByText('Vượt 1 ảnh')).toBeVisible(AFTER_POLL);
+    await expect(groom.getByRole('button', { name: 'Chốt danh sách' })).toBeDisabled();
+    await unpick(bride, 'IMG_0003.jpg');
+    await expect(groom.getByText('Vượt 1 ảnh')).toBeHidden(AFTER_POLL);
 
     // Một người chốt là khoá cả album: người kia thấy sau khi poll.
     await submitPicks(groom);
@@ -42,33 +44,22 @@ test.describe('hai người chọn trên cùng một album', () => {
     await groom.context().close();
   });
 
-  test('cùng bấm vào slot quota cuối cùng: đúng một người được, người kia bị báo đủ quota', async ({ browser, studio }) => {
+  test('cùng bấm vào slot quota cuối cùng: cả hai đều được lưu, album vượt gói nên chưa chốt được', async ({ browser, studio }) => {
     const album = await studio.sentAlbum({ quota: 2 });
     const bride = await (await browser.newContext()).newPage();
     const groom = await (await browser.newContext()).newPage();
     await openAsGuest(bride, album, 'Cô dâu');
     await openAsGuest(groom, album, 'Chú rể');
     await pick(bride, 'IMG_0001.jpg');
-    // Cả hai đều biết còn đúng 1 slot trước khi bấm, để giao diện không tự chặn trước khi gọi server.
     await expect(tile(groom, 'IMG_0001.jpg').getByText('Cô dâu')).toBeVisible(AFTER_POLL);
 
-    await Promise.all([
-      bride.getByRole('button', { name: 'Chọn IMG_0002.jpg', exact: true }).click(),
-      groom.getByRole('button', { name: 'Chọn IMG_0003.jpg', exact: true }).click(),
-    ]);
+    await Promise.all([pick(bride, 'IMG_0002.jpg'), pick(groom, 'IMG_0003.jpg')]);
 
-    await expect.poll(() => pickedCount(bride, album)).toBe(2);
-    const rejected = [bride, groom].map((p) => p.getByText(/Đã chọn đủ 2 ảnh/).first());
-    await expect(async () => {
-      const visible = await Promise.all(rejected.map((r) => r.isVisible()));
-      expect(visible.filter(Boolean)).toHaveLength(1);
-    }).toPass();
-
-    // Người bị từ chối thấy nút về lại trạng thái chưa chọn (optimistic update được hoàn tác).
-    const brideHas2 = await bride.getByRole('button', { name: 'Bỏ chọn IMG_0002.jpg', exact: true }).isVisible();
-    const loser = brideHas2 ? groom : bride;
-    const loserFile = brideHas2 ? 'IMG_0003.jpg' : 'IMG_0002.jpg';
-    await expect(loser.getByRole('button', { name: `Chọn ${loserFile}`, exact: true })).toBeVisible();
+    await expect.poll(() => pickedCount(bride, album)).toBe(3);
+    for (const p of [bride, groom]) {
+      await expect(p.getByText('Vượt 1 ảnh')).toBeVisible(AFTER_POLL);
+      await expect(p.getByRole('button', { name: 'Chốt danh sách' })).toBeDisabled();
+    }
 
     await bride.context().close();
     await groom.context().close();

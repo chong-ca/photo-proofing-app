@@ -4,7 +4,7 @@ import { COMMENT_BODY_MAX, DRAWING_STROKES_MAX, type Comment, type PublicAlbum }
 import { albumKey, commentsKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { Avatar } from '../ui/Avatar';
-import { ChatIcon, CloseIcon, PencilIcon, TrashIcon, UndoIcon } from '../ui/icons';
+import { ChatIcon, CloseIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { formatDateTime, timeAgo } from './deadline';
@@ -98,41 +98,47 @@ export function CommentPanel(props: CommentPanelProps) {
             <p className="text-sm text-neutral-400">Chưa có góp ý cho ảnh này.</p>
           </div>
         )}
-        <ul className="flex flex-col gap-5">
+        {/* Kiểu bình luận Facebook: avatar bên trái, tên + nội dung trong bong bóng xám, thao tác nằm dưới bong bóng. */}
+        <ul className="flex flex-col gap-3.5">
           {comments.data?.map((c) => {
             const studio = c.author.kind === 'studio';
             return (
-              <li key={c.id} className="flex gap-3 text-sm">
-                <Avatar name={c.author.name} dark={studio} />
+              <li key={c.id} className="flex gap-2 text-sm">
+                <Avatar name={c.author.name} dark={studio} size={32} />
                 <div className="min-w-0 flex-1">
-                  <p className="break-words leading-snug text-neutral-800">
-                    <span className="mr-1.5 font-semibold text-neutral-900">
+                  <div className="inline-block max-w-full rounded-xl bg-neutral-100 px-3 py-2">
+                    <p className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight text-neutral-900">
                       {c.author.name}
                       {studio && (
-                        <span className="ml-1.5 rounded bg-neutral-900 px-1 py-px align-[1px] text-[10px] font-semibold uppercase tracking-wide text-white">
+                        <span className="rounded bg-neutral-900 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-white">
                           Studio
                         </span>
                       )}
-                    </span>
-                    {c.body && <span className="whitespace-pre-wrap">{c.body}</span>}
-                  </p>
-                  {c.tags.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {c.tags.map((t) => (
-                        <span key={t} className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="mt-1.5 flex items-center gap-3 text-xs font-medium text-neutral-400">
+                    </p>
+                    {c.body && <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug text-neutral-800">{c.body}</p>}
+                    {c.tags.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {c.tags.map((t) => (
+                          <span key={t} className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {!c.body && c.tags.length === 0 && c.drawing && (
+                      <p className="mt-0.5 flex items-center gap-1 text-neutral-500">
+                        <PencilIcon width={13} height={13} /> Khoanh vùng trên ảnh
+                      </p>
+                    )}
+                  </div>
+                  <div className="mt-1 flex items-center gap-3 pl-3 text-xs font-semibold text-neutral-500">
                     <time dateTime={c.createdAt} title={formatDateTime(c.createdAt)}>
                       {timeAgo(c.createdAt, now)}
                     </time>
                     {c.drawing && (
                       <button
                         type="button"
-                        className="hover:text-neutral-700"
+                        className="hover:text-neutral-900 hover:underline"
                         aria-pressed={shownDrawingId === c.id}
                         onClick={() => onShowDrawing(shownDrawingId === c.id ? null : c)}
                       >
@@ -140,7 +146,7 @@ export function CommentPanel(props: CommentPanelProps) {
                       </button>
                     )}
                     {c.mine && album.selectionOpen && (
-                      <button type="button" className="hover:text-red-600" disabled={remove.isPending} onClick={() => remove.mutate(c.id)}>
+                      <button type="button" className="hover:text-red-600 hover:underline" disabled={remove.isPending} onClick={() => remove.mutate(c.id)}>
                         Xoá
                       </button>
                     )}
@@ -202,34 +208,32 @@ export function CommentPanel(props: CommentPanelProps) {
             </div>
           )}
           <div className="flex items-end gap-2">
-            {album.me ? <Avatar name={album.me.displayName} size={34} /> : null}
-            <div className="flex min-w-0 flex-1 items-end rounded-xl border border-neutral-200 bg-white py-1 pl-4 pr-1 focus-within:border-neutral-400">
+            {album.me ? <Avatar name={album.me.displayName} size={40} /> : null}
+            {/* Ô nhập kiểu khung chat: 1 dòng cao đúng bằng nút gửi nên chữ gợi ý nằm giữa; gõ dài thì tự cao lên. */}
+            <div className="flex min-w-0 flex-1 items-end rounded-xl bg-neutral-100 pl-3.5 pr-1 focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-300">
               <textarea
                 aria-label="Nội dung góp ý"
                 rows={1}
-                className="max-h-32 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none [field-sizing:content] placeholder:text-neutral-400"
-                placeholder="Thêm góp ý…"
+                className="block max-h-32 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-sm leading-5 outline-none [field-sizing:content] placeholder:text-neutral-500"
+                placeholder="Viết góp ý… (Enter để gửi)"
                 value={body}
                 maxLength={COMMENT_BODY_MAX}
                 onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter gửi như khung chat; Shift+Enter xuống dòng; đang gõ dấu tiếng Việt (IME) thì Enter là chốt chữ.
+                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }}
               />
-              <button
-                type="button"
-                aria-pressed={draft.active}
-                aria-label={draft.active ? 'Xong vẽ' : 'Vẽ lên ảnh'}
-                title={draft.active ? 'Xong vẽ' : 'Vẽ khoanh vùng lên ảnh'}
-                className={`rounded-full p-2 transition ${draft.active ? 'bg-rose-500 text-white' : 'text-neutral-500 hover:bg-neutral-100'}`}
-                onClick={() => onDraftChange({ ...draft, active: !draft.active })}
-              >
-                <PencilIcon width={17} height={17} />
-              </button>
               <button
                 type="submit"
                 aria-label="Gửi góp ý"
-                className="rounded-full px-3 py-2 text-sm font-semibold text-rose-600 transition hover:text-rose-700 disabled:text-neutral-300"
+                title="Gửi"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-500 transition hover:bg-rose-50 disabled:text-neutral-300 disabled:hover:bg-transparent"
                 disabled={!canSend}
               >
-                {create.isPending ? 'Đang gửi…' : 'Gửi'}
+                <SendIcon width={19} height={19} className={create.isPending ? 'animate-pulse' : ''} />
               </button>
             </div>
           </div>

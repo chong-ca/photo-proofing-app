@@ -11,6 +11,7 @@ import {
   CloseIcon,
   DownloadIcon,
   HeartIcon,
+  PencilIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from '../ui/icons';
@@ -58,6 +59,8 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
   const [draft, setDraft] = useState<DraftDrawing>(EMPTY_DRAFT);
   const [shown, setShown] = useState<Comment | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // Ảnh xem lớn tải chậm hơn ảnh nhỏ ở lưới (đã có sẵn trong cache): hiện ảnh nhỏ trước để chuyển ảnh không bị nháy đen.
+  const [previewLoaded, setPreviewLoaded] = useState(false);
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLDivElement>(null);
@@ -165,6 +168,11 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
   const changeDraft = (d: DraftDrawing) => {
     if (d.active) setZoom(NO_ZOOM);
     setDraft(d);
+  };
+  const toggleDrawing = () => {
+    // Vẽ là để kèm góp ý: mở luôn khung góp ý để thấy số nét và nút gửi.
+    if (!draft.active) setCommentsOpen(true);
+    changeDraft({ ...draft, active: !draft.active });
   };
   const addStroke = (stroke: DraftDrawing['strokes'][number]) => {
     if (draft.strokes.length >= DRAWING_STROKES_MAX) {
@@ -320,11 +328,25 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               className={`relative ${smooth ? 'transition-transform duration-200 ease-out' : ''}`}
               style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
             >
+              {!previewLoaded && (
+                <img
+                  src={photo.thumbUrl}
+                  alt=""
+                  data-testid="preview-placeholder"
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full select-none rounded-md object-contain"
+                />
+              )}
               <img
                 src={photo.previewUrl}
                 alt={photo.fileName}
+                width={photo.width || undefined}
+                height={photo.height || undefined}
                 draggable={false}
-                className={`block max-w-full select-none rounded-lg object-contain ${imageMaxH}`}
+                onLoad={() => setPreviewLoaded(true)}
+                className={`block h-auto w-auto max-w-full select-none rounded-md object-contain transition-opacity duration-200 ${imageMaxH} ${
+                  previewLoaded ? 'opacity-100' : 'opacity-0'
+                }`}
               />
               {draft.active || draft.strokes.length > 0 ? (
                 <DrawingLayer strokes={draft.strokes} {...(draft.active ? { onAddStroke: addStroke } : {})} />
@@ -372,7 +394,8 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
           )}
         </div>
 
-        <div className="flex items-center gap-1 px-2 py-2">
+        {/* Dồn phải: vừa tầm ngón cái tay phải khi cầm điện thoại một tay. */}
+        <div className="flex items-center justify-end gap-1 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 sm:px-4">
           {album.selectionOpen && (
             <button
               type="button"
@@ -380,10 +403,10 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               aria-pressed={mine}
               title={mine ? 'Bỏ chọn' : 'Chọn ảnh'}
               onClick={togglePick}
-              className={`relative rounded-full p-2.5 transition active:scale-90 ${mine ? 'text-rose-500' : 'text-white hover:text-white/70'}`}
+              className={`${barIcon} ${mine ? 'text-rose-500' : 'text-white hover:bg-white/10'}`}
             >
-              {pickBurst > 0 && <HeartBurst key={pickBurst} size={30} />}
-              <HeartIcon filled={mine} width={26} height={26} className={`relative ${mine ? 'animate-heart-pop' : ''}`} />
+              {pickBurst > 0 && <HeartBurst key={pickBurst} size={34} />}
+              <HeartIcon filled={mine} width={28} height={28} className={`relative ${mine ? 'animate-heart-pop' : ''}`} />
             </button>
           )}
           <button
@@ -392,20 +415,32 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
             aria-expanded={commentsOpen}
             title="Góp ý"
             onClick={() => setCommentsOpen((o) => !o)}
-            className={`flex items-center gap-1.5 rounded-full p-2.5 text-sm transition hover:text-white/70 ${commentsOpen ? 'text-white' : 'text-white/90'}`}
+            className={`${barIcon} gap-1 text-white hover:bg-white/10 ${photo.commentCount > 0 ? 'w-auto px-3' : ''}`}
           >
-            <ChatIcon width={25} height={25} fill={commentsOpen ? 'currentColor' : 'none'} />
-            {photo.commentCount > 0 && <span className="tabular-nums">{photo.commentCount}</span>}
+            <ChatIcon width={28} height={28} fill={commentsOpen ? 'currentColor' : 'none'} />
+            {photo.commentCount > 0 && <span className="text-sm font-medium tabular-nums">{photo.commentCount}</span>}
           </button>
+          {album.selectionOpen && !photo.edited && (
+            <button
+              type="button"
+              aria-pressed={draft.active}
+              aria-label={draft.active ? 'Xong vẽ' : 'Vẽ lên ảnh'}
+              title={draft.active ? 'Xong vẽ' : 'Vẽ khoanh vùng lên ảnh'}
+              onClick={toggleDrawing}
+              className={`${barIcon} ${draft.active ? 'bg-rose-500 text-white' : 'text-white hover:bg-white/10'}`}
+            >
+              <PencilIcon width={26} height={26} />
+            </button>
+          )}
           {album.allowDownload && (
             <a
               href={publicApi.photoDownloadUrl(token, photo.id)}
               download
               aria-label="Tải ảnh này"
               title="Tải ảnh"
-              className="rounded-full p-2.5 text-white/90 transition hover:text-white/70"
+              className={`${barIcon} text-white hover:bg-white/10`}
             >
-              <DownloadIcon width={25} height={25} />
+              <DownloadIcon width={28} height={28} />
             </a>
           )}
         </div>
@@ -433,6 +468,8 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
     </div>
   );
 }
+
+const barIcon = 'relative inline-flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90';
 
 /** Kích thước ảnh lúc chưa phóng (offset* bỏ qua transform). */
 function imageBox(el: HTMLElement | null): Box {

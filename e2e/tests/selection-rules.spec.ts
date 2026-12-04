@@ -32,22 +32,22 @@ test.describe('PIN', () => {
 });
 
 test.describe('quota', () => {
-  test('đủ quota thì ảnh thứ 3 không chọn được; bỏ bớt một ảnh thì chọn được', async ({ page, studio }) => {
+  test('chọn vượt quota được nhưng chưa chốt được; bỏ bớt về đúng gói thì chốt được', async ({ page, studio }) => {
     const album = await studio.sentAlbum({ quota: 2 });
     await openAsGuest(page, album, 'Cô dâu');
     await pick(page, 'IMG_0001.jpg');
     await pick(page, 'IMG_0002.jpg');
-
-    await pickButton(page, 'IMG_0003.jpg').click();
-    await expect(page.getByText('Đã chọn đủ 2 ảnh. Bỏ bớt một ảnh để chọn ảnh khác.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Chọn IMG_0003.jpg', exact: true })).toBeVisible();
-
-    await unpick(page, 'IMG_0001.jpg');
     await pick(page, 'IMG_0003.jpg');
 
-    // Server cũng giữ đúng 2 ảnh, không chỉ giao diện.
+    // Server lưu cả 3 ảnh, không chỉ giao diện.
     const view = (await (await page.request.get(`/api/public/a/${album.publicToken}`)).json()) as { pickedCount: number };
-    expect(view.pickedCount).toBe(2);
+    expect(view.pickedCount).toBe(3);
+    await expect(page.getByText('Vượt 1 ảnh')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chốt danh sách' })).toBeDisabled();
+
+    await unpick(page, 'IMG_0001.jpg');
+    await expect(page.getByText('Vượt 1 ảnh')).toBeHidden();
+    await submitPicks(page);
   });
 });
 
