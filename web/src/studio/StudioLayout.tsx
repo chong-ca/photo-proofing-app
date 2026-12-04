@@ -1,0 +1,62 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { meKey, studioApi } from '../api/studio';
+import { ApiError } from '../api/http';
+import { FullScreenMessage } from '../NotFoundPage';
+import { btn } from '../ui/button';
+
+export function StudioLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const me = useQuery({ queryKey: meKey, queryFn: ({ signal }) => studioApi.me(signal) });
+  const logout = useMutation({
+    mutationFn: studioApi.logout,
+    onSuccess: () => {
+      // Xoá sạch cache để tài khoản khác đăng nhập trên cùng máy không thấy dữ liệu cũ.
+      qc.clear();
+      void navigate('/studio/login', { replace: true });
+    },
+  });
+
+  if (me.error instanceof ApiError && me.error.status === 401) {
+    return <Navigate to="/studio/login" replace state={{ from: location.pathname + location.search }} />;
+  }
+  if (me.isPending) return <FullScreenMessage title="Đang tải…" />;
+  if (me.isError) {
+    return (
+      <FullScreenMessage
+        title="Không kết nối được máy chủ"
+        action={
+          <button type="button" className={btn.secondary} onClick={() => void me.refetch()}>
+            Thử lại
+          </button>
+        }
+      />
+    );
+  }
+
+  const navClass = ({ isActive }: { isActive: boolean }) =>
+    `rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-neutral-100'}`;
+  return (
+    <div className="min-h-dvh bg-neutral-50">
+      <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2">
+          <span className="mr-2 truncate font-semibold text-neutral-900">{me.data.studio.name}</span>
+          <nav className="flex gap-1">
+            <NavLink to="/studio" end className={navClass}>
+              Album
+            </NavLink>
+            <NavLink to="/studio/settings" className={navClass}>
+              Cài đặt
+            </NavLink>
+          </nav>
+          <button type="button" className={`${btn.ghost} ml-auto`} onClick={() => logout.mutate()} disabled={logout.isPending}>
+            Đăng xuất
+          </button>
+        </div>
+      </header>
+      <Outlet />
+    </div>
+  );
+}

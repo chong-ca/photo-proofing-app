@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, fixturePath, openAsGuest, pick, submitPicks, test } from '../support/fixtures.js';
+
+// Toàn bộ vòng đời một album, studio và khách đều thao tác qua giao diện như người dùng thật.
+test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, giao → khách so sánh và tải bản sửa', async ({ page, browser }) => {
+  const title = `Cưới Mai & Nam ${randomUUID().slice(0, 4)}`;
+  let albumId = '';
+
+  try {
+    // ---- Studio: đăng ký, tạo album, upload, gửi ----
+    await page.goto('/studio');
+    await expect(page).toHaveURL(/\/studio\/login$/);
+    await page.getByRole('link', { name: 'Đăng ký' }).click();
+    await page.getByLabel('Tên studio').fill('Ánh Dương Studio');
+    await page.getByLabel('Email').fill(`e2e-${randomUUID()}@studio.test`);
+    await page.getByLabel(/^Mật khẩu/).fill(`e2e-${randomUUID()}`);
+    await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
+    await expect(page.getByText('Chưa có album nào.')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Tạo album đầu tiên' }).click();
+    await page.getByLabel(/^Mã album/).fill(`DH-${randomUUID().slice(0, 6)}`);
+    await page.getByLabel(/^Tên album/).fill(title);
+    await page.getByLabel(/^Số ảnh được chọn/).fill('2');
+    await page.getByRole('button', { name: 'Tạo album' }).click();
+    await expect(page.getByRole('tab', { name: 'Upload', selected: true })).toBeVisible();
+    albumId = /\/studio\/albums\/([^/?]+)/.exec(page.url())?.[1] ?? '';
+
+    await page.locator('input[type=file]').setInputFiles(['IMG_0001.jpg', 'IMG_0002.jpg', 'IMG_0003.jpg'].map(fixturePath));
+    await expect(page.getByText('Xong 3/3')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Gửi cho khách' }).click();
+    await page.getByRole('dialog', { name: 'Gửi album cho khách?' }).getByRole('button', { name: 'Gửi cho khách' }).click();
+    await expect(page.getByText('Đã gửi', { exact: true })).toBeVisible();
+    const { publicToken } = (await (await page.request.get(`/api/albums/${albumId}`)).json()) as { publicToken: string };
+
+    // ---- Khách (thiết bị khác): khai tên, chọn 2 ảnh, góp ý, chốt ----
+    const guestContext = await browser.newContext();
+    const guest = await guestContext.newPage();
+    await openAsGuest(guest, { id: albumId, publicToken, folderId: '', title }, 'Cô dâu');
+    await expect(guest.getByRole('heading', { name: title })).toBeVisible();
+    await pick(guest, 'IMG_0001.jpg');
+    await pick(guest, 'IMG_0003.jpg');
+
+    await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const lightbox = guest.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await lightbox.getByLabel('Nội dung góp ý').fill('Làm sáng da giúp em');
+    await lightbox.getByRole('button', { name: 'Gửi góp ý' }).click();
+    await expect(lightbox.getByText('Làm sáng da giúp em')).toBeVisible();
+    await guest.keyboard.press('Escape');
+    await expect(lightbox).toBeHidden();
+    await submitPicks(guest);
+
+    // ---- Studio: thấy album đã chốt, trả lời góp ý, export, sửa ảnh, giao ----
+    await page.goto('/studio');
+    await expect(page.getByRole('region', { name: 'Khách đã chốt' }).getByText(title)).toBeVisible();
+    await page.getByRole('region', { name: 'Khách đã chốt' }).getByText(title).click();
+    await expect(page.getByText('Người chọn: Cô dâu')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Xuất danh sách' }).click();
+    const exportDialog = page.getByRole('dialog', { name: 'Xuất danh sách ảnh' });
+    await expect(exportDialog.getByLabel('Chuỗi lọc Lightroom')).toHaveValue('IMG_0001, IMG_0003');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const viewer = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(viewer.getByText('Làm sáng da giúp em')).toBeVisible();
+    await viewer.getByLabel('Trả lời góp ý').fill('Dạ studio chỉnh sáng da ạ');
+    await viewer.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await expect(viewer.getByText('Dạ studio chỉnh sáng da ạ')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Bắt đầu chỉnh sửa' }).click();
+    await page.getByRole('dialog', { name: 'Chuyển sang khâu chỉnh sửa?' }).getByRole('button', { name: 'Bắt đầu chỉnh sửa' }).click();
+    await expect(page.getByRole('button', { name: 'Đánh dấu đã giao' })).toBeVisible();
+
+    // Bản sửa khác hoa/thường và đuôi file vẫn ghép được; file không có ảnh gốc thì báo lỗi rõ.
+    await page.getByRole('tab', { name: 'Upload' }).click();
+    await page.getByRole('radio', { name: 'Bản chỉnh sửa' }).click();
+    await page.locator('input[type=file]').setInputFiles([fixturePath('img_0001.png'), fixturePath('KHONG_KHOP.jpg')]);
+    await expect(page.getByText('Xong 1/2 · 1 lỗi')).toBeVisible();
+    await expect(page.getByText('Không có ảnh gốc tên "KHONG_KHOP" để ghép bản chỉnh sửa')).toBeVisible();
+    await expect(page.getByText(/1 bản sửa/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Đánh dấu đã giao' }).click();
+    await page.getByRole('dialog', { name: 'Giao ảnh chỉnh sửa cho khách?' }).getByRole('button', { name: 'Đánh dấu đã giao' }).click();
+    await expect(page.getByText('Đã giao', { exact: true })).toBeVisible();
+
+    // ---- Khách: thấy đã giao, so sánh trước/sau, đọc trả lời, tải zip bản sửa ----
+    await guest.reload();
+    await expect(guest.getByText(/đã giao ảnh chỉnh sửa/)).toBeVisible();
+    await expect(guest.getByText('Đã sửa', { exact: true })).toHaveCount(1);
+    await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const delivered = guest.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(delivered.getByRole('slider')).toBeVisible();
+    await expect(delivered.getByText('Dạ studio chỉnh sáng da ạ')).toBeVisible();
+    await guest.keyboard.press('Escape');
+
+    await guest.getByRole('button', { name: /Tải ảnh/ }).click();
+    const downloadPromise = guest.waitForEvent('download');
+    await guest.getByRole('dialog', { name: 'Tải ảnh về máy' }).getByRole('link', { name: /Ảnh đã chỉnh sửa/ }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/chinh-sua\.zip$/);
+    const zip = readFileSync(await download.path());
+    // Chữ ký "PK\x03\x04" ở đầu file zip; chứa đúng 1 bản sửa với tên gốc kèm hậu tố.
+    expect(zip.subarray(0, 4).toString('hex')).toBe('504b0304');
+    expect(zip.toString('latin1')).toContain('img_0001');
+    await guestContext.close();
+  } finally {
+    if (albumId) await page.request.delete(`/api/albums/${albumId}`);
+  }
+});

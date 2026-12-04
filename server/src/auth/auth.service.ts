@@ -1,0 +1,96 @@
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { randomBytes } from 'node:crypto';
+import type { LoginRequest, RegisterRequest, SessionUser } from '@proofing/shared';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import { getDummyHash, hashSecret, verifySecret } from './password.js';
+import { slugify } from './slug.js';
+
+export interface SessionClaims {
+  sub: string;
+  // Phân biệt với token truy cập album của khách (cùng secret): không dùng thay cho nhau được.
+  typ: 'studio';
+}
+
+const INVALID_LOGIN = 'Email hoặc mật khẩu không đúng';
+const SLUG_ATTEMPTS = 5;
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+  ) {}
+
+  async register(input: RegisterRequest): Promise<SessionUser> {
+    const passwordHash = await hashSecret(input.password);
+    const base = slugify(input.studioName);
+
+    for (let attempt = 0; attempt < SLUG_ATTEMPTS; attempt++) {
+      const slug = attempt === 0 ? base : `${base}-${randomBytes(2).toString('hex')}`;
+      try {
+        const user = await this.prisma.$transaction(async (tx) => {
+          const studio = await tx.studio.create({ data: { name: input.studioName, slug } });
+          return tx.user.create({
+            data: { studioId: studio.id, email: input.email, passwordHash, role: 'OWNER' },
+            include: { studio: true },
+          });
+        });
+        return toSessionUser(user);
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        if (await this.prisma.user.findUnique({ where: { email: input.email } })) {
+          throw new ConflictException('Email này đã được đăng ký');
+        }
+        // Còn lại là trùng slug studio: thử lại với hậu tố ngẫu nhiên.
+      }
+    }
+    throw new ConflictException('Không tạo được địa chỉ studio, vui lòng thử tên khác');
+  }
+
+  async login(input: LoginRequest): Promise<SessionUser> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: input.email },
+      include: { studio: true },
+    });
+    const ok = await verifySecret(user?.passwordHash ?? (await getDummyHash()), input.password);
+    if (!user || !ok) throw new UnauthorizedException(INVALID_LOGIN);
+    return toSessionUser(user);
+  }
+
+  issueToken(user: SessionUser): Promise<string> {
+    const claims: SessionClaims = { sub: user.id, typ: 'studio' };
+    return this.jwt.signAsync(claims);
+  }
+
+  /** null khi token sai, hết hạn, hoặc user đã bị xoá. */
+  async resolveSession(token: string): Promise<SessionUser | null> {
+    let claims: SessionClaims;
+    try {
+      claims = await this.jwt.verifyAsync<SessionClaims>(token, { algorithms: ['HS256'] });
+    } catch {
+      return null;
+    }
+    if (claims.typ !== 'studio' || typeof claims.sub !== 'string') return null;
+    const user = await this.prisma.user.findUnique({
+      where: { id: claims.sub },
+      include: { studio: true },
+    });
+    return user ? toSessionUser(user) : null;
+  }
+}
+
+function toSessionUser(user: {
+  id: string;
+  email: string;
+  role: 'OWNER' | 'STAFF';
+  studio: { id: string; name: string; slug: string };
+}): SessionUser {
+  return {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    studio: { id: user.studio.id, name: user.studio.name, slug: user.studio.slug },
+  };
+}

@@ -1,0 +1,217 @@
+// Prisma 7: generator `prisma-client` sinh client vào src/ và import theo đường dẫn.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// URL do prisma.config.ts (CLI) và driver adapter (runtime) cung cấp.
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  STAFF
+}
+
+// Vòng đời giao ảnh. Quy tắc chuyển trạng thái nằm ở service (M3), không ở DB.
+enum AlbumStatus {
+  DRAFT
+  SENT
+  SELECTING
+  SUBMITTED
+  EDITING
+  DELIVERED
+}
+
+enum PhotoKind {
+  ORIGINAL
+  EDITED
+}
+
+model Studio {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  slug      String   @unique
+  phone     String?
+  logoKey   String?  @map("logo_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users      User[]
+  albums     Album[]
+  tagPresets TagPreset[]
+
+  @@map("studio")
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  studioId     String   @map("studio_id") @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(STAFF)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  studio   Studio    @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  comments Comment[]
+
+  @@index([studioId])
+  @@map("app_user")
+}
+
+model Album {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  studioId          String      @map("studio_id") @db.Uuid
+  // Mã nội bộ của studio (vd "DH CD TRANG"), tách khỏi tên hiển thị cho khách.
+  code              String
+  title             String
+  status            AlbumStatus @default(DRAFT)
+  // null = không giới hạn số ảnh được chọn.
+  quota             Int?
+  selectionDeadline DateTime?   @map("selection_deadline") @db.Timestamptz(3)
+  storageExpiresAt  DateTime?   @map("storage_expires_at") @db.Timestamptz(3)
+  pinHash           String?     @map("pin_hash")
+  allowDownload     Boolean     @default(true) @map("allow_download")
+  lockedAt          DateTime?   @map("locked_at") @db.Timestamptz(3)
+  submittedAt       DateTime?   @map("submitted_at") @db.Timestamptz(3)
+  // Token trong link gửi khách; không dùng id để link không đoán được từ id nội bộ.
+  publicToken       String      @unique @map("public_token")
+  coverPhotoId      String?     @unique @map("cover_photo_id") @db.Uuid
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  studio      Studio       @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  coverPhoto  Photo?       @relation("AlbumCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
+  folders     Folder[]
+  photos      Photo[]      @relation("AlbumPhotos")
+  choosers    Chooser[]
+  pinAttempts PinAttempt[]
+
+  @@unique([studioId, code])
+  @@index([studioId, status])
+  @@map("album")
+}
+
+model Folder {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  albumId   String   @map("album_id") @db.Uuid
+  name      String
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  album  Album   @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  photos Photo[]
+
+  @@unique([albumId, name])
+  @@map("folder")
+}
+
+model Photo {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  albumId       String    @map("album_id") @db.Uuid
+  folderId      String    @map("folder_id") @db.Uuid
+  fileName      String    @map("file_name")
+  storageKey    String    @unique @map("storage_key")
+  width         Int
+  height        Int
+  // null khi ảnh không có EXIF; sắp xếp theo giờ chụp sẽ đẩy xuống cuối.
+  takenAt       DateTime? @map("taken_at") @db.Timestamptz(3)
+  sizeBytes     BigInt    @map("size_bytes")
+  kind          PhotoKind @default(ORIGINAL)
+  // Bản EDITED trỏ về bản ORIGINAL của nó để khách so sánh trước/sau.
+  pairedPhotoId String?   @unique @map("paired_photo_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  album       Album     @relation("AlbumPhotos", fields: [albumId], references: [id], onDelete: Cascade)
+  folder      Folder    @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  pairedPhoto Photo?    @relation("PhotoPair", fields: [pairedPhotoId], references: [id], onDelete: SetNull)
+  pairedBy    Photo?    @relation("PhotoPair")
+  coverOf     Album?    @relation("AlbumCover")
+  picks       Pick[]
+  comments    Comment[]
+
+  // Trùng tên file trong cùng folder là lỗi upload; khác folder thì hợp lệ.
+  @@unique([folderId, fileName, kind])
+  @@index([albumId, takenAt])
+  @@map("photo")
+}
+
+model Chooser {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  albumId         String   @map("album_id") @db.Uuid
+  displayName     String   @map("display_name")
+  // Chỉ lưu hash của token thiết bị: lộ DB không cho phép mạo danh người chọn.
+  deviceTokenHash String   @unique @map("device_token_hash")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  album    Album     @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  picks    Pick[]
+  comments Comment[]
+
+  @@unique([albumId, displayName])
+  @@map("chooser")
+}
+
+model Pick {
+  chooserId String   @map("chooser_id") @db.Uuid
+  photoId   String   @map("photo_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  chooser Chooser @relation(fields: [chooserId], references: [id], onDelete: Cascade)
+  photo   Photo   @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  // Khoá chính kép: chọn lại cùng ảnh không tạo bản ghi thứ hai.
+  @@id([chooserId, photoId])
+  @@index([photoId])
+  @@map("pick")
+}
+
+model Comment {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  photoId   String   @map("photo_id") @db.Uuid
+  // Đúng một trong hai tác giả, ràng buộc bằng CHECK trong migration.
+  chooserId String?  @map("chooser_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  body      String?
+  tags      String[] @default([])
+  // Danh sách nét vẽ, toạ độ chuẩn hoá 0..1 theo kích thước ảnh. Validate ở API (M3).
+  drawing   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  photo   Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  chooser Chooser? @relation(fields: [chooserId], references: [id], onDelete: Cascade)
+  // Cascade, không SetNull: SetNull sẽ để lại comment không tác giả và vi phạm CHECK.
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([photoId, createdAt])
+  @@map("comment")
+}
+
+// Đếm số lần nhập sai PIN theo (album, IP). Lưu ở DB thay vì bộ nhớ để nhiều instance API
+// dùng chung một bộ đếm.
+model PinAttempt {
+  albumId     String    @map("album_id") @db.Uuid
+  ip          String
+  failedCount Int       @default(0) @map("failed_count")
+  windowStart DateTime  @default(now()) @map("window_start") @db.Timestamptz(3)
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(3)
+
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@id([albumId, ip])
+  @@map("pin_attempt")
+}
+
+model TagPreset {
+  id        String @id @default(uuid(7)) @db.Uuid
+  studioId  String @map("studio_id") @db.Uuid
+  label     String
+  sortOrder Int    @default(0) @map("sort_order")
+
+  studio Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  @@unique([studioId, label])
+  @@map("tag_preset")
+}

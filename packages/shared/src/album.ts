@@ -1,0 +1,131 @@
+import { z } from 'zod';
+
+export const ALBUM_STATUSES = ['DRAFT', 'SENT', 'SELECTING', 'SUBMITTED', 'EDITING', 'DELIVERED'] as const;
+export const albumStatusSchema = z.enum(ALBUM_STATUSES);
+export type AlbumStatus = z.infer<typeof albumStatusSchema>;
+
+const pin = z.string().regex(/^\d{4,6}$/, 'PIN gồm 4 đến 6 chữ số');
+
+const albumFields = {
+  code: z.string().trim().min(1, 'Cần nhập mã album').max(60),
+  title: z.string().trim().min(1, 'Cần nhập tên album').max(160),
+  quota: z.number().int().positive().max(10_000).nullable(),
+  selectionDeadline: z.iso.datetime({ offset: true }).nullable(),
+  storageExpiresAt: z.iso.datetime({ offset: true }).nullable(),
+  allowDownload: z.boolean(),
+};
+
+function deadlinesInOrder(v: {
+  selectionDeadline?: string | null | undefined;
+  storageExpiresAt?: string | null | undefined;
+}) {
+  if (!v.selectionDeadline || !v.storageExpiresAt) return true;
+  return Date.parse(v.storageExpiresAt) > Date.parse(v.selectionDeadline);
+}
+const deadlineOrderIssue = {
+  message: 'Hạn lưu trữ phải sau hạn chọn ảnh',
+  path: ['storageExpiresAt'],
+};
+
+export const createAlbumRequestSchema = z
+  .object({
+    code: albumFields.code,
+    title: albumFields.title,
+    quota: albumFields.quota.default(null),
+    selectionDeadline: albumFields.selectionDeadline.default(null),
+    storageExpiresAt: albumFields.storageExpiresAt.default(null),
+    allowDownload: albumFields.allowDownload.default(true),
+    pin: pin.nullable().default(null),
+  })
+  .refine(deadlinesInOrder, deadlineOrderIssue);
+export type CreateAlbumRequest = z.input<typeof createAlbumRequestSchema>;
+
+// PATCH: field vắng mặt = giữ nguyên, null = xoá giá trị (vd bỏ quota, bỏ PIN).
+export const updateAlbumRequestSchema = z
+  .object({
+    code: albumFields.code,
+    title: albumFields.title,
+    quota: albumFields.quota,
+    selectionDeadline: albumFields.selectionDeadline,
+    storageExpiresAt: albumFields.storageExpiresAt,
+    allowDownload: albumFields.allowDownload,
+    pin: pin.nullable(),
+    // null = bỏ ảnh bìa đã chọn, quay về ảnh gốc đầu tiên theo tên.
+    coverPhotoId: z.uuid('Ảnh bìa không hợp lệ').nullable(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Không có thay đổi nào' })
+  .refine(deadlinesInOrder, deadlineOrderIssue);
+export type UpdateAlbumRequest = z.input<typeof updateAlbumRequestSchema>;
+
+export const createFolderRequestSchema = z.object({
+  name: z.string().trim().min(1, 'Cần nhập tên thư mục').max(120),
+});
+
+export const folderSchema = z.object({ id: z.string(), name: z.string(), sortOrder: z.number() });
+export type Folder = z.infer<typeof folderSchema>;
+
+export const photoSchema = z.object({
+  id: z.string(),
+  folderId: z.string(),
+  fileName: z.string(),
+  width: z.number(),
+  height: z.number(),
+  takenAt: z.string().nullable(),
+  sizeBytes: z.number(),
+  kind: z.enum(['ORIGINAL', 'EDITED']),
+  thumbUrl: z.string(),
+  previewUrl: z.string(),
+});
+export type Photo = z.infer<typeof photoSchema>;
+
+export const albumSummarySchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  title: z.string(),
+  status: albumStatusSchema,
+  quota: z.number().nullable(),
+  selectionDeadline: z.string().nullable(),
+  storageExpiresAt: z.string().nullable(),
+  allowDownload: z.boolean(),
+  // Không bao giờ trả pinHash ra ngoài; client chỉ cần biết album có PIN hay không.
+  hasPin: z.boolean(),
+  publicToken: z.string(),
+  /** Số ảnh gốc (không tính bản chỉnh sửa). */
+  photoCount: z.number(),
+  /** Số ảnh gốc được ít nhất một người chọn. */
+  pickedCount: z.number(),
+  editedCount: z.number(),
+  coverPhotoId: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  submittedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AlbumSummary = z.infer<typeof albumSummarySchema>;
+
+export const chooserSchema = z.object({ id: z.string(), displayName: z.string() });
+export type Chooser = z.infer<typeof chooserSchema>;
+
+/** Bản chỉnh sửa ghép với một ảnh gốc (cùng tên, khác đuôi file cũng được). */
+export const editedVersionSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  thumbUrl: z.string(),
+  previewUrl: z.string(),
+});
+export type EditedVersion = z.infer<typeof editedVersionSchema>;
+
+export const studioPhotoSchema = photoSchema.extend({
+  pickedBy: z.array(z.string()),
+  commentCount: z.number(),
+  edited: editedVersionSchema.nullable(),
+});
+export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
+
+export const albumDetailSchema = albumSummarySchema.extend({
+  folders: z.array(folderSchema),
+  /** Chỉ ảnh gốc; bản chỉnh sửa nằm trong `edited` của ảnh gốc tương ứng. */
+  photos: z.array(studioPhotoSchema),
+  choosers: z.array(chooserSchema),
+});
+export type AlbumDetail = z.infer<typeof albumDetailSchema>;

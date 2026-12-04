@@ -1,0 +1,19 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "declaration": false,
+    "incremental": true,
+    // Khai báo tường minh: nest build không tự nạp @types như tsc, nên thiếu dòng này
+    // thì typecheck xanh mà build vẫn đỏ.
+    "types": ["node"],
+    // Target ES2022+ mặc định dùng define semantics cho class field, sẽ ghi đè
+    // property mà decorator kiểu legacy (Nest) đã gắn.
+    "useDefineForClassFields": false
+  },
+  "include": ["src", "test", "prisma", "prisma.config.ts", "vitest.config.ts"],
+  // Client sinh ra không theo rule strict của repo; vẫn được type-check qua chỗ import.
+  "exclude": ["src/generated"]
+}

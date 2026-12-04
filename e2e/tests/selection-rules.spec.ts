@@ -1,0 +1,109 @@
+import type { Route } from '@playwright/test';
+import { expect, openAsGuest, pick, pickButton, submitPicks, test, unpick } from '../support/fixtures.js';
+
+test.describe('PIN', () => {
+  test('sai PIN bị báo lỗi và chưa thấy ảnh; đúng PIN thì vào được album', async ({ page, studio }) => {
+    const album = await studio.sentAlbum({ title: 'Album có PIN', pin: '2468' });
+    await page.goto(`/a/${album.publicToken}`);
+
+    const pin = page.getByLabel('Mã PIN');
+    await pin.fill('0000');
+    await page.getByRole('button', { name: 'Mở album' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Xem ảnh/ })).toHaveCount(0);
+
+    await pin.fill('2468');
+    await page.getByRole('button', { name: 'Mở album' }).click();
+    await expect(page.getByRole('dialog', { name: /Chào mừng/ })).toBeVisible();
+
+    // Cookie truy cập được nhớ: tải lại không phải nhập PIN nữa.
+    await page.reload();
+    await expect(page.getByLabel('Mã PIN')).toHaveCount(0);
+  });
+
+  test('PIN chỉ nhận chữ số: gõ chữ bị lọc, chưa đủ 4 số thì không bấm được', async ({ page, studio }) => {
+    const album = await studio.sentAlbum({ pin: '2468' });
+    await page.goto(`/a/${album.publicToken}`);
+    const pin = page.getByLabel('Mã PIN');
+    await pin.pressSequentially('2a4b');
+    await expect(pin).toHaveValue('24');
+    await expect(page.getByRole('button', { name: 'Mở album' })).toBeDisabled();
+  });
+});
+
+test.describe('quota', () => {
+  test('đủ quota thì ảnh thứ 3 không chọn được; bỏ bớt một ảnh thì chọn được', async ({ page, studio }) => {
+    const album = await studio.sentAlbum({ quota: 2 });
+    await openAsGuest(page, album, 'Cô dâu');
+    await pick(page, 'IMG_0001.jpg');
+    await pick(page, 'IMG_0002.jpg');
+
+    await pickButton(page, 'IMG_0003.jpg').click();
+    await expect(page.getByText('Đã chọn đủ 2 ảnh. Bỏ bớt một ảnh để chọn ảnh khác.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chọn IMG_0003.jpg', exact: true })).toBeVisible();
+
+    await unpick(page, 'IMG_0001.jpg');
+    await pick(page, 'IMG_0003.jpg');
+
+    // Server cũng giữ đúng 2 ảnh, không chỉ giao diện.
+    const view = (await (await page.request.get(`/api/public/a/${album.publicToken}`)).json()) as { pickedCount: number };
+    expect(view.pickedCount).toBe(2);
+  });
+});
+
+test.describe('chốt và mở lại', () => {
+  test('chốt xong bị khoá; studio bấm Mở lại thì khách đổi được lựa chọn và chốt lại', async ({ page, browser, studio }) => {
+    const album = await studio.sentAlbum({ title: 'Album mở lại', quota: 2 });
+    await openAsGuest(page, album, 'Cô dâu');
+    await pick(page, 'IMG_0001.jpg');
+    await submitPicks(page);
+    await expect(pickButton(page, 'IMG_0001.jpg')).toBeDisabled();
+    await expect(pickButton(page, 'IMG_0002.jpg')).toBeHidden();
+
+    const studioContext = await browser.newContext();
+    await studio.signIn(studioContext);
+    const studioPage = await studioContext.newPage();
+    await studioPage.goto(`/studio/albums/${album.id}`);
+    await studioPage.getByRole('button', { name: 'Mở lại cho khách chọn' }).click();
+    await studioPage.getByRole('dialog', { name: 'Mở lại cho khách chọn?' }).getByRole('button', { name: 'Mở lại cho khách chọn' }).click();
+    await expect(studioPage.getByText('Đang chọn', { exact: true })).toBeVisible();
+    await studioContext.close();
+
+    await page.reload();
+    await expect(page.getByText(/Đã chốt danh sách ảnh/)).toBeHidden();
+    await pick(page, 'IMG_0002.jpg');
+    await submitPicks(page);
+  });
+});
+
+test.describe('hạn chọn', () => {
+  test('quá hạn chọn: khách không chọn thêm được, thấy thông báo hết hạn, lựa chọn cũ giữ nguyên', async ({ page, studio }) => {
+    const inOneHour = new Date(Date.now() + 3_600_000).toISOString();
+    const album = await studio.sentAlbum({ selectionDeadline: inOneHour });
+    await openAsGuest(page, album, 'Cô dâu');
+    await expect(page.getByRole('status').filter({ hasText: /\(hạn / })).toBeVisible();
+    await pick(page, 'IMG_0001.jpg');
+
+    // Studio rút hạn về quá khứ trong lúc khách đang mở trang. Giữ lại các lượt poll album để
+    // giao diện chắc chắn còn dữ liệu cũ: chỉ server biết đã hết hạn và phải tự chặn lượt chọn.
+    const viewUrl = new RegExp(`/api/public/a/${album.publicToken}$`);
+    const held: Route[] = [];
+    await page.route(viewUrl, (route) => {
+      held.push(route);
+    });
+    await studio.update(album, { selectionDeadline: new Date(Date.now() - 60_000).toISOString() });
+    await page.getByRole('button', { name: 'Chọn IMG_0002.jpg', exact: true }).click();
+    await expect(page.getByText('Đã quá hạn chọn ảnh').first()).toBeVisible();
+    // Lượt chọn bị từ chối thì nút trở lại trạng thái chưa chọn, không giữ dấu tick giả.
+    await expect(page.getByRole('button', { name: 'Bỏ chọn IMG_0002.jpg', exact: true })).toHaveCount(0);
+
+    // Thả các lượt poll đang giữ trước; unroute sau sẽ tự thả nốt request nào lọt vào giữa chừng.
+    await Promise.all(held.map((r) => r.continue()));
+    await page.unroute(viewUrl);
+    await page.reload();
+    await expect(page.getByText('Đã hết hạn chọn ảnh. Liên hệ studio nếu cần gia hạn.')).toBeVisible();
+    await expect(pickButton(page, 'IMG_0002.jpg')).toBeHidden();
+    const view = (await (await page.request.get(`/api/public/a/${album.publicToken}`)).json()) as { pickedCount: number };
+    expect(view.pickedCount).toBe(1);
+  });
+});

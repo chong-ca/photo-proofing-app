@@ -1,0 +1,453 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { z } from 'zod';
+import type {
+  AlbumDetail,
+  AlbumStatus,
+  AlbumSummary,
+  StudioPhoto,
+  createAlbumRequestSchema,
+  finalizeUploadRequestSchema,
+  Folder,
+  Photo,
+  presignUploadRequestSchema,
+  PresignUploadResponse,
+  updateAlbumRequestSchema,
+} from '@proofing/shared';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../storage/storage-keys.js';
+import type { Album, Photo as PhotoRow, Prisma } from '../generated/prisma/client.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import { hashSecret } from '../auth/password.js';
+import { PhotoIngestService } from './photo-ingest.service.js';
+import { coverUrl, photoUrls } from './photo-urls.js';
+
+type CreateInput = z.output<typeof createAlbumRequestSchema>;
+type UpdateInput = z.output<typeof updateAlbumRequestSchema>;
+type PresignInput = z.output<typeof presignUploadRequestSchema>;
+type FinalizeInput = z.output<typeof finalizeUploadRequestSchema>;
+
+export const DEFAULT_FOLDER_NAME = 'Ảnh';
+const EXT_BY_TYPE: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+const ALBUM_NOT_FOUND = 'Không tìm thấy album';
+
+const studioPhotoInclude = {
+  picks: { select: { chooserId: true } },
+  _count: { select: { comments: true } },
+  pairedBy: true,
+} satisfies Prisma.PhotoInclude;
+type StudioPhotoRow = Prisma.PhotoGetPayload<{ include: typeof studioPhotoInclude }>;
+
+interface AlbumStats {
+  photoCount: number;
+  pickedCount: number;
+  editedCount: number;
+  /** Ảnh gốc đầu tiên theo tên: làm ảnh bìa khi studio chưa chọn. */
+  firstPhotoId: string | null;
+}
+
+@Injectable()
+export class AlbumsService {
+  private readonly logger = new Logger(AlbumsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    private readonly ingestion: PhotoIngestService,
+  ) {}
+
+  async list(studioId: string, status?: AlbumStatus): Promise<AlbumSummary[]> {
+    const albums = await this.prisma.album.findMany({
+      where: { studioId, ...(status ? { status } : {}) },
+      orderBy: { createdAt: 'desc' },
+    });
+    const stats = await this.statsFor(albums.map((a) => a.id));
+    return Promise.all(albums.map((a) => this.toSummary(a, stats.get(a.id) ?? emptyStats())));
+  }
+
+  async get(studioId: string, albumId: string): Promise<AlbumDetail> {
+    const album = await this.prisma.album.findFirst({
+      where: { id: albumId, studioId },
+      include: {
+        folders: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+        choosers: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!album) throw new NotFoundException(ALBUM_NOT_FOUND);
+    const photos = await this.prisma.photo.findMany({
+      where: { albumId: album.id, kind: 'ORIGINAL' },
+      orderBy: [{ fileName: 'asc' }],
+      include: studioPhotoInclude,
+    });
+    const stats: AlbumStats = {
+      photoCount: photos.length,
+      pickedCount: photos.filter((p) => p.picks.length > 0).length,
+      editedCount: photos.filter((p) => p.pairedBy !== null).length,
+      firstPhotoId: photos[0]?.id ?? null,
+    };
+    return {
+      ...(await this.toSummary(album, stats)),
+      folders: album.folders.map(toFolder),
+      photos: await Promise.all(photos.map((p) => this.toStudioPhoto(p))),
+      choosers: album.choosers.map((c) => ({ id: c.id, displayName: c.displayName })),
+    };
+  }
+
+  async create(studioId: string, input: CreateInput): Promise<AlbumDetail> {
+    try {
+      const album = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.album.create({
+          data: {
+            studioId,
+            code: input.code,
+            title: input.title,
+            quota: input.quota,
+            selectionDeadline: toDate(input.selectionDeadline),
+            storageExpiresAt: toDate(input.storageExpiresAt),
+            allowDownload: input.allowDownload,
+            pinHash: input.pin ? await hashSecret(input.pin) : null,
+            publicToken: randomBytes(24).toString('base64url'),
+          },
+        });
+        await tx.folder.create({ data: { albumId: created.id, name: DEFAULT_FOLDER_NAME } });
+        return created;
+      });
+      return this.get(studioId, album.id);
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('Mã album đã tồn tại trong studio');
+      throw err;
+    }
+  }
+
+  async update(studioId: string, albumId: string, input: UpdateInput): Promise<AlbumDetail> {
+    const album = await this.requireAlbum(studioId, albumId);
+
+    // Kiểm tra lại thứ tự hạn khi chỉ gửi một trong hai: schema chỉ thấy phần được gửi lên.
+    const selection = input.selectionDeadline === undefined ? album.selectionDeadline : toDate(input.selectionDeadline);
+    const storage = input.storageExpiresAt === undefined ? album.storageExpiresAt : toDate(input.storageExpiresAt);
+    if (selection && storage && storage <= selection) {
+      throw new BadRequestException('Hạn lưu trữ phải sau hạn chọn ảnh');
+    }
+
+    const data: Prisma.AlbumUpdateInput = {};
+    if (input.code !== undefined) data.code = input.code;
+    if (input.title !== undefined) data.title = input.title;
+    if (input.quota !== undefined) data.quota = input.quota;
+    if (input.allowDownload !== undefined) data.allowDownload = input.allowDownload;
+    if (input.selectionDeadline !== undefined) data.selectionDeadline = selection;
+    if (input.storageExpiresAt !== undefined) data.storageExpiresAt = storage;
+    if (input.pin !== undefined) data.pinHash = input.pin === null ? null : await hashSecret(input.pin);
+    if (input.coverPhotoId !== undefined) {
+      if (input.coverPhotoId !== null) await this.requireOriginal(album.id, input.coverPhotoId);
+      data.coverPhoto = input.coverPhotoId === null ? { disconnect: true } : { connect: { id: input.coverPhotoId } };
+    }
+
+    try {
+      await this.prisma.album.update({ where: { id: album.id }, data });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('Mã album đã tồn tại trong studio');
+      throw err;
+    }
+    return this.get(studioId, albumId);
+  }
+
+  async remove(studioId: string, albumId: string): Promise<void> {
+    const album = await this.requireAlbum(studioId, albumId);
+    await this.prisma.album.delete({ where: { id: album.id } });
+    try {
+      await this.storage.deletePrefix(albumPrefix(album.id));
+    } catch (err) {
+      // DB đã xoá: khách không còn truy cập được. File sót trên S3 để job dọn dẹp xử lý sau.
+      this.logger.warn(`Album ${album.id} đã xoá nhưng còn file trên S3: ${String(err)}`);
+    }
+  }
+
+  /** DRAFT → SENT: từ lúc này link khách mới mở được. */
+  async send(studioId: string, albumId: string): Promise<AlbumDetail> {
+    const album = await this.requireAlbum(studioId, albumId);
+    if (album.status !== 'DRAFT') throw new ConflictException('Album đã được gửi trước đó');
+    if ((await this.prisma.photo.count({ where: { albumId: album.id, kind: 'ORIGINAL' } })) === 0) {
+      throw new UnprocessableEntityException('Album chưa có ảnh nào để gửi');
+    }
+    // Điều kiện status trong WHERE: hai lần bấm "Gửi" đồng thời chỉ một lần có hiệu lực.
+    await this.prisma.album.updateMany({ where: { id: album.id, status: 'DRAFT' }, data: { status: 'SENT' } });
+    return this.get(studioId, albumId);
+  }
+
+  /** Mở lại cho khách chọn sau khi đã chốt hoặc bị khoá. Lựa chọn cũ được giữ nguyên. */
+  async unlock(studioId: string, albumId: string): Promise<AlbumDetail> {
+    const album = await this.requireAlbum(studioId, albumId);
+    if (album.status !== 'SUBMITTED' && album.lockedAt === null) {
+      throw new ConflictException('Album đang không bị khoá');
+    }
+    if (album.status === 'EDITING' || album.status === 'DELIVERED') {
+      throw new ConflictException('Album đã sang khâu chỉnh sửa, không mở lại cho chọn được');
+    }
+    await this.prisma.album.update({ where: { id: album.id }, data: { status: 'SELECTING', lockedAt: null } });
+    return this.get(studioId, albumId);
+  }
+
+  /** SUBMITTED → EDITING: studio nhận danh sách và bắt đầu chỉnh sửa. Từ đây không mở lại cho chọn. */
+  async startEditing(studioId: string, albumId: string): Promise<AlbumDetail> {
+    const album = await this.requireAlbum(studioId, albumId);
+    const { count } = await this.prisma.album.updateMany({
+      where: { id: album.id, status: 'SUBMITTED' },
+      data: { status: 'EDITING' },
+    });
+    if (count === 0) throw new ConflictException('Chỉ chuyển sang chỉnh sửa khi khách đã chốt ảnh');
+    return this.get(studioId, albumId);
+  }
+
+  /** EDITING → DELIVERED: khách xem và tải được bản chỉnh sửa. */
+  async deliver(studioId: string, albumId: string): Promise<AlbumDetail> {
+    const album = await this.requireAlbum(studioId, albumId);
+    if (album.status !== 'EDITING') throw new ConflictException('Chỉ giao ảnh khi album đang ở khâu chỉnh sửa');
+    if ((await this.prisma.photo.count({ where: { albumId: album.id, kind: 'EDITED' } })) === 0) {
+      throw new UnprocessableEntityException('Chưa có ảnh chỉnh sửa nào để giao');
+    }
+    await this.prisma.album.updateMany({ where: { id: album.id, status: 'EDITING' }, data: { status: 'DELIVERED' } });
+    return this.get(studioId, albumId);
+  }
+
+  async createFolder(studioId: string, albumId: string, name: string): Promise<Folder> {
+    const album = await this.requireAlbum(studioId, albumId);
+    const count = await this.prisma.folder.count({ where: { albumId: album.id } });
+    try {
+      return toFolder(await this.prisma.folder.create({ data: { albumId: album.id, name, sortOrder: count } }));
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictException('Tên thư mục đã tồn tại trong album');
+      throw err;
+    }
+  }
+
+  async presignUploads(studioId: string, albumId: string, input: PresignInput): Promise<PresignUploadResponse> {
+    const album = await this.requireAlbum(studioId, albumId);
+    if (input.folderId !== undefined) await this.requireFolder(album.id, input.folderId);
+    const prefix = input.kind === 'EDITED' ? editedPrefix(album.id) : originalsPrefix(album.id);
+    const uploads = await Promise.all(
+      input.files.map(async (f) => {
+        const key = `${prefix}${randomUUID()}${EXT_BY_TYPE[f.contentType] ?? ''}`;
+        return { fileName: f.fileName, key, url: await this.storage.presignPut(key, f.contentType) };
+      }),
+    );
+    return { uploads };
+  }
+
+  async finalizeUpload(
+    studioId: string,
+    albumId: string,
+    input: FinalizeInput,
+  ): Promise<{ created: boolean; photo: Photo }> {
+    const album = await this.requireAlbum(studioId, albumId);
+    if (input.folderId !== undefined) await this.requireFolder(album.id, input.folderId);
+    // Chỉ nhận key do server cấp cho đúng album và đúng loại ảnh, để studio không trỏ được vào file khác.
+    const prefix = input.kind === 'EDITED' ? editedPrefix(album.id) : originalsPrefix(album.id);
+    if (!input.key.startsWith(prefix) || input.key.includes('..')) {
+      throw new NotFoundException('Không tìm thấy file upload');
+    }
+
+    let target: { folderId: string; pairedPhotoId?: string };
+    if (input.kind === 'EDITED') {
+      // Client gọi lại cùng key (retry): trả bản đã ghép, đừng xoá nhầm nó như "bản cũ".
+      const existing = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
+      if (existing) return { created: false, photo: await this.toPhoto(existing) };
+      const original = await this.findOriginalFor(album.id, input.fileName, input.folderId, input.key);
+      target = { folderId: original.folderId, pairedPhotoId: original.id };
+      // Upload lại bản sửa cho cùng ảnh gốc: thay bản cũ.
+      if (original.pairedBy) await this.deletePhotos(album.id, [original.pairedBy]);
+    } else {
+      if (input.folderId === undefined) throw new NotFoundException('Không tìm thấy thư mục trong album');
+      target = { folderId: input.folderId };
+    }
+
+    const result = await this.ingestion.ingest({
+      albumId: album.id,
+      fileName: input.fileName,
+      key: input.key,
+      kind: input.kind,
+      ...target,
+    });
+    switch (result.kind) {
+      case 'missing':
+        throw new NotFoundException('Chưa có file trên kho lưu trữ, hãy upload trước khi hoàn tất');
+      case 'duplicate-name':
+        throw new ConflictException(`Thư mục đã có ảnh tên "${input.fileName}"`);
+      case 'created':
+      case 'existing':
+        return { created: result.kind === 'created', photo: await this.toPhoto(result.photo) };
+    }
+  }
+
+  async removePhoto(studioId: string, albumId: string, photoId: string): Promise<void> {
+    const album = await this.requireAlbum(studioId, albumId);
+    const photo = await this.prisma.photo.findFirst({ where: { id: photoId, albumId: album.id }, include: { pairedBy: true } });
+    if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
+    // Xoá ảnh gốc thì xoá luôn bản chỉnh sửa của nó, kẻo bản sửa mồ côi không ghép lại được.
+    await this.deletePhotos(album.id, photo.pairedBy ? [photo.pairedBy, photo] : [photo]);
+  }
+
+  private async deletePhotos(albumId: string, photos: { id: string; storageKey: string }[]): Promise<void> {
+    await this.prisma.photo.deleteMany({ where: { id: { in: photos.map((p) => p.id) } } });
+    try {
+      await this.storage.deleteKeys(
+        photos.flatMap((p) => [p.storageKey, thumbKey(albumId, p.id, 480), thumbKey(albumId, p.id, 1600)]),
+      );
+    } catch (err) {
+      this.logger.warn(`Đã xoá ${photos.length} ảnh nhưng còn file trên S3: ${String(err)}`);
+    }
+  }
+
+  /**
+   * Ảnh gốc ứng với một bản chỉnh sửa: cùng tên bỏ đuôi file, không phân biệt hoa thường
+   * (IMG_0001.jpg ↔ img_0001.JPG/.png). Không có thì bỏ file vừa upload và báo lỗi.
+   */
+  private async findOriginalFor(
+    albumId: string,
+    fileName: string,
+    folderId: string | undefined,
+    key: string,
+  ): Promise<{ id: string; folderId: string; pairedBy: PhotoRow | null }> {
+    const base = baseName(fileName);
+    const candidates = (
+      await this.prisma.photo.findMany({
+        where: { albumId, kind: 'ORIGINAL', fileName: { startsWith: fileName.slice(0, base.length), mode: 'insensitive' } },
+        include: { pairedBy: true },
+      })
+    ).filter((p) => baseName(p.fileName) === base);
+    const match = candidates.length === 1 ? candidates[0] : candidates.find((p) => p.folderId === folderId);
+    if (match) return match;
+
+    await this.storage.deleteKeys([key]).catch((err: unknown) => {
+      this.logger.warn(`Không xoá được bản sửa không ghép được ${key}: ${String(err)}`);
+    });
+    const shown = fileName.replace(/\.[^.]+$/, '');
+    if (candidates.length > 1) {
+      throw new ConflictException(`Nhiều thư mục có ảnh gốc tên "${shown}", hãy chọn thư mục khi upload bản sửa`);
+    }
+    throw new UnprocessableEntityException(`Không có ảnh gốc tên "${shown}" để ghép bản chỉnh sửa`);
+  }
+
+  // Album của studio khác trả 404 chứ không phải 403, để không lộ việc album đó tồn tại.
+  private async requireAlbum(studioId: string, albumId: string): Promise<Album> {
+    const album = await this.prisma.album.findFirst({ where: { id: albumId, studioId } });
+    if (!album) throw new NotFoundException(ALBUM_NOT_FOUND);
+    return album;
+  }
+
+  private async requireOriginal(albumId: string, photoId: string): Promise<void> {
+    const photo = await this.prisma.photo.findFirst({ where: { id: photoId, albumId, kind: 'ORIGINAL' } });
+    if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
+  }
+
+  private async statsFor(albumIds: string[]): Promise<Map<string, AlbumStats>> {
+    const stats = new Map<string, AlbumStats>(albumIds.map((id) => [id, emptyStats()]));
+    if (albumIds.length === 0) return stats;
+    const [byKind, picked, first] = await Promise.all([
+      this.prisma.photo.groupBy({ by: ['albumId', 'kind'], where: { albumId: { in: albumIds } }, _count: { _all: true } }),
+      this.prisma.photo.groupBy({
+        by: ['albumId'],
+        where: { albumId: { in: albumIds }, kind: 'ORIGINAL', picks: { some: {} } },
+        _count: { _all: true },
+      }),
+      this.prisma.photo.findMany({
+        where: { albumId: { in: albumIds }, kind: 'ORIGINAL' },
+        distinct: ['albumId'],
+        orderBy: [{ albumId: 'asc' }, { fileName: 'asc' }],
+        select: { albumId: true, id: true },
+      }),
+    ]);
+    for (const row of byKind) {
+      const s = stats.get(row.albumId);
+      if (!s) continue;
+      if (row.kind === 'ORIGINAL') s.photoCount = row._count._all;
+      else s.editedCount = row._count._all;
+    }
+    for (const row of picked) {
+      const s = stats.get(row.albumId);
+      if (s) s.pickedCount = row._count._all;
+    }
+    for (const row of first) {
+      const s = stats.get(row.albumId);
+      if (s) s.firstPhotoId = row.id;
+    }
+    return stats;
+  }
+
+  private async requireFolder(albumId: string, folderId: string): Promise<void> {
+    const folder = await this.prisma.folder.findFirst({ where: { id: folderId, albumId } });
+    if (!folder) throw new NotFoundException('Không tìm thấy thư mục trong album');
+  }
+
+  private async toSummary(album: Album, stats: AlbumStats): Promise<AlbumSummary> {
+    return {
+      id: album.id,
+      code: album.code,
+      title: album.title,
+      status: album.status,
+      quota: album.quota,
+      selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
+      storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
+      allowDownload: album.allowDownload,
+      hasPin: album.pinHash !== null,
+      publicToken: album.publicToken,
+      photoCount: stats.photoCount,
+      pickedCount: stats.pickedCount,
+      editedCount: stats.editedCount,
+      coverPhotoId: album.coverPhotoId,
+      coverUrl: await coverUrl(this.storage, album.id, album.coverPhotoId ?? stats.firstPhotoId),
+      submittedAt: album.submittedAt?.toISOString() ?? null,
+      createdAt: album.createdAt.toISOString(),
+    };
+  }
+
+  private async toPhoto(p: PhotoRow): Promise<Photo> {
+    return {
+      id: p.id,
+      folderId: p.folderId,
+      fileName: p.fileName,
+      width: p.width,
+      height: p.height,
+      takenAt: p.takenAt?.toISOString() ?? null,
+      sizeBytes: Number(p.sizeBytes),
+      kind: p.kind,
+      ...(await photoUrls(this.storage, p.albumId, p.id)),
+    };
+  }
+
+  private async toStudioPhoto(p: StudioPhotoRow): Promise<StudioPhoto> {
+    const edited = p.pairedBy;
+    return {
+      ...(await this.toPhoto(p)),
+      pickedBy: p.picks.map((x) => x.chooserId),
+      commentCount: p._count.comments,
+      edited: edited
+        ? { id: edited.id, fileName: edited.fileName, ...(await photoUrls(this.storage, p.albumId, edited.id)) }
+        : null,
+    };
+  }
+}
+
+function emptyStats(): AlbumStats {
+  return { photoCount: 0, pickedCount: 0, editedCount: 0, firstPhotoId: null };
+}
+
+function baseName(fileName: string): string {
+  return fileName.replace(/\.[^.]+$/, '').toLowerCase();
+}
+
+function toFolder(f: { id: string; name: string; sortOrder: number }): Folder {
+  return { id: f.id, name: f.name, sortOrder: f.sortOrder };
+}
+
+function toDate(iso: string | null): Date | null {
+  return iso === null ? null : new Date(iso);
+}

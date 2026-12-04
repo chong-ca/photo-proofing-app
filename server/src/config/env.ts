@@ -1,0 +1,31 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATABASE_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET phải dài tối thiểu 32 ký tự'),
+  // Giới hạn http/https: z.url() trơn coi "localhost:9100" là URL hợp lệ với scheme "localhost:".
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(3),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  // Số proxy tin cậy đứng trước API (load balancer, CDN). 0 = lấy IP kết nối trực tiếp.
+  // Đặt sai thì khách có thể giả IP qua X-Forwarded-For để né khoá PIN.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+// Fail ngay lúc khởi động thay vì lỗi ở request đầu tiên chạm tới biến thiếu.
+// Thông báo chỉ nêu tên biến, không in giá trị.
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Cấu hình môi trường không hợp lệ: ${fields}`);
+  }
+  return parsed.data;
+}
+
+export const ENV = Symbol('ENV');

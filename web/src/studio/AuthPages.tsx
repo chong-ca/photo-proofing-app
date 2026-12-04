@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { loginRequestSchema, PASSWORD_MIN, registerRequestSchema, type SessionUser } from '@proofing/shared';
+import { meKey, studioApi } from '../api/studio';
+import { errorMessage } from '../api/http';
+import { btn, input } from '../ui/button';
+import { fieldErrors } from '../ui/form';
+
+function useAfterAuth() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  return (user: SessionUser) => {
+    qc.setQueryData(meKey, user);
+    // Chỉ quay lại trang nội bộ của studio, không nhảy theo đường dẫn lạ trong state.
+    void navigate(from?.startsWith('/studio') ? from : '/studio', { replace: true });
+  };
+}
+
+export function LoginPage() {
+  const done = useAfterAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const login = useMutation({ mutationFn: studioApi.login, onSuccess: done });
+
+  return (
+    <AuthShell title="Đăng nhập studio" footer={<>Chưa có tài khoản? <Link className="text-rose-600 hover:underline" to="/studio/register">Đăng ký</Link></>}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const parsed = loginRequestSchema.safeParse({ email, password });
+          if (parsed.success) login.mutate(parsed.data);
+        }}
+      >
+        <Field label="Email">
+          <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </Field>
+        <Field label="Mật khẩu">
+          <input
+            className={input}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </Field>
+        {login.isError && (
+          <p role="alert" className="text-sm text-red-600">
+            {errorMessage(login.error)}
+          </p>
+        )}
+        <button type="submit" className={btn.primary} disabled={login.isPending}>
+          {login.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
+        </button>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function RegisterPage() {
+  const done = useAfterAuth();
+  const [form, setForm] = useState({ studioName: '', email: '', password: '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const register = useMutation({ mutationFn: studioApi.register, onSuccess: done });
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
+
+  return (
+    <AuthShell title="Tạo tài khoản studio" footer={<>Đã có tài khoản? <Link className="text-rose-600 hover:underline" to="/studio/login">Đăng nhập</Link></>}>
+      <form
+        className="flex flex-col gap-3"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          const parsed = registerRequestSchema.safeParse(form);
+          setErrors(parsed.success ? {} : fieldErrors(parsed.error.issues));
+          if (parsed.success) register.mutate(parsed.data);
+        }}
+      >
+        <Field label="Tên studio" error={errors.studioName}>
+          <input className={input} value={form.studioName} onChange={set('studioName')} autoComplete="organization" />
+        </Field>
+        <Field label="Email" error={errors.email}>
+          <input className={input} type="email" value={form.email} onChange={set('email')} autoComplete="email" />
+        </Field>
+        <Field label={`Mật khẩu (tối thiểu ${PASSWORD_MIN} ký tự)`} error={errors.password}>
+          <input className={input} type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
+        </Field>
+        {register.isError && (
+          <p role="alert" className="text-sm text-red-600">
+            {errorMessage(register.error)}
+          </p>
+        )}
+        <button type="submit" className={btn.primary} disabled={register.isPending}>
+          {register.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
+        </button>
+      </form>
+    </AuthShell>
+  );
+}
+
+function AuthShell({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 p-6">
+      <h1 className="text-center text-xl font-semibold text-neutral-900">{title}</h1>
+      {children}
+      <p className="text-center text-sm text-neutral-600">{footer}</p>
+    </main>
+  );
+}
+
+export function Field({ label, error, children, hint }: { label: string; error?: string | undefined; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
+      {label}
+      {children}
+      {hint && !error && <span className="text-xs font-normal text-neutral-500">{hint}</span>}
+      {error && <span className="text-xs font-normal text-red-600">{error}</span>}
+    </label>
+  );
+}

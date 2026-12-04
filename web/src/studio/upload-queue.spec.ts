@@ -1,0 +1,106 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MAX_UPLOAD_BYTES } from '@proofing/shared';
+import { ApiError } from '../api/http';
+import { PutError, runUploads, validateFile, type UploadItem, type UploadTransport } from './upload-queue';
+
+const file = (name: string, type = 'image/jpeg', size = 10) => {
+  const f = new File(['x'], name, { type });
+  Object.defineProperty(f, 'size', { value: size });
+  return f;
+};
+const item = (name: string): UploadItem => ({ id: name, file: file(name), status: 'queued', progress: 0, error: null });
+
+function transport(over: Partial<UploadTransport> = {}): UploadTransport {
+  return {
+    presign: vi.fn((f: File) => Promise.resolve({ key: `k/${f.name}`, url: `u/${f.name}` })),
+    put: vi.fn((_u: string, _f: File, onProgress: (r: number) => void) => {
+      onProgress(0.5);
+      return Promise.resolve();
+    }),
+    finalize: vi.fn(() => Promise.resolve()),
+    ...over,
+  };
+}
+
+function collect() {
+  const state = new Map<string, Partial<UploadItem>>();
+  return {
+    state,
+    onUpdate: (id: string, patch: Partial<UploadItem>) => state.set(id, { ...state.get(id), ...patch }),
+  };
+}
+
+describe('validateFile', () => {
+  it.each([
+    [file('a.jpg'), null],
+    [file('a.png', 'image/png'), null],
+    [file('a.gif', 'image/gif'), 'Chỉ nhận ảnh JPEG, PNG hoặc WebP'],
+    [file('a.heic', ''), 'Chỉ nhận ảnh JPEG, PNG hoặc WebP'],
+    [file('a.jpg', 'image/jpeg', 0), 'File rỗng'],
+    [file('a.jpg', 'image/jpeg', MAX_UPLOAD_BYTES), null],
+    [file('a.jpg', 'image/jpeg', MAX_UPLOAD_BYTES + 1), 'Ảnh vượt quá 50MB'],
+  ])('%s → %s', (f, expected) => {
+    expect(validateFile(f)).toBe(expected);
+  });
+});
+
+describe('runUploads', () => {
+  it('upload hết, gọi đủ 3 bước, báo tiến độ', async () => {
+    const t = transport();
+    const { state, onUpdate } = collect();
+    await runUploads([item('a.jpg'), item('b.jpg')], t, { onUpdate });
+    expect(state.get('a.jpg')).toMatchObject({ status: 'done', progress: 1 });
+    expect(t.finalize).toHaveBeenCalledWith('k/b.jpg', 'b.jpg');
+  });
+
+  it('không chạy quá số luồng cho phép', async () => {
+    let running = 0;
+    let peak = 0;
+    const t = transport({
+      put: async () => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise((r) => setTimeout(r, 5));
+        running--;
+      },
+    });
+    const { onUpdate } = collect();
+    await runUploads(Array.from({ length: 7 }, (_, i) => item(`${i}.jpg`)), t, { onUpdate, concurrency: 3 });
+    expect(peak).toBe(3);
+  });
+
+  it('lỗi mạng / 5xx thì thử lại rồi thành công', async () => {
+    const put = vi
+      .fn<UploadTransport['put']>()
+      .mockRejectedValueOnce(new PutError(0))
+      .mockRejectedValueOnce(new PutError(503))
+      .mockResolvedValue();
+    const { state, onUpdate } = collect();
+    await runUploads([item('a.jpg')], transport({ put }), { onUpdate, retryDelayMs: 0 });
+    expect(put).toHaveBeenCalledTimes(3);
+    expect(state.get('a.jpg')?.status).toBe('done');
+  });
+
+  it('hết số lần thử thì báo lỗi, ảnh khác vẫn chạy tiếp', async () => {
+    const finalize = vi.fn((key: string) => (key.includes('bad') ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve()));
+    const { state, onUpdate } = collect();
+    await runUploads([item('bad.jpg'), item('ok.jpg')], transport({ finalize }), { onUpdate, retryDelayMs: 0, retries: 1 });
+    expect(state.get('bad.jpg')).toMatchObject({ status: 'error', error: 'Mất kết nối, thử lại sau' });
+    expect(state.get('ok.jpg')?.status).toBe('done');
+  });
+
+  it('lỗi 4xx (trùng tên, file hỏng) không thử lại, hiện đúng thông báo server', async () => {
+    const finalize = vi.fn(() => Promise.reject(new ApiError(409, { message: 'Thư mục đã có ảnh tên "a.jpg"' })));
+    const { state, onUpdate } = collect();
+    await runUploads([item('a.jpg')], transport({ finalize }), { onUpdate, retryDelayMs: 0 });
+    expect(finalize).toHaveBeenCalledTimes(1);
+    expect(state.get('a.jpg')).toMatchObject({ status: 'error', error: 'Thư mục đã có ảnh tên "a.jpg"' });
+  });
+
+  it('bỏ qua ảnh không ở trạng thái chờ (đã xong hoặc lỗi kiểm tra trước)', async () => {
+    const t = transport();
+    const { onUpdate } = collect();
+    await runUploads([{ ...item('done.jpg'), status: 'done' }, { ...item('bad.jpg'), status: 'error' }], t, { onUpdate });
+    expect(t.presign).not.toHaveBeenCalled();
+  });
+});

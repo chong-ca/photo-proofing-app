@@ -1,0 +1,44 @@
+# Hạ tầng local: Postgres + S3 giả lập (SeaweedFS).
+# Bật: npm run db:up    Tắt: npm run db:down
+#
+# Cổng lệch khỏi mặc định vì máy dev đã có Postgres native trên 5432-5435.
+# Override qua biến môi trường nếu trùng.
+#
+# SeaweedFS thay MinIO: MinIO đã ngừng phát hành Docker image community.
+# App chỉ nói chuyện qua AWS SDK chuẩn S3, nên đổi sang S3/R2 thật ở prod
+# không cần sửa code.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: proofing-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-proofing}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proofing_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-proofing}
+    ports:
+      - "${POSTGRES_PORT:-5436}:5432"
+    volumes:
+      - proofing_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-proofing}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    container_name: proofing-s3
+    command: server -dir=/data -s3 -s3.port=8333 -ip.bind=0.0.0.0
+    ports:
+      - "${S3_PORT:-9100}:8333"
+    volumes:
+      - proofing_s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  proofing_pgdata:
+  proofing_s3data:

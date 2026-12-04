@@ -1,0 +1,39 @@
+{
+  "name": "photo-proofing-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "server",
+    "web",
+    "e2e"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w @proofing/shared && npm run build -w @proofing/server && npm run build -w @proofing/web",
+    "build:shared": "npm run build -w @proofing/shared",
+    "dev:server": "npm run build:shared && npm run dev -w @proofing/server",
+    "dev:web": "npm run build:shared && npm run dev -w @proofing/web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "lint": "eslint . --max-warnings 0",
+    "test": "npm run build:shared && npm run test --workspaces --if-present",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run db:migrate -w @proofing/server",
+    "db:deploy": "npm run db:deploy -w @proofing/server",
+    "db:seed": "npm run db:seed -w @proofing/server",
+    "test:e2e": "npm run build:shared && npm run test:e2e -w @proofing/e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

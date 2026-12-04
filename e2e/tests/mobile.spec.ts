@@ -1,0 +1,106 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, openAsGuest, test } from '../support/fixtures.js';
+
+interface StudioComment {
+  body: string | null;
+  drawing: { x: number; y: number }[][] | null;
+  author: { name: string };
+}
+
+/** Kéo ngang bằng con trỏ, như ngón tay vuốt: Lightbox nghe pointerdown/pointerup. */
+async function swipe(page: Page, target: Locator, dx: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error('Không thấy vùng ảnh để vuốt');
+  const y = box.y + box.height / 2;
+  const startX = dx < 0 ? box.x + box.width * 0.8 : box.x + box.width * 0.2;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX + dx / 2, y, { steps: 5 });
+  await page.mouse.move(startX + dx, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test.describe('khách dùng điện thoại', () => {
+  test('lưới ảnh vừa màn hình; mở ảnh, vuốt qua ảnh sau, chọn ảnh ngay trong khung xem lớn', async ({ page, studio }) => {
+    const album = await studio.sentAlbum();
+    await openAsGuest(page, album, 'Cô dâu');
+    // Không có thanh cuộn ngang: khách điện thoại không phải kéo trang sang bên.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const first = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(first).toBeVisible();
+    // Nút mũi tên ẩn trên điện thoại: chuyển ảnh bằng vuốt.
+    await expect(first.getByRole('button', { name: 'Ảnh sau' })).toBeHidden();
+
+    await swipe(page, first.getByRole('img', { name: 'IMG_0001.jpg' }), -150);
+    const second = page.getByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    await expect(second).toBeVisible();
+    // Vuốt ngắn hơn ngưỡng thì không chuyển ảnh (tránh chuyển nhầm khi chạm).
+    await swipe(page, second.getByRole('img', { name: 'IMG_0002.jpg' }), -30);
+    await expect(second).toBeVisible();
+
+    await second.getByRole('button', { name: 'Chọn ảnh' }).click();
+    await expect(second.getByRole('button', { name: 'Đã chọn' })).toBeVisible();
+
+    await swipe(page, second.getByRole('img', { name: 'IMG_0002.jpg' }), 150);
+    await expect(page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).toBeVisible();
+  });
+
+  test('nút Back của điện thoại đóng ảnh lớn, vẫn ở lại album', async ({ page, studio }) => {
+    const album = await studio.sentAlbum();
+    await openAsGuest(page, album, 'Cô dâu');
+    await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const first = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await swipe(page, first.getByRole('img', { name: 'IMG_0001.jpg' }), -150);
+    await expect(page.getByRole('dialog', { name: 'Ảnh IMG_0002.jpg' })).toBeVisible();
+
+    // Chuyển ảnh thay URL (replace) nên một lần Back là đóng hẳn, không lùi qua từng ảnh đã xem.
+    await page.goBack();
+    await expect(page.getByRole('dialog', { name: /^Ảnh IMG_/ })).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`/a/${album.publicToken}$`));
+    await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeVisible();
+  });
+
+  test('khoanh vùng góp ý trên ảnh: hoàn tác được, gửi xong studio nhận được cả chữ và nét vẽ', async ({ page, studio }) => {
+    const album = await studio.sentAlbum();
+    await openAsGuest(page, album, 'Cô dâu');
+    await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const lightbox = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+
+    await lightbox.getByRole('button', { name: 'Vẽ lên ảnh' }).click();
+    const canvas = lightbox.getByLabel('Vùng vẽ ghi chú lên ảnh');
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('Không thấy vùng vẽ');
+    const stroke = async (from: number, to: number) => {
+      await page.mouse.move(box.x + box.width * from, box.y + box.height * 0.4);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * to, box.y + box.height * 0.6, { steps: 8 });
+      await page.mouse.up();
+    };
+    // Đang vẽ thì kéo ngang không bị hiểu là vuốt chuyển ảnh.
+    await stroke(0.2, 0.8);
+    await expect(lightbox).toBeVisible();
+    await stroke(0.3, 0.5);
+    await expect(lightbox.getByText(/^2\/\d+ nét$/)).toBeVisible();
+    await lightbox.getByRole('button', { name: 'Hoàn tác nét vẽ' }).click();
+    await expect(lightbox.getByText(/^1\/\d+ nét$/)).toBeVisible();
+
+    await lightbox.getByRole('button', { name: 'Xong vẽ' }).click();
+    await lightbox.getByLabel('Nội dung góp ý').fill('Xoá giúp em cái cột điện chỗ này');
+    await lightbox.getByRole('button', { name: 'Gửi góp ý' }).click();
+    await expect(lightbox.getByText('Xoá giúp em cái cột điện chỗ này')).toBeVisible();
+
+    const load = async () => (await (await studio.api.get(`/api/albums/${album.id}/comments`)).json()) as StudioComment[];
+    // Góp ý hiện ngay trên máy khách (optimistic) trước khi server lưu xong: chờ server có rồi mới đọc.
+    await expect.poll(async () => (await load()).length).toBe(1);
+    const comments = await load();
+    expect(comments[0]).toMatchObject({ body: 'Xoá giúp em cái cột điện chỗ này', author: { name: 'Cô dâu' } });
+    expect(comments[0]?.drawing).toHaveLength(1);
+    // Toạ độ lưu theo tỉ lệ 0..1 của ảnh, để studio xem trên màn hình nào cũng đúng chỗ.
+    for (const point of comments[0]?.drawing?.[0] ?? []) {
+      expect(point.x).toBeGreaterThanOrEqual(0);
+      expect(point.x).toBeLessThanOrEqual(1);
+    }
+  });
+});

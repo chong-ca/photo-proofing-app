@@ -1,0 +1,167 @@
+import 'reflect-metadata';
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import sharp from 'sharp';
+import { loadEnv } from '../src/config/env.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { StorageService } from '../src/storage/storage.service.js';
+import { PhotoIngestService } from '../src/albums/photo-ingest.service.js';
+import { DEFAULT_FOLDER_NAME } from '../src/albums/albums.service.js';
+import { hashSecret } from '../src/auth/password.js';
+import { originalsPrefix } from '../src/storage/storage-keys.js';
+
+export const SEED_STUDIO_SLUG = 'studio-demo';
+export const SEED_OWNER_EMAIL = 'owner@studio-demo.local';
+export const SEED_ALBUM_CODE = 'DEMO-DH-01';
+export const SEED_PHOTO_COUNT = 30;
+
+const TAG_PRESETS = ['Làm mịn da', 'Xoá người thừa', 'Chỉnh sáng', 'In khổ lớn', 'Giữ màu gốc'];
+
+// Mốc cố định để seed ra cùng một dữ liệu ở mọi lần chạy (giờ VN, khớp offset mặc định khi đọc EXIF).
+const SHOOT_START = Date.parse('2026-11-25T08:00:00+07:00');
+const DAY_MS = 86_400_000;
+
+export interface SeedDeps {
+  prisma: PrismaService;
+  storage: StorageService;
+  ingestion: PhotoIngestService;
+}
+
+export function seedFileName(i: number): string {
+  return `NTH_${String(3551 + i).padStart(4, '0')}.jpg`;
+}
+
+// Cứ 10 ảnh có 1 ảnh không có EXIF, để luôn có dữ liệu cho case takenAt = null.
+export function seedHasExif(i: number): boolean {
+  return i % 10 !== 9;
+}
+
+/**
+ * Chạy lại an toàn: bản ghi đã có được giữ nguyên (không đè thay đổi tay), ảnh thiếu được tạo bù.
+ * `ownerPassword` vắng thì không tạo tài khoản đăng nhập.
+ */
+export async function seed(
+  { prisma, storage, ingestion }: SeedDeps,
+  ownerPassword?: string,
+): Promise<{ albumId: string; publicToken: string }> {
+  const { album, folderId } = await prisma.$transaction(async (tx) => {
+    const studio = await tx.studio.upsert({
+      where: { slug: SEED_STUDIO_SLUG },
+      update: {},
+      create: { slug: SEED_STUDIO_SLUG, name: 'Studio Demo', phone: '0900000000' },
+    });
+
+    if (ownerPassword) {
+      await tx.user.upsert({
+        where: { email: SEED_OWNER_EMAIL },
+        update: {},
+        create: {
+          studioId: studio.id,
+          email: SEED_OWNER_EMAIL,
+          passwordHash: await hashSecret(ownerPassword),
+          role: 'OWNER',
+        },
+      });
+    }
+
+    for (const [i, label] of TAG_PRESETS.entries()) {
+      await tx.tagPreset.upsert({
+        where: { studioId_label: { studioId: studio.id, label } },
+        update: {},
+        create: { studioId: studio.id, label, sortOrder: i },
+      });
+    }
+
+    const now = Date.now();
+    const album = await tx.album.upsert({
+      where: { studioId_code: { studioId: studio.id, code: SEED_ALBUM_CODE } },
+      update: {},
+      create: {
+        studioId: studio.id,
+        code: SEED_ALBUM_CODE,
+        title: 'Lễ đính hôn Minh Anh & Quốc Bảo',
+        status: 'SELECTING',
+        quota: 10,
+        selectionDeadline: new Date(now + 14 * DAY_MS),
+        storageExpiresAt: new Date(now + 180 * DAY_MS),
+        publicToken: randomBytes(24).toString('base64url'),
+      },
+    });
+
+    const folder = await tx.folder.upsert({
+      where: { albumId_name: { albumId: album.id, name: DEFAULT_FOLDER_NAME } },
+      update: {},
+      create: { albumId: album.id, name: DEFAULT_FOLDER_NAME },
+    });
+    return { album, folderId: folder.id };
+  });
+
+  const existing = new Set(
+    (await prisma.photo.findMany({ where: { folderId }, select: { fileName: true } })).map((p) => p.fileName),
+  );
+  for (let i = 0; i < SEED_PHOTO_COUNT; i++) {
+    const fileName = seedFileName(i);
+    if (existing.has(fileName)) continue;
+    // Key cố định theo tên file: seed chạy dở rồi chạy lại sẽ ghi đè đúng file, không sinh rác.
+    const key = `${originalsPrefix(album.id)}seed-${fileName}`;
+    await storage.put(key, await renderSampleJpeg(i), 'image/jpeg');
+    const result = await ingestion.ingest({ albumId: album.id, folderId, fileName, key });
+    if (result.kind !== 'created' && result.kind !== 'existing') {
+      throw new Error(`Seed không ingest được ${fileName}: ${result.kind}`);
+    }
+  }
+
+  if (album.coverPhotoId === null) {
+    const first = await prisma.photo.findFirstOrThrow({ where: { albumId: album.id }, orderBy: { fileName: 'asc' } });
+    await prisma.album.update({ where: { id: album.id }, data: { coverPhotoId: first.id } });
+  }
+
+  return { albumId: album.id, publicToken: album.publicToken };
+}
+
+async function renderSampleJpeg(i: number): Promise<Buffer> {
+  const portrait = i % 3 === 0;
+  const [w, h] = portrait ? [1600, 2400] : [2400, 1600];
+  const hue = (i * 37) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="hsl(${hue},55%,78%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},45%,42%)"/>
+    </linearGradient></defs>
+    <rect width="100%" height="100%" fill="url(#g)"/>
+    <text x="50%" y="50%" font-family="sans-serif" font-size="${Math.round(w / 14)}" fill="white"
+      text-anchor="middle" dominant-baseline="middle">${seedFileName(i)}</text>
+  </svg>`;
+  let img = sharp(Buffer.from(svg)).jpeg({ quality: 82 });
+  if (seedHasExif(i)) {
+    const t = new Date(SHOOT_START + i * 120_000 + 7 * 3_600_000);
+    const stamp = t.toISOString().slice(0, 19).replace('T', ' ').replace(/-/g, ':');
+    img = img.withExif({ IFD2: { DateTimeOriginal: stamp } });
+  }
+  return img.toBuffer();
+}
+
+async function main(): Promise<void> {
+  const rootEnv = new URL('../../.env', import.meta.url);
+  if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+
+  // Khởi tạo tay thay vì qua Nest DI: seed chạy bằng tsx (esbuild), không emit decorator
+  // metadata nên Nest không resolve được dependency.
+  const prisma = new PrismaService();
+  const storage = new StorageService(loadEnv());
+  const ingestion = new PhotoIngestService(prisma, storage);
+  try {
+    await storage.ensureBucket([`http://localhost:${process.env.WEB_PORT ?? 4101}`]);
+    const { publicToken } = await seed({ prisma, storage, ingestion }, process.env.SEED_OWNER_PASSWORD);
+    console.log(`Seed xong. Đăng nhập: ${SEED_OWNER_EMAIL}. Link khách: /a/${publicToken}`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((err: unknown) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

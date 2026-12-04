@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    // Để cache trong dist: nest-cli xoá dist mỗi lần build, nếu cache nằm ngoài
+    // thì tsc tưởng đã emit rồi và để lại dist rỗng ở lần build thứ hai.
+    "tsBuildInfoFile": "./dist/.tsbuildinfo"
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.spec.ts", "node_modules", "dist"]
+}

@@ -1,0 +1,169 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import {
+  createCommentRequestSchema,
+  downloadQuerySchema,
+  joinRequestSchema,
+  unlockRequestSchema,
+  type Chooser,
+  type Comment,
+  type PublicAlbum,
+} from '@proofing/shared';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import {
+  ACCESS_TTL_SECONDS,
+  accessCookieName,
+  CHOOSER_TTL_SECONDS,
+  chooserCookieName,
+  publicCookieOptions,
+} from './album-access.js';
+import { CommentsService } from './comments.service.js';
+import { DownloadService } from './download.service.js';
+import { PublicAccessService, type PublicContext } from './public-access.service.js';
+import { PublicAlbumsService } from './public-albums.service.js';
+
+const uuid = new ZodValidationPipe(z.uuid('Id không hợp lệ'));
+
+// Không cần đăng nhập: quyền vào album đến từ link (publicToken), PIN nếu có, và cookie người chọn.
+@Controller('public/a/:token')
+export class PublicAlbumsController {
+  constructor(
+    private readonly access: PublicAccessService,
+    private readonly albums: PublicAlbumsService,
+    private readonly comments: CommentsService,
+    private readonly downloads: DownloadService,
+  ) {}
+
+  @Get()
+  async view(@Param('token') token: string, @Req() req: Request): Promise<PublicAlbum> {
+    const now = new Date();
+    return this.albums.view(await this.ctx(token, req, now), now);
+  }
+
+  @Post('unlock')
+  @HttpCode(204)
+  async unlock(
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(unlockRequestSchema)) body: z.output<typeof unlockRequestSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const granted = await this.albums.unlock(token, body.pin, clientIp(req), new Date());
+    if (granted) {
+      res.cookie(
+        accessCookieName(granted.albumId),
+        granted.token,
+        publicCookieOptions(this.access.secureCookies, ACCESS_TTL_SECONDS),
+      );
+    }
+  }
+
+  @Post('choosers')
+  async join(
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(joinRequestSchema)) body: z.output<typeof joinRequestSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Chooser> {
+    const ctx = await this.ctx(token, req, new Date());
+    const { chooser, deviceToken } = await this.albums.join(ctx, body.displayName);
+    if (deviceToken) {
+      res.cookie(
+        chooserCookieName(ctx.album.id),
+        deviceToken,
+        publicCookieOptions(this.access.secureCookies, CHOOSER_TTL_SECONDS),
+      );
+      res.status(201);
+    } else {
+      res.status(200);
+    }
+    return chooser;
+  }
+
+  @Patch('choosers/me')
+  async rename(
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(joinRequestSchema)) body: z.output<typeof joinRequestSchema>,
+    @Req() req: Request,
+  ): Promise<Chooser> {
+    return this.albums.rename(await this.ctx(token, req, new Date()), body.displayName);
+  }
+
+  @Put('picks/:photoId')
+  @HttpCode(204)
+  async pick(@Param('token') token: string, @Param('photoId', uuid) photoId: string, @Req() req: Request): Promise<void> {
+    const now = new Date();
+    await this.albums.pick(await this.ctx(token, req, now), photoId, now);
+  }
+
+  @Delete('picks/:photoId')
+  @HttpCode(204)
+  async unpick(@Param('token') token: string, @Param('photoId', uuid) photoId: string, @Req() req: Request): Promise<void> {
+    const now = new Date();
+    await this.albums.unpick(await this.ctx(token, req, now), photoId, now);
+  }
+
+  @Post('submit')
+  @HttpCode(200)
+  async submit(@Param('token') token: string, @Req() req: Request): Promise<{ submittedAt: string; pickedCount: number }> {
+    const now = new Date();
+    return this.albums.submit(await this.ctx(token, req, now), now);
+  }
+
+  @Get('photos/:photoId/comments')
+  async listComments(
+    @Param('token') token: string,
+    @Param('photoId', uuid) photoId: string,
+    @Req() req: Request,
+  ): Promise<Comment[]> {
+    return this.comments.list(await this.ctx(token, req, new Date()), photoId);
+  }
+
+  @Post('photos/:photoId/comments')
+  async createComment(
+    @Param('token') token: string,
+    @Param('photoId', uuid) photoId: string,
+    @Body(new ZodValidationPipe(createCommentRequestSchema)) body: z.output<typeof createCommentRequestSchema>,
+    @Req() req: Request,
+  ): Promise<Comment> {
+    const now = new Date();
+    return this.comments.create(await this.ctx(token, req, now), photoId, body, now);
+  }
+
+  @Delete('comments/:commentId')
+  @HttpCode(204)
+  async removeComment(
+    @Param('token') token: string,
+    @Param('commentId', uuid) commentId: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    const now = new Date();
+    await this.comments.remove(await this.ctx(token, req, now), commentId, now);
+  }
+
+  @Get('download')
+  async download(
+    @Param('token') token: string,
+    @Query(new ZodValidationPipe(downloadQuerySchema)) query: z.output<typeof downloadQuerySchema>,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const plan = await this.downloads.plan(await this.ctx(token, req, new Date()), query.scope, query.size);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${plan.fileName}"; filename*=UTF-8''${encodeURIComponent(plan.fileName)}`,
+    );
+    await this.downloads.stream(plan, res);
+  }
+
+  private ctx(token: string, req: Request, now: Date): Promise<PublicContext> {
+    return this.access.resolve(token, req.headers.cookie, now);
+  }
+}
+
+function clientIp(req: Request): string {
+  // req.ip đã tính theo cấu hình trust proxy (TRUST_PROXY_HOPS); không tự đọc X-Forwarded-For.
+  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
+}

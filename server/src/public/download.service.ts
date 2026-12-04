@@ -1,0 +1,103 @@
+import { ConflictException, ForbiddenException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { once } from 'node:events';
+import type { Writable } from 'node:stream';
+import archiver from 'archiver';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import { thumbKey } from '../storage/storage-keys.js';
+import { slugify } from '../auth/slug.js';
+import type { PublicContext } from './public-access.service.js';
+
+export interface ZipPlan {
+  fileName: string;
+  entries: { key: string; name: string }[];
+}
+
+@Injectable()
+export class DownloadService {
+  private readonly logger = new Logger(DownloadService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
+
+  /** Kiểm tra quyền và lập danh sách file trước khi gửi header, để lỗi vẫn trả được mã HTTP đúng. */
+  async plan(ctx: PublicContext, scope: 'all' | 'picked', size: 'web' | 'original' | 'edited'): Promise<ZipPlan> {
+    const { album } = ctx;
+    if (!album.allowDownload) throw new ForbiddenException('Studio chưa cho phép tải ảnh của album này');
+    if (size === 'edited' && album.status !== 'DELIVERED') {
+      throw new ConflictException('Studio chưa giao ảnh chỉnh sửa');
+    }
+
+    const originals = await this.prisma.photo.findMany({
+      where: {
+        albumId: album.id,
+        kind: 'ORIGINAL',
+        ...(scope === 'picked' ? { picks: { some: {} } } : {}),
+        ...(size === 'edited' ? { pairedBy: { isNot: null } } : {}),
+      },
+      include: { folder: { select: { name: true, sortOrder: true } }, pairedBy: true },
+      orderBy: [{ folder: { sortOrder: 'asc' } }, { fileName: 'asc' }],
+    });
+    // Tải bản sửa: mỗi ảnh gốc đổi thành bản sửa của nó, giữ thư mục của ảnh gốc.
+    const photos =
+      size === 'edited'
+        ? originals.flatMap((o) => (o.pairedBy ? [{ ...o.pairedBy, folder: o.folder }] : []))
+        : originals;
+    if (photos.length === 0) {
+      throw new UnprocessableEntityException(
+        size === 'edited'
+          ? 'Chưa có ảnh chỉnh sửa nào'
+          : scope === 'picked'
+            ? 'Chưa có ảnh nào được chọn'
+            : 'Album chưa có ảnh',
+      );
+    }
+
+    // Nhiều thư mục thì giữ cấu trúc thư mục trong zip, để ảnh trùng tên ở hai thư mục không đè nhau.
+    const multiFolder = new Set(photos.map((p) => p.folderId)).size > 1;
+    const used = new Set<string>();
+    const entries = photos.map((p) => {
+      const base = size === 'web' ? p.fileName.replace(/\.[^.]+$/, '') + '.webp' : p.fileName;
+      const name = uniqueName(multiFolder ? `${safeSegment(p.folder.name)}/${base}` : base, used);
+      return { key: size === 'web' ? thumbKey(album.id, p.id, 1600) : p.storageKey, name };
+    });
+    const suffix = (scope === 'picked' ? '-da-chon' : '') + (size === 'edited' ? '-chinh-sua' : '');
+    return { fileName: `${slugify(album.title)}${suffix}.zip`, entries };
+  }
+
+  /** Ghi zip vào `out`. Mỗi lần chỉ mở một kết nối tới S3 để album lớn không mở hàng trăm kết nối cùng lúc. */
+  async stream(plan: ZipPlan, out: Writable): Promise<void> {
+    // Ảnh JPEG/WebP đã nén sẵn: nén thêm chỉ tốn CPU mà không nhỏ đi.
+    const archive = archiver('zip', { store: true });
+    const failed = new Promise<never>((_, reject) => archive.once('error', reject));
+    archive.pipe(out);
+    try {
+      for (const entry of plan.entries) {
+        const body = await this.storage.getStream(entry.key);
+        archive.append(body, { name: entry.name });
+        await Promise.race([once(archive, 'entry'), failed]);
+      }
+      await Promise.race([archive.finalize(), failed]);
+    } catch (err) {
+      // Header đã gửi đi rồi, không đổi được mã lỗi: cắt kết nối để client thấy file tải hỏng.
+      this.logger.error(`Tạo zip lỗi: ${String(err)}`);
+      archive.abort();
+      out.destroy(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+}
+
+function safeSegment(name: string): string {
+  return name.replace(/[/\\]/g, '-').replace(/\p{Cc}/gu, '').trim() || 'thu-muc';
+}
+
+function uniqueName(name: string, used: Set<string>): string {
+  let candidate = name;
+  for (let i = 2; used.has(candidate.toLowerCase()); i++) {
+    candidate = name.replace(/(\.[^./]+)?$/, ` (${i})$1`);
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}

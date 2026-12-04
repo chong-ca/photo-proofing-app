@@ -1,0 +1,174 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import {
+  albumStatusSchema,
+  createAlbumRequestSchema,
+  createCommentRequestSchema,
+  createFolderRequestSchema,
+  finalizeUploadRequestSchema,
+  presignUploadRequestSchema,
+  updateAlbumRequestSchema,
+  type AlbumDetail,
+  type AlbumSummary,
+  type Comment,
+  type Folder,
+  type Photo,
+  type PresignUploadResponse,
+  type SessionUser,
+} from '@proofing/shared';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { CurrentUser, SessionGuard } from '../auth/session.guard.js';
+import { AlbumsService } from './albums.service.js';
+import { StudioCommentsService } from './studio-comments.service.js';
+
+const uuid = new ZodValidationPipe(z.uuid('Id không hợp lệ'));
+const statusFilter = new ZodValidationPipe(albumStatusSchema.optional());
+
+@Controller('albums')
+@UseGuards(SessionGuard)
+export class AlbumsController {
+  constructor(
+    private readonly albums: AlbumsService,
+    private readonly comments: StudioCommentsService,
+  ) {}
+
+  @Get()
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query('status', statusFilter) status: z.infer<typeof albumStatusSchema> | undefined,
+  ): Promise<AlbumSummary[]> {
+    return this.albums.list(user.studio.id, status);
+  }
+
+  @Post()
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body(new ZodValidationPipe(createAlbumRequestSchema)) body: z.output<typeof createAlbumRequestSchema>,
+  ): Promise<AlbumDetail> {
+    return this.albums.create(user.studio.id, body);
+  }
+
+  @Get(':albumId')
+  get(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
+    return this.albums.get(user.studio.id, albumId);
+  }
+
+  @Patch(':albumId')
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Body(new ZodValidationPipe(updateAlbumRequestSchema)) body: z.output<typeof updateAlbumRequestSchema>,
+  ): Promise<AlbumDetail> {
+    return this.albums.update(user.studio.id, albumId, body);
+  }
+
+  @Delete(':albumId')
+  @HttpCode(204)
+  remove(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<void> {
+    return this.albums.remove(user.studio.id, albumId);
+  }
+
+  @Post(':albumId/send')
+  @HttpCode(200)
+  send(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
+    return this.albums.send(user.studio.id, albumId);
+  }
+
+  @Post(':albumId/unlock')
+  @HttpCode(200)
+  unlock(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
+    return this.albums.unlock(user.studio.id, albumId);
+  }
+
+  @Post(':albumId/start-editing')
+  @HttpCode(200)
+  startEditing(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
+    return this.albums.startEditing(user.studio.id, albumId);
+  }
+
+  @Post(':albumId/deliver')
+  @HttpCode(200)
+  deliver(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<AlbumDetail> {
+    return this.albums.deliver(user.studio.id, albumId);
+  }
+
+  @Get(':albumId/comments')
+  listComments(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<Comment[]> {
+    return this.comments.list(user.studio.id, albumId);
+  }
+
+  @Post(':albumId/photos/:photoId/comments')
+  createComment(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Param('photoId', uuid) photoId: string,
+    @Body(new ZodValidationPipe(createCommentRequestSchema)) body: z.output<typeof createCommentRequestSchema>,
+  ): Promise<Comment> {
+    return this.comments.create(user.studio.id, user.id, albumId, photoId, body);
+  }
+
+  @Delete(':albumId/comments/:commentId')
+  @HttpCode(204)
+  removeComment(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Param('commentId', uuid) commentId: string,
+  ): Promise<void> {
+    return this.comments.remove(user.studio.id, albumId, commentId);
+  }
+
+  @Post(':albumId/folders')
+  createFolder(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Body(new ZodValidationPipe(createFolderRequestSchema)) body: z.output<typeof createFolderRequestSchema>,
+  ): Promise<Folder> {
+    return this.albums.createFolder(user.studio.id, albumId, body.name);
+  }
+
+  @Post(':albumId/uploads')
+  @HttpCode(200)
+  presign(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Body(new ZodValidationPipe(presignUploadRequestSchema)) body: z.output<typeof presignUploadRequestSchema>,
+  ): Promise<PresignUploadResponse> {
+    return this.albums.presignUploads(user.studio.id, albumId, body);
+  }
+
+  // 201 khi vừa tạo, 200 khi client gọi lại cùng key (idempotent).
+  @Post(':albumId/photos')
+  async finalize(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Body(new ZodValidationPipe(finalizeUploadRequestSchema)) body: z.output<typeof finalizeUploadRequestSchema>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Photo> {
+    const { created, photo } = await this.albums.finalizeUpload(user.studio.id, albumId, body);
+    res.status(created ? 201 : 200);
+    return photo;
+  }
+
+  @Delete(':albumId/photos/:photoId')
+  @HttpCode(204)
+  removePhoto(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Param('photoId', uuid) photoId: string,
+  ): Promise<void> {
+    return this.albums.removePhoto(user.studio.id, albumId, photoId);
+  }
+}

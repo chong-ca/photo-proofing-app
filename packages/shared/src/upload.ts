@@ -1,0 +1,55 @@
+import { z } from 'zod';
+
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const MAX_FILES_PER_PRESIGN = 100;
+export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+// Tên file đi thẳng vào danh sách xuất cho Lightroom: chặn ký tự đường dẫn và ký tự điều khiển.
+const fileName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .refine((v) => !/[/\\]/.test(v) && !/\p{Cc}/u.test(v), 'Tên file không hợp lệ');
+
+export const PHOTO_KINDS = ['ORIGINAL', 'EDITED'] as const;
+const photoKind = z.enum(PHOTO_KINDS).default('ORIGINAL');
+// Bản chỉnh sửa tự ghép với ảnh gốc cùng tên nên không bắt chọn thư mục;
+// folderId chỉ dùng để phân xử khi nhiều thư mục có ảnh gốc trùng tên.
+const needsFolder = {
+  check: (v: { kind: 'ORIGINAL' | 'EDITED'; folderId?: string | undefined }) => v.kind === 'EDITED' || v.folderId !== undefined,
+  issue: { message: 'Cần chọn thư mục', path: ['folderId'] },
+};
+
+export const presignUploadRequestSchema = z
+  .object({
+    kind: photoKind,
+    folderId: z.uuid().optional(),
+    files: z
+      .array(
+        z.object({
+          fileName,
+          contentType: z.enum(ALLOWED_IMAGE_TYPES, 'Chỉ nhận ảnh JPEG, PNG hoặc WebP'),
+          sizeBytes: z.number().int().positive('File rỗng').max(MAX_UPLOAD_BYTES, 'Ảnh vượt quá 50MB'),
+        }),
+      )
+      .min(1)
+      .max(MAX_FILES_PER_PRESIGN, `Tối đa ${MAX_FILES_PER_PRESIGN} ảnh mỗi lượt`),
+  })
+  .refine(needsFolder.check, needsFolder.issue);
+export type PresignUploadRequest = z.input<typeof presignUploadRequestSchema>;
+
+export const presignUploadResponseSchema = z.object({
+  uploads: z.array(z.object({ fileName: z.string(), key: z.string(), url: z.string() })),
+});
+export type PresignUploadResponse = z.infer<typeof presignUploadResponseSchema>;
+
+export const finalizeUploadRequestSchema = z
+  .object({
+    kind: photoKind,
+    folderId: z.uuid().optional(),
+    key: z.string().min(1).max(512),
+    fileName,
+  })
+  .refine(needsFolder.check, needsFolder.issue);
+export type FinalizeUploadRequest = z.input<typeof finalizeUploadRequestSchema>;

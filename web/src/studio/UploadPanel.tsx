@@ -1,0 +1,164 @@
+import { useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ALLOWED_IMAGE_TYPES, type AlbumDetail } from '@proofing/shared';
+import { albumKey, studioApi } from '../api/studio';
+import { errorMessage } from '../api/http';
+import { btn, input } from '../ui/button';
+import { useToast } from '../ui/toast';
+import { useUploader, type UploadKind } from './use-uploader';
+
+export function UploadPanel({ album }: { album: AlbumDetail }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const uploader = useUploader(album.id);
+  const [kind, setKind] = useState<UploadKind>('ORIGINAL');
+  const [folderId, setFolderId] = useState(album.folders[0]?.id ?? '');
+  const [newFolder, setNewFolder] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const createFolder = useMutation({
+    mutationFn: (name: string) => studioApi.createFolder(album.id, name),
+    onSuccess: async (folder) => {
+      setNewFolder('');
+      setFolderId(folder.id);
+      await qc.invalidateQueries({ queryKey: albumKey(album.id) });
+    },
+    onError: (err) => toast(errorMessage(err), 'error'),
+  });
+
+  const addFiles = (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    // Bản sửa tự ghép theo tên nên không cần thư mục; ảnh gốc thì vào thư mục đang chọn.
+    uploader.add([...list], kind, kind === 'ORIGINAL' ? folderId : undefined);
+  };
+
+  const done = uploader.items.filter((i) => i.status === 'done').length;
+  const failed = uploader.items.filter((i) => i.status === 'error');
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div role="radiogroup" aria-label="Loại ảnh upload" className="flex gap-2">
+        {(
+          [
+            ['ORIGINAL', 'Ảnh gốc cho khách chọn'],
+            ['EDITED', 'Bản chỉnh sửa'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={kind === value}
+            onClick={() => setKind(value)}
+            className={`rounded-lg border px-3 py-2 text-sm ${kind === value ? 'border-rose-500 bg-rose-50 text-rose-700' : 'border-neutral-300'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {kind === 'ORIGINAL' ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
+            Thư mục
+            <select className={`${input} py-2`} value={folderId} onChange={(e) => setFolderId(e.target.value)}>
+              {album.folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (newFolder.trim()) createFolder.mutate(newFolder.trim());
+            }}
+          >
+            <input
+              className={`${input} py-2`}
+              placeholder="Thư mục mới (vd Tiệc)"
+              aria-label="Tên thư mục mới"
+              value={newFolder}
+              onChange={(e) => setNewFolder(e.target.value)}
+            />
+            <button type="submit" className={btn.secondary} disabled={!newFolder.trim() || createFolder.isPending}>
+              Thêm
+            </button>
+          </form>
+        </div>
+      ) : (
+        <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          Bản sửa tự ghép với ảnh gốc cùng tên (khác đuôi file vẫn được, vd IMG_0001.jpg ↔ IMG_0001.png). Upload lại cùng tên sẽ
+          thay bản cũ. Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.
+        </p>
+      )}
+
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          addFiles(e.dataTransfer.files);
+        }}
+        className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-center ${
+          dragging ? 'border-rose-500 bg-rose-50' : 'border-neutral-300 bg-white'
+        }`}
+      >
+        <p className="text-sm text-neutral-700">Kéo thả ảnh vào đây (JPEG, PNG, WebP, tối đa 50MB/ảnh)</p>
+        <button type="button" className={btn.secondary} onClick={() => fileInput.current?.click()}>
+          Chọn ảnh từ máy
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          accept={ALLOWED_IMAGE_TYPES.join(',')}
+          aria-label="Chọn ảnh để upload"
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+      </div>
+
+      {uploader.items.length > 0 && (
+        <div className="rounded-xl bg-white p-3">
+          <div className="mb-2 flex items-center gap-2 text-sm">
+            <span aria-live="polite">
+              Xong {done}/{uploader.items.length}
+              {failed.length > 0 && <span className="text-red-600"> · {failed.length} lỗi</span>}
+              {uploader.running && ' · đang upload…'}
+            </span>
+            {done > 0 && (
+              <button type="button" className={`${btn.ghost} ml-auto`} onClick={uploader.clearFinished}>
+                Ẩn ảnh đã xong
+              </button>
+            )}
+          </div>
+          <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
+            {uploader.items.map((i) => (
+              <li key={i.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{i.file.name}</span>
+                {i.status === 'error' ? (
+                  <span className="shrink-0 text-xs text-red-600">{i.error}</span>
+                ) : i.status === 'done' ? (
+                  <span className="shrink-0 text-xs text-emerald-700">Xong</span>
+                ) : (
+                  <progress className="h-1.5 w-28 shrink-0" max={1} value={i.progress} aria-label={`Tiến độ ${i.file.name}`} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

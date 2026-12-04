@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true
+  },
+  // Không emit test vào dist: dist là thứ web và server import.
+  "exclude": ["src/**/*.spec.ts"]
+}
