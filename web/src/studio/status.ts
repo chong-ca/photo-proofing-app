@@ -28,3 +28,8 @@ export const STATUS_TONE: Record<AlbumStatus, string> = {
   EDITING: 'bg-fuchsia-100 text-fuchsia-800',
   DELIVERED: 'bg-emerald-100 text-emerald-800',
 };
+
+/** Studio bấm khoá khi khách đang chọn. Khách đã chốt cũng có lockedAt nhưng đó là khoá theo trạng thái. */
+export function isManuallyLocked(album: { lockedAt: string | null; status: AlbumStatus }): boolean {
+  return album.lockedAt !== null && (album.status === 'SENT' || album.status === 'SELECTING');
+}

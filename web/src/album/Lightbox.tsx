@@ -4,21 +4,12 @@ import { publicApi } from '../api/public';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { useEscapeLayer } from '../ui/escape-stack';
 import { HeartBurst } from '../ui/HeartBurst';
-import {
-  ChatIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CloseIcon,
-  DownloadIcon,
-  HeartIcon,
-  PencilIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-} from '../ui/icons';
+import { ChatIcon, DownloadIcon, HeartIcon, PencilIcon } from '../ui/icons';
+import { isControl, SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
+import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { useToast } from '../ui/toast';
 import { CommentPanel, type DraftDrawing } from './CommentPanel';
 import { DrawingLayer } from './DrawingLayer';
-import { clampPan, MAX_ZOOM, MIN_ZOOM, NO_ZOOM, ZOOM_STEP, zoomAt, type Box, type Zoom } from './zoom';
 
 interface LightboxProps {
   token: string;
@@ -31,22 +22,8 @@ interface LightboxProps {
   onNeedName: () => void;
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
-
-type Gesture =
-  | { kind: 'swipe'; x: number }
-  | { kind: 'pan'; start: Point; from: Zoom }
-  | { kind: 'pinch'; dist: number; center: Point; from: Zoom };
-
-const SWIPE_PX = 60;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
-// Thả tay khi gần như chưa phóng thì coi như về kích thước gốc, khỏi kẹt ở 1.02x.
-const ZOOM_SNAP = 1.05;
-const WHEEL_SPEED = 0.0025;
 const EMPTY_DRAFT: DraftDrawing = { active: false, strokes: [] };
 
 export function Lightbox(props: LightboxProps) {
@@ -61,17 +38,12 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
   const [commentsOpen, setCommentsOpen] = useState(false);
   // Ảnh xem lớn tải chậm hơn ảnh nhỏ ở lưới (đã có sẵn trong cache): hiện ảnh nhỏ trước để chuyển ảnh không bị nháy đen.
   const [previewLoaded, setPreviewLoaded] = useState(false);
-  const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLDivElement>(null);
-  const pointers = useRef(new Map<number, Point>());
-  const gesture = useRef<Gesture | null>(null);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const lastLikeAt = useRef(Number.NEGATIVE_INFINITY);
   const [burst, setBurst] = useState(0);
   const [pickBurst, setPickBurst] = useState(0);
-  // Bấm nút phóng thì có chuyển động mượt; kéo / pinch / cuộn chuột thì ảnh phải bám tay ngay.
-  const [smooth, setSmooth] = useState(false);
 
   const index = order.indexOf(photoId);
   const photo = album.photos.find((p) => p.id === photoId);
@@ -81,7 +53,6 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
   const mine = meId !== null && (photo?.pickedBy.includes(meId) ?? false);
   // Ảnh có bản sửa dùng thanh kéo so sánh, còn lúc vẽ thì nét vẽ phải khớp ảnh gốc: hai lúc đó không phóng.
   const zoomable = photo !== undefined && !photo.edited && !draft.active;
-  const zoomed = zoom.scale > MIN_ZOOM;
 
   // Lớp vẽ nằm trên lightbox: Esc lúc đang vẽ chỉ thoát chế độ vẽ, chưa đóng ảnh.
   useEscapeLayer(true, onClose);
@@ -120,20 +91,19 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
     };
   }, []);
 
-  useEffect(() => {
-    // React gắn wheel dạng passive nên không chặn được trang cuộn: phải tự gắn listener.
-    const stage = stageRef.current;
-    if (!stage || !zoomable) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      setSmooth(false);
-      const focal = focalPoint(stage, e.clientX, e.clientY);
-      const box = imageBox(imageRef.current);
-      setZoom((z) => zoomAt(z, z.scale * Math.exp(-e.deltaY * WHEEL_SPEED), focal, box));
-    };
-    stage.addEventListener('wheel', onWheel, { passive: false });
-    return () => stage.removeEventListener('wheel', onWheel);
-  }, [zoomable]);
+  // Ảnh đang vẽ hay có thanh so sánh thì kéo ngang không phải là vuốt chuyển ảnh.
+  const zoom = useZoomPan({
+    stageRef,
+    imageRef,
+    zoomable,
+    swipeable: !draft.active && !photo?.edited,
+    onSwipeEnd: (dx, e) => {
+      if (dx > SWIPE_PX && prevId) onNavigate(prevId);
+      else if (dx < -SWIPE_PX && nextId) onNavigate(nextId);
+      else detectDoubleTap(e);
+    },
+    onPanEnd: (e) => detectDoubleTap(e),
+  });
 
   if (!photo) return null;
 
@@ -151,9 +121,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
     if (!mine) setPickBurst((b) => b + 1);
     onTogglePick(photo.id);
   };
-  // Bấm nhanh nút chuyển ảnh / thanh so sánh không phải là thả tim hay kéo ảnh.
-  const onControl = (target: EventTarget) => target instanceof Element && target.closest('button, input, a') !== null;
-  const detectDoubleTap = (e: React.PointerEvent) => {
+  function detectDoubleTap(e: React.PointerEvent) {
     if (e.pointerType !== 'touch') return;
     const prev = lastTap.current;
     const at = e.timeStamp;
@@ -163,10 +131,10 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
     } else {
       lastTap.current = { at, x: e.clientX, y: e.clientY };
     }
-  };
+  }
 
   const changeDraft = (d: DraftDrawing) => {
-    if (d.active) setZoom(NO_ZOOM);
+    if (d.active) zoom.clear();
     setDraft(d);
   };
   const toggleDrawing = () => {
@@ -181,76 +149,6 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
     }
     setDraft((d) => ({ ...d, strokes: [...d.strokes, stroke] }));
   };
-  const resetZoom = () => {
-    setSmooth(true);
-    setZoom(NO_ZOOM);
-  };
-  const zoomBy = (factor: number) => {
-    setSmooth(true);
-    setZoom((z) => zoomAt(z, z.scale * factor, { x: 0, y: 0 }, imageBox(imageRef.current)));
-  };
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (onControl(e.target)) return;
-    setSmooth(false);
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const [a, b] = [...pointers.current.values()];
-    if (a && b) {
-      gesture.current = zoomable
-        ? { kind: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), center: midpoint(e.currentTarget, a, b), from: zoom }
-        : null;
-      return;
-    }
-    if (zoomed) gesture.current = { kind: 'pan', start: { x: e.clientX, y: e.clientY }, from: zoom };
-    // Đang kéo thanh so sánh trước/sau hay đang vẽ thì không coi là vuốt chuyển ảnh.
-    else if (!draft.active && !photo.edited) gesture.current = { kind: 'swipe', x: e.clientX };
-    else gesture.current = null;
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointers.current.has(e.pointerId)) return;
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const g = gesture.current;
-    const box = imageBox(imageRef.current);
-    if (g?.kind === 'pinch') {
-      const [a, b] = [...pointers.current.values()];
-      if (!a || !b || g.dist === 0) return;
-      const center = midpoint(e.currentTarget, a, b);
-      const z = zoomAt(g.from, (g.from.scale * Math.hypot(a.x - b.x, a.y - b.y)) / g.dist, g.center, box);
-      setZoom(z.scale === MIN_ZOOM ? z : clampPan({ ...z, x: z.x + center.x - g.center.x, y: z.y + center.y - g.center.y }, box));
-    } else if (g?.kind === 'pan') {
-      setZoom(clampPan({ ...g.from, x: g.from.x + e.clientX - g.start.x, y: g.from.y + e.clientY - g.start.y }, box));
-    }
-  };
-
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointers.current.delete(e.pointerId)) return;
-    const g = gesture.current;
-    if (g?.kind === 'pinch') {
-      // Nhấc một ngón sau khi phóng: chờ nhấc nốt, không chuyển sang kéo để ảnh khỏi giật.
-      if (pointers.current.size === 0) {
-        gesture.current = null;
-        if (zoom.scale < ZOOM_SNAP) setZoom(NO_ZOOM);
-      }
-      return;
-    }
-    gesture.current = null;
-    if (g?.kind === 'pan') {
-      detectDoubleTap(e);
-      return;
-    }
-    if (g?.kind !== 'swipe') return;
-    const dx = e.clientX - g.x;
-    if (dx > SWIPE_PX && prevId) onNavigate(prevId);
-    else if (dx < -SWIPE_PX && nextId) onNavigate(nextId);
-    else detectDoubleTap(e);
-  };
-
-  const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    pointers.current.delete(e.pointerId);
-    if (pointers.current.size === 0) gesture.current = null;
-  };
-
   // Màn hẹp: góp ý mở thành tấm dưới, ảnh thu lại phần còn trống.
   const imageMaxH = commentsOpen
     ? 'max-h-[calc(55dvh-7.5rem)] md:max-h-[calc(100dvh-8rem)]'
@@ -263,71 +161,22 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
       className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row"
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 px-3 py-3 text-sm">
-          <button type="button" aria-label="Đóng" className="rounded-full bg-white/10 p-2 transition hover:bg-white/20" onClick={onClose}>
-            <CloseIcon width={18} height={18} />
-          </button>
-          <span className="min-w-0 truncate font-medium text-white/90">{photo.fileName}</span>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {zoomable && (
-              <div className="flex items-center rounded-full bg-white/10">
-                <button
-                  type="button"
-                  aria-label="Thu nhỏ"
-                  disabled={!zoomed}
-                  onClick={() => zoomBy(1 / ZOOM_STEP)}
-                  className="rounded-full p-2 transition hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
-                >
-                  <ZoomOutIcon width={17} height={17} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Về kích thước gốc"
-                  disabled={!zoomed}
-                  onClick={resetZoom}
-                  className="min-w-[3.25rem] text-center text-xs tabular-nums text-white/80 disabled:cursor-default"
-                >
-                  {Math.round(zoom.scale * 100)}%
-                </button>
-                <button
-                  type="button"
-                  aria-label="Phóng to"
-                  disabled={zoom.scale >= MAX_ZOOM}
-                  onClick={() => zoomBy(ZOOM_STEP)}
-                  className="rounded-full p-2 transition hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
-                >
-                  <ZoomInIcon width={17} height={17} />
-                </button>
-              </div>
-            )}
-            <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums text-white/70">
-              {index + 1}/{order.length}
-            </span>
-          </div>
-        </div>
+        <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={zoomable ? zoom : undefined} />
 
         <div
           ref={stageRef}
           className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${
-            zoomed ? 'cursor-grab active:cursor-grabbing' : ''
+            zoom.zoomed ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
           onDoubleClick={(e) => {
-            if (!onControl(e.target)) likeByGesture(e.timeStamp);
+            if (!isControl(e.target)) likeByGesture(e.timeStamp);
           }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
+          {...zoom.stageHandlers}
         >
           {photo.edited ? (
             <BeforeAfter before={photo.previewUrl} after={photo.edited.previewUrl} alt={photo.fileName} className={imageMaxH} />
           ) : (
-            <div
-              ref={imageRef}
-              data-testid="zoom-layer"
-              className={`relative ${smooth ? 'transition-transform duration-200 ease-out' : ''}`}
-              style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
-            >
+            <ZoomLayer zoom={zoom} imageRef={imageRef}>
               {!previewLoaded && (
                 <img
                   src={photo.thumbUrl}
@@ -353,7 +202,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               ) : (
                 shown?.drawing && <DrawingLayer strokes={shown.drawing} />
               )}
-            </div>
+            </ZoomLayer>
           )}
           {burst > 0 && (
             <span key={burst} className="pointer-events-none absolute left-1/2 top-1/2 -ml-[55px] -mt-[55px] h-[110px] w-[110px]">
@@ -367,26 +216,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               />
             </span>
           )}
-          {prevId && (
-            <button
-              type="button"
-              aria-label="Ảnh trước"
-              className="absolute left-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20 sm:block"
-              onClick={() => onNavigate(prevId)}
-            >
-              <ChevronLeftIcon />
-            </button>
-          )}
-          {nextId && (
-            <button
-              type="button"
-              aria-label="Ảnh sau"
-              className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20 sm:block"
-              onClick={() => onNavigate(nextId)}
-            >
-              <ChevronRightIcon />
-            </button>
-          )}
+          <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} />
           {draft.active && (
             <p className="absolute inset-x-0 top-2 text-center text-xs text-white/80">
               Vẽ khoanh vùng cần sửa · Esc để thôi vẽ
@@ -394,8 +224,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
           )}
         </div>
 
-        {/* Dồn phải: vừa tầm ngón cái tay phải khi cầm điện thoại một tay. */}
-        <div className="flex items-center justify-end gap-1 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 sm:px-4">
+        <ViewerActionBar>
           {album.selectionOpen && (
             <button
               type="button"
@@ -443,7 +272,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               <DownloadIcon width={28} height={28} />
             </a>
           )}
-        </div>
+        </ViewerActionBar>
       </div>
 
       {commentsOpen && (
@@ -467,21 +296,4 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
       )}
     </div>
   );
-}
-
-const barIcon = 'relative inline-flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90';
-
-/** Kích thước ảnh lúc chưa phóng (offset* bỏ qua transform). */
-function imageBox(el: HTMLElement | null): Box {
-  return { width: el?.offsetWidth ?? 0, height: el?.offsetHeight ?? 0 };
-}
-
-/** Toạ độ màn hình đổi sang toạ độ tính từ tâm khung ảnh, trùng gốc transform của ảnh. */
-function focalPoint(stage: HTMLElement, clientX: number, clientY: number): Point {
-  const r = stage.getBoundingClientRect();
-  return { x: clientX - r.left - r.width / 2, y: clientY - r.top - r.height / 2 };
-}
-
-function midpoint(stage: HTMLElement, a: Point, b: Point): Point {
-  return focalPoint(stage, (a.x + b.x) / 2, (a.y + b.y) / 2);
 }

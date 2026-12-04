@@ -3,6 +3,7 @@ import type { PublicAlbum } from '@proofing/shared';
 import { publicApi } from '../api/public';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
+import { CoverHero } from '../ui/CoverHero';
 import { CheckIcon, DownloadIcon, ShareIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 
@@ -91,30 +92,26 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
         </div>
       </div>
 
-      <div ref={heroRef} className="relative h-[52svh] min-h-72 w-full overflow-hidden bg-neutral-900 sm:h-[60svh]">
-        {album.coverUrl && <img src={album.coverUrl} alt="" className="h-full w-full object-cover" />}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/30" />
-        <div className="absolute inset-x-0 bottom-0 mx-auto max-w-[1600px] px-5 pb-7 text-white sm:px-8 sm:pb-10">
-          <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-            {album.studio.logoUrl && (
-              <img src={album.studio.logoUrl} alt="" className="h-8 w-8 rounded-full bg-white object-contain ring-2 ring-white/40" />
-            )}
-            {album.studio.name}
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{album.title}</h1>
-          <p className="mt-3 text-sm text-white/80">
-            {album.photos.length} ảnh
-            {album.me && (
-              <>
-                {' · '}Bạn là <span className="font-semibold text-white">{album.me.displayName}</span>{' '}
-                <button type="button" className="underline decoration-white/40 underline-offset-4 hover:decoration-white" onClick={onRename}>
-                  Đổi tên
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-      </div>
+      <CoverHero ref={heroRef} coverUrl={album.coverUrl} className="h-[52svh] min-h-72 sm:h-[60svh]">
+        <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
+          {album.studio.logoUrl && (
+            <img src={album.studio.logoUrl} alt="" className="h-8 w-8 rounded-full bg-white object-contain ring-2 ring-white/40" />
+          )}
+          {album.studio.name}
+        </p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{album.title}</h1>
+        <p className="mt-3 text-sm text-white/80">
+          {album.photos.length} ảnh
+          {album.me && (
+            <>
+              {' · '}Bạn là <span className="font-semibold text-white">{album.me.displayName}</span>{' '}
+              <button type="button" className="underline decoration-white/40 underline-offset-4 hover:decoration-white" onClick={onRename}>
+                Đổi tên
+              </button>
+            </>
+          )}
+        </p>
+      </CoverHero>
 
       <Dialog open={downloading} title="Tải ảnh về máy" onClose={() => setDownloading(false)}>
         <ul className="flex flex-col gap-2">

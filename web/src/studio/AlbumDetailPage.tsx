@@ -9,14 +9,16 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MasonryGrid } from '../ui/MasonryGrid';
 import { columnCount } from '../ui/masonry';
 import { btn, chip } from '../ui/button';
-import { ChatIcon, ChevronLeftIcon, HeartIcon, LinkIcon, LockIcon, UnlockIcon } from '../ui/icons';
+import { CoverHero } from '../ui/CoverHero';
+import { ChevronLeftIcon, LinkIcon, LockIcon, UnlockIcon } from '../ui/icons';
+import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
 import { EditAlbumForm } from './AlbumForm';
 import { ExportDialog } from './ExportDialog';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
 import { UploadPanel } from './UploadPanel';
-import { STATUS_LABEL, STATUS_TONE } from './status';
+import { isManuallyLocked, STATUS_LABEL, STATUS_TONE } from './status';
 
 type Tab = 'photos' | 'upload' | 'settings';
 type Action = 'send' | 'lock' | 'unlock' | 'start-editing' | 'deliver';
@@ -178,6 +180,7 @@ export function AlbumDetailPage() {
       { replace },
     );
 
+  const chooserName = new Map(data.choosers.map((c) => [c.id, c.displayName]));
   const link = `${location.origin}/a/${data.publicToken}`;
   const copyLink = async () => {
     try {
@@ -195,27 +198,27 @@ export function AlbumDetailPage() {
       <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
         <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
-      <div className="mt-3 flex flex-wrap items-start gap-4">
-        <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight text-neutral-900">
-            {data.title}
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
-            {isManuallyLocked(data) && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-xs font-medium text-white">
-                <LockIcon width={12} height={12} /> Đang khoá
-              </span>
-            )}
-          </h1>
-          <p className="mt-1.5 text-sm text-neutral-500">
-            {data.code} · {data.photoCount} ảnh · khách chọn {data.pickedCount}
-            {data.quota !== null && `/${data.quota}`} · {data.editedCount} bản sửa
-            {data.selectionDeadline && ` · hạn chọn ${formatDateTime(data.selectionDeadline)}`}
-            {data.submittedAt && ` · chốt lúc ${formatDateTime(data.submittedAt)}`}
-          </p>
-          {data.choosers.length > 0 && (
-            <p className="text-sm text-neutral-500">Người chọn: {data.choosers.map((c) => c.displayName).join(', ')}</p>
+      <CoverHero coverUrl={data.coverUrl} className="mt-3 h-64 rounded-3xl sm:h-80">
+        <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+          {data.title}
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
+          {isManuallyLocked(data) && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-900">
+              <LockIcon width={12} height={12} /> Đang khoá
+            </span>
           )}
-        </div>
+        </h1>
+        <p className="mt-2 text-sm text-white/80">
+          {data.code} · {data.photoCount} ảnh · khách chọn {data.pickedCount}
+          {data.quota !== null && `/${data.quota}`} · {data.editedCount} bản sửa
+          {data.selectionDeadline && ` · hạn chọn ${formatDateTime(data.selectionDeadline)}`}
+          {data.submittedAt && ` · chốt lúc ${formatDateTime(data.submittedAt)}`}
+        </p>
+        {data.choosers.length > 0 && (
+          <p className="text-sm text-white/80">Người chọn: {data.choosers.map((c) => c.displayName).join(', ')}</p>
+        )}
+      </CoverHero>
+      <div className="mt-4 flex flex-wrap items-start gap-4">
         <div className="ml-auto flex flex-wrap gap-2">
           {data.status !== 'DRAFT' && (
             <button type="button" className={btn.secondary} onClick={() => void copyLink()}>
@@ -303,32 +306,12 @@ export function AlbumDetailPage() {
                         className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                       />
                     </button>
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-                    <div className="pointer-events-none absolute inset-x-2 top-2 flex justify-between">
-                      {p.pickedBy.length > 0 ? (
-                        <span
-                          className="flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-semibold text-white shadow"
-                          title="Khách đã chọn"
-                        >
-                          <HeartIcon filled width={11} height={11} />
-                          {p.pickedBy.length > 1 && p.pickedBy.length}
-                        </span>
-                      ) : (
-                        <span />
-                      )}
-                      {p.edited && (
-                        <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">Đã sửa</span>
-                      )}
-                    </div>
-                    <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 text-[11px] font-medium text-white">
-                      <span className="truncate">{p.fileName}</span>
-                      {p.commentCount > 0 && (
-                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">
-                          <ChatIcon width={11} height={11} />
-                          {p.commentCount}
-                        </span>
-                      )}
-                    </div>
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
+                    {p.edited && <EditedBadge />}
+                    <span className="pointer-events-none absolute right-2.5 top-2.5 max-w-[60%] truncate text-[11px] font-medium text-white drop-shadow">
+                      {p.fileName}
+                    </span>
+                    <TileFooter pickedBy={p.pickedBy.map((id) => chooserName.get(id) ?? '?')} commentCount={p.commentCount} />
                   </div>
                 )}
               />
@@ -405,7 +388,3 @@ function matches(p: StudioPhoto, f: PhotoFilter): boolean {
   }
 }
 
-/** Studio tự khoá khi khách đang chọn (khác với khoá do khách chốt). */
-function isManuallyLocked(album: AlbumDetail): boolean {
-  return album.lockedAt !== null && (album.status === 'SENT' || album.status === 'SELECTING');
-}

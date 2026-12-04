@@ -65,23 +65,73 @@ describe('đăng nhập', () => {
 });
 
 describe('danh sách album', () => {
-  it('xếp album vào cột theo trạng thái và tìm theo tên hoặc mã', async () => {
-    setup({
+  const threeAlbums = [
+    album('a1', { title: 'Cưới Mai & Nam', status: 'SELECTING', code: 'DH-01' }),
+    album('a2', { title: 'Kỷ yếu 12A1', status: 'SUBMITTED', code: 'KY-02' }),
+    album('a3', { title: 'Cưới Lan & Hùng', status: 'SUBMITTED', code: 'DH-03' }),
+  ];
+  const rowTitles = () =>
+    within(screen.getByRole('list', { name: 'Danh sách album' }))
+      .getAllByRole('link')
+      .map((l) => within(l).getByText(/Cưới|Kỷ yếu/).textContent);
+
+  it('mỗi album một dòng, tab trạng thái có số đếm, tab nằm trên URL', async () => {
+    const { router } = setup({ albums: threeAlbums });
+    expect(await screen.findByRole('tab', { name: 'Tất cả 3' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Khách đã chốt 2' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Đang chọn 1' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Nháp 0' })).toBeInTheDocument();
+    expect(rowTitles()).toEqual(['Cưới Mai & Nam', 'Kỷ yếu 12A1', 'Cưới Lan & Hùng']);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Khách đã chốt 2' }));
+    expect(rowTitles()).toEqual(['Kỷ yếu 12A1', 'Cưới Lan & Hùng']);
+    expect(router.state.location.search).toBe('?status=SUBMITTED');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Tất cả 3' }));
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('tìm theo tên hoặc mã: lọc dòng và cập nhật số đếm trên tab', async () => {
+    setup({ albums: threeAlbums });
+    await screen.findByRole('tab', { name: 'Tất cả 3' });
+    fireEvent.change(screen.getByLabelText('Tìm album'), { target: { value: 'dh-0' } });
+    expect(rowTitles()).toEqual(['Cưới Mai & Nam', 'Cưới Lan & Hùng']);
+    expect(screen.getByRole('tab', { name: 'Tất cả 2' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Khách đã chốt 1' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Tìm album'), { target: { value: 'không có' } });
+    expect(screen.getByText('Không có album nào khớp tìm kiếm.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Danh sách album' })).not.toBeInTheDocument();
+  });
+
+  it('tab không có album: báo trống, vẫn giữ các tab', async () => {
+    setup({ albums: threeAlbums }, '/studio?status=DRAFT');
+    expect(await screen.findByRole('tab', { name: 'Nháp 0' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Chưa có album nào ở trạng thái này.')).toBeInTheDocument();
+  });
+
+  it('status lạ trên URL: về tab Tất cả', async () => {
+    setup({ albums: threeAlbums }, '/studio?status=KHONG_CO');
+    expect(await screen.findByRole('tab', { name: 'Tất cả 3' })).toHaveAttribute('aria-selected', 'true');
+    expect(rowTitles()).toHaveLength(3);
+  });
+
+  it('dòng album: ảnh bìa, khoá tay, số chọn trên gói; bấm vào mở chi tiết', async () => {
+    const { router } = setup({
       albums: [
-        album('a1', { title: 'Cưới Mai & Nam', status: 'SELECTING', code: 'DH-01' }),
-        album('a2', { title: 'Kỷ yếu 12A1', status: 'SUBMITTED', code: 'KY-02' }),
-        album('a3', { title: 'Cưới Lan & Hùng', status: 'SUBMITTED', code: 'DH-03' }),
+        album('a1', { title: 'Cưới Mai & Nam', status: 'SELECTING', lockedAt: '2026-12-01T00:00:00.000Z', coverUrl: '/cover/a1.jpg', quota: 30 }),
+        album('a2', { title: 'Kỷ yếu 12A1', status: 'SUBMITTED', lockedAt: '2026-12-01T00:00:00.000Z' }),
       ],
     });
-    const submitted = await screen.findByRole('region', { name: 'Khách đã chốt' });
-    expect(await within(submitted).findByText('Kỷ yếu 12A1')).toBeInTheDocument();
-    expect(within(submitted).getByText('Cưới Lan & Hùng')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Đang chọn' })).getByText('Cưới Mai & Nam')).toBeInTheDocument();
+    const row = await screen.findByRole('link', { name: /Cưới Mai & Nam/ });
+    expect(within(row).getByText('Đang khoá')).toBeInTheDocument();
+    expect(within(row).getByText('/30')).toBeInTheDocument();
+    expect(row.querySelector('img')).toHaveAttribute('src', '/cover/a1.jpg');
+    // Khách đã chốt cũng có lockedAt nhưng không phải studio khoá tay.
+    expect(within(screen.getByRole('link', { name: /Kỷ yếu 12A1/ })).queryByText('Đang khoá')).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Tìm album'), { target: { value: 'dh-0' } });
-    expect(screen.queryByText('Kỷ yếu 12A1')).not.toBeInTheDocument();
-    expect(screen.getByText('Cưới Mai & Nam')).toBeInTheDocument();
-    expect(screen.getByText('Cưới Lan & Hùng')).toBeInTheDocument();
+    fireEvent.click(row);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/studio/albums/a1'));
   });
 
   it('album quá hạn chọn được đánh dấu', async () => {
@@ -378,6 +428,11 @@ describe('xem ảnh trong studio', () => {
     mine: false,
   };
 
+  async function openViewer(fileName = 'IMG_0001.jpg') {
+    fireEvent.click(await screen.findByRole('button', { name: `Xem ảnh ${fileName}` }));
+    return screen.findByRole('dialog', { name: `Ảnh ${fileName}` });
+  }
+
   it('thấy góp ý của khách, trả lời được, góp ý khách không có nút Xoá', async () => {
     const { fake } = setup(
       {
@@ -386,19 +441,96 @@ describe('xem ảnh trong studio', () => {
       },
       '/studio/albums/a1',
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
-    const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
-    expect(within(viewer).getByText(/bởi Cô dâu/)).toBeInTheDocument();
+    const viewer = await openViewer();
+    expect(within(viewer).getByRole('img', { name: 'Cô dâu đã chọn' })).toBeInTheDocument();
+    // jsdom không có matchMedia nên coi như màn hẹp: góp ý đóng sẵn.
+    const toggle = within(viewer).getByRole('button', { name: 'Góp ý (1)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
     const list = within(viewer).getByRole('list', { name: 'Góp ý' });
     await within(list).findByText('Làm mịn da giúp em');
     expect(within(list).queryByRole('button', { name: 'Xoá' })).not.toBeInTheDocument();
 
     fireEvent.change(within(viewer).getByLabelText('Trả lời góp ý'), { target: { value: '  Dạ studio sửa ạ  ' } });
-    fireEvent.click(within(viewer).getByRole('button', { name: 'Gửi' }));
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Gửi góp ý' }));
     expect(await within(list).findByText('Dạ studio sửa ạ')).toBeInTheDocument();
-    expect(within(list).getByText('Studio Ánh Dương (studio)')).toBeInTheDocument();
+    expect(within(list).getByText('Studio Ánh Dương')).toBeInTheDocument();
+    expect(within(list).getByText('Studio')).toBeInTheDocument();
     expect(fake.callsTo('POST', `/api/albums/a1/photos/${studioPhoto(1).id}/comments`)[0]?.body).toEqual({ body: 'Dạ studio sửa ạ' });
     expect(within(list).getByRole('button', { name: 'Xoá' })).toBeInTheDocument();
+  });
+
+  it('trả lời: Enter gửi, Shift+Enter không gửi, ô trống không gửi được', async () => {
+    const { fake } = setup({ albums: [album('a1', { photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
+    const viewer = await openViewer();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Góp ý (0)' }));
+    expect(within(viewer).getByText('Chưa có góp ý cho ảnh này.')).toBeInTheDocument();
+    const box = within(viewer).getByLabelText('Trả lời góp ý');
+    const send = within(viewer).getByRole('button', { name: 'Gửi góp ý' });
+    expect(send).toBeDisabled();
+
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(send).toBeDisabled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+
+    fireEvent.change(box, { target: { value: 'Dạ' } });
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(fake.callsTo('POST', `/api/albums/a1/photos/${studioPhoto(1).id}/comments`)).toHaveLength(0);
+
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(fake.callsTo('POST', `/api/albums/a1/photos/${studioPhoto(1).id}/comments`)).toHaveLength(1));
+    await waitFor(() => expect(box).toHaveValue(''));
+  });
+
+  it('đóng góp ý bằng nút trong khung, chuyển ảnh vẫn giữ trạng thái đóng / mở', async () => {
+    setup({ albums: [album('a1', { photos: [studioPhoto(1), studioPhoto(2)] })] }, '/studio/albums/a1');
+    const viewer = await openViewer();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Góp ý (0)' }));
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Ảnh sau' }));
+    const next = await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    expect(within(next).getByRole('button', { name: 'Góp ý (0)' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(within(next).getByRole('button', { name: 'Đóng góp ý' }));
+    expect(within(next).queryByLabelText('Trả lời góp ý')).not.toBeInTheDocument();
+    expect(within(next).getByRole('button', { name: 'Góp ý (0)' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('ảnh khách chưa chọn: tim rỗng', async () => {
+    setup({ albums: [album('a1', { photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
+    const viewer = await openViewer();
+    expect(within(viewer).getByRole('img', { name: 'Khách chưa chọn ảnh này' })).toBeInTheDocument();
+  });
+
+  it('nhiều người chọn: tim kèm số người, tên nằm trong nhãn', async () => {
+    setup(
+      {
+        albums: [
+          album('a1', {
+            photos: [studioPhoto(1, { pickedBy: ['c1', 'c2'] })],
+            choosers: [
+              { id: 'c1', displayName: 'Cô dâu' },
+              { id: 'c2', displayName: 'Mẹ' },
+            ],
+          }),
+        ],
+      },
+      '/studio/albums/a1',
+    );
+    const viewer = await openViewer();
+    const heart = within(viewer).getByRole('img', { name: 'Cô dâu, Mẹ đã chọn' });
+    expect(heart).toHaveTextContent('2');
+    expect(within(viewer).queryByText(/bởi/)).not.toBeInTheDocument();
+  });
+
+  it('phóng to / thu nhỏ bằng nút trên thanh trên cùng', async () => {
+    setup({ albums: [album('a1', { photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
+    const viewer = await openViewer();
+    const reset = within(viewer).getByRole('button', { name: 'Về kích thước gốc' });
+    expect(reset).toHaveTextContent('100%');
+    expect(reset).toBeDisabled();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Phóng to' }));
+    expect(reset).not.toHaveTextContent('100%');
+    fireEvent.click(reset);
+    expect(reset).toHaveTextContent('100%');
   });
 
   it('đặt ảnh bìa', async () => {
@@ -409,14 +541,99 @@ describe('xem ảnh trong studio', () => {
     expect(fake.callsTo('PATCH', '/api/albums/a1')[0]?.body).toEqual({ coverPhotoId: studioPhoto(2).id });
   });
 
-  it('ảnh có bản sửa: bật so sánh trước/sau', async () => {
+  it('xoá ảnh: huỷ thì không gọi server; xác nhận thì xoá và chuyển sang ảnh kế', async () => {
+    const { fake } = setup({ albums: [album('a1', { photos: [studioPhoto(1), studioPhoto(2)] })] }, '/studio/albums/a1');
+    const viewer = await openViewer();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Xoá ảnh' }));
+    await confirmIn(/Xoá ảnh IMG_0001.jpg/, 'Huỷ');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Xoá ảnh IMG_0001.jpg/ })).not.toBeInTheDocument());
+    expect(fake.callsTo('DELETE', `/api/albums/a1/photos/${studioPhoto(1).id}`)).toHaveLength(0);
+
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Xoá ảnh' }));
+    await confirmIn(/Xoá ảnh IMG_0001.jpg/, 'Xoá ảnh');
+    expect(await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' })).toBeInTheDocument();
+    expect(fake.callsTo('DELETE', `/api/albums/a1/photos/${studioPhoto(1).id}`)).toHaveLength(1);
+  });
+
+  it('ảnh có bản sửa: so sánh bật sẵn, tắt đi thì phóng được', async () => {
     const edited = { id: 'e1', fileName: 'IMG_0001.jpg', thumbUrl: '/e/t', previewUrl: '/e/p' };
     setup({ albums: [album('a1', { status: 'EDITING', photos: [picked(1, { edited })] })] }, '/studio/albums/a1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
-    const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
-    const toggle = within(viewer).getByRole('checkbox', { name: 'So sánh trước/sau' });
-    if (!(toggle as HTMLInputElement).checked) fireEvent.click(toggle);
+    const viewer = await openViewer();
+    const toggle = within(viewer).getByRole('button', { name: 'So sánh trước/sau' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(within(viewer).getByRole('slider')).toBeInTheDocument();
+    expect(within(viewer).queryByRole('button', { name: 'Phóng to' })).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(within(viewer).queryByRole('slider')).not.toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'Phóng to' })).toBeInTheDocument();
+  });
+
+  it('ảnh chưa có bản sửa: không có nút so sánh', async () => {
+    setup({ albums: [album('a1', { photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
+    const viewer = await openViewer();
+    expect(within(viewer).queryByRole('button', { name: 'So sánh trước/sau' })).not.toBeInTheDocument();
+  });
+
+  it('xem nét vẽ của khách: tắt so sánh để thấy nét trên ảnh gốc', async () => {
+    const edited = { id: 'e1', fileName: 'IMG_0001.jpg', thumbUrl: '/e/t', previewUrl: '/e/p' };
+    setup(
+      {
+        albums: [album('a1', { status: 'EDITING', photos: [picked(1, { edited, commentCount: 1 })], choosers: [{ id: 'c1', displayName: 'Cô dâu' }] })],
+        comments: [{ ...guestComment, body: null, drawing: [[{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.5 }]] }],
+      },
+      '/studio/albums/a1',
+    );
+    const viewer = await openViewer();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Góp ý (1)' }));
+    expect(await within(viewer).findByText('Khoanh vùng trên ảnh')).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Xem nét vẽ' }));
+    expect(within(viewer).getByRole('button', { name: 'Ẩn nét vẽ' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(viewer).getByRole('button', { name: 'So sánh trước/sau' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(viewer).queryByRole('slider')).not.toBeInTheDocument();
+  });
+});
+
+describe('trang chi tiết album', () => {
+  it('ảnh bìa làm nền phần đầu trang, tiêu đề vẫn là heading', async () => {
+    setup({ albums: [album('a1', { title: 'Cưới Mai & Nam', coverUrl: '/cover/a1.jpg', photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
+    const heading = await screen.findByRole('heading', { level: 1, name: /Cưới Mai & Nam/ });
+    expect(heading.closest('div.relative')?.querySelector('img')).toHaveAttribute('src', '/cover/a1.jpg');
+  });
+
+  it('chưa có ảnh bìa: không có ảnh nền', async () => {
+    setup({ albums: [album('a1', { title: 'Cưới Mai & Nam', photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
+    const heading = await screen.findByRole('heading', { level: 1, name: /Cưới Mai & Nam/ });
+    expect(heading.closest('div.relative')?.querySelector('img')).toBeNull();
+  });
+
+  it('ô ảnh trong lưới: tim kèm tên người chọn, số góp ý, nhãn đã sửa', async () => {
+    const edited = { id: 'e1', fileName: 'IMG_0001.jpg', thumbUrl: '/e/t', previewUrl: '/e/p' };
+    setup(
+      {
+        albums: [
+          album('a1', {
+            photos: [studioPhoto(1, { pickedBy: ['c1', 'c2'], commentCount: 3, edited }), studioPhoto(2)],
+            choosers: [
+              { id: 'c1', displayName: 'Cô dâu' },
+              { id: 'c2', displayName: 'Mẹ' },
+            ],
+          }),
+        ],
+      },
+      '/studio/albums/a1',
+    );
+    const tile = (await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).parentElement;
+    if (!tile) throw new Error('thiếu ô ảnh');
+    expect(within(tile).getByTitle('Cô dâu, Mẹ đã chọn')).toHaveTextContent('Cô dâu +1');
+    expect(within(tile).getByText('3')).toBeInTheDocument();
+    expect(within(tile).getByText('Đã sửa')).toBeInTheDocument();
+
+    const plain = screen.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' }).parentElement;
+    if (!plain) throw new Error('thiếu ô ảnh');
+    expect(within(plain).queryByTitle(/đã chọn/)).not.toBeInTheDocument();
+    expect(within(plain).queryByText('Đã sửa')).not.toBeInTheDocument();
   });
 });
 

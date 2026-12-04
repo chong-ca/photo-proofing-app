@@ -31,10 +31,13 @@ test.describe('hai người chọn trên cùng một album', () => {
     // Quota đã đủ do người kia: vẫn chọn thêm được, nhưng cả nhà thấy vượt gói và chưa chốt được.
     await pick(bride, 'IMG_0003.jpg');
     expect(await pickedCount(bride, album)).toBe(3);
-    await expect(groom.getByText('Vượt 1 ảnh')).toBeVisible(AFTER_POLL);
+    // Tải lại thay vì chờ poll: test này đã có một lần chờ poll ở cuối, chờ thêm sẽ quá giới hạn thời gian của test.
+    await groom.reload();
+    await expect(groom.getByText('Vượt 1 ảnh')).toBeVisible();
     await expect(groom.getByRole('button', { name: 'Chốt danh sách' })).toBeDisabled();
     await unpick(bride, 'IMG_0003.jpg');
-    await expect(groom.getByText('Vượt 1 ảnh')).toBeHidden(AFTER_POLL);
+    await groom.reload();
+    await expect(groom.getByText('Vượt 1 ảnh')).toBeHidden();
 
     // Một người chốt là khoá cả album: người kia thấy sau khi poll.
     await submitPicks(groom);
@@ -57,7 +60,8 @@ test.describe('hai người chọn trên cùng một album', () => {
 
     await expect.poll(() => pickedCount(bride, album)).toBe(3);
     for (const p of [bride, groom]) {
-      await expect(p.getByText('Vượt 1 ảnh')).toBeVisible(AFTER_POLL);
+      await p.reload();
+      await expect(p.getByText('Vượt 1 ảnh')).toBeVisible();
       await expect(p.getByRole('button', { name: 'Chốt danh sách' })).toBeDisabled();
     }
 

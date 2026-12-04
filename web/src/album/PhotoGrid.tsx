@@ -4,7 +4,8 @@ import { publicApi } from '../api/public';
 import { HeartBurst } from '../ui/HeartBurst';
 import { MasonryGrid } from '../ui/MasonryGrid';
 import { galleryColumns } from '../ui/masonry';
-import { ChatIcon, DownloadIcon, HeartIcon } from '../ui/icons';
+import { DownloadIcon, HeartIcon } from '../ui/icons';
+import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
 
 interface PhotoGridProps {
   token: string;
@@ -77,11 +78,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
       </button>
       <div className="pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-t from-black/40 via-transparent to-black/10 opacity-70 transition-opacity group-hover:opacity-100" />
 
-      {p.edited && (
-        <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm backdrop-blur">
-          Đã sửa
-        </span>
-      )}
+      {p.edited && <EditedBadge />}
 
       {album.allowDownload && (
         <a
@@ -95,23 +92,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
         </a>
       )}
 
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5 pr-10 text-[11px] font-medium text-white">
-        {others.length > 0 && (
-          <span
-            title={`${others.join(', ')} đã chọn`}
-            className="flex min-w-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 backdrop-blur"
-          >
-            <HeartIcon filled width={10} height={10} className="shrink-0 text-rose-400" />
-            <span className="truncate">{others.length === 1 ? others[0] : `${others[0]} +${others.length - 1}`}</span>
-          </span>
-        )}
-        {p.commentCount > 0 && (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">
-            <ChatIcon width={11} height={11} />
-            {p.commentCount}
-          </span>
-        )}
-      </div>
+      <TileFooter pickedBy={others} commentCount={p.commentCount} reserveRight />
 
       <button
         type="button"

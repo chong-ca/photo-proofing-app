@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { AlbumDetail, Comment } from '@proofing/shared';
+import { COMMENT_BODY_MAX, type AlbumDetail, type Comment } from '@proofing/shared';
 import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { CommentComposer, CommentHeader, CommentItem, CommentsEmpty } from '../ui/comments/Comments';
 import { useEscapeLayer } from '../ui/escape-stack';
-import { btn, input } from '../ui/button';
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, HeartIcon } from '../ui/icons';
+import { ChatIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
+import { useNow } from '../ui/use-now';
+import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
+import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { DrawingLayer } from '../album/DrawingLayer';
-import { formatDateTime } from '../album/deadline';
 
 interface ViewerProps {
   album: AlbumDetail;
@@ -21,17 +23,30 @@ interface ViewerProps {
   onClose: () => void;
 }
 
+// Màn rộng có chỗ đặt khung góp ý cạnh ảnh nên mở sẵn; điện thoại thì để ảnh chiếm hết.
+const wideScreen = () => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
+
 export function StudioPhotoViewer(props: ViewerProps) {
-  return <ViewerInner key={props.photoId} {...props} />;
+  // Giữ trạng thái đóng / mở góp ý khi chuyển ảnh; phần còn lại làm mới theo từng ảnh.
+  const [commentsOpen, setCommentsOpen] = useState(wideScreen);
+  return <ViewerInner key={props.photoId} {...props} commentsOpen={commentsOpen} onCommentsOpenChange={setCommentsOpen} />;
 }
 
-function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: ViewerProps) {
+interface InnerProps extends ViewerProps {
+  commentsOpen: boolean;
+  onCommentsOpenChange: (open: boolean) => void;
+}
+
+function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, commentsOpen, onCommentsOpenChange }: InnerProps) {
   const qc = useQueryClient();
   const toast = useToast();
+  const now = useNow(60_000);
   const [reply, setReply] = useState('');
   const [shown, setShown] = useState<Comment | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [compare, setCompare] = useState(true);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLDivElement>(null);
 
   const index = order.indexOf(photoId);
   const photo = album.photos.find((p) => p.id === photoId);
@@ -39,6 +54,19 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
   const nextId = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
+  const showCompare = photo?.edited != null && compare;
+
+  // Đang so sánh thì kéo ngang là kéo thanh so sánh, không phải phóng hay chuyển ảnh.
+  const zoom = useZoomPan({
+    stageRef,
+    imageRef,
+    zoomable: !showCompare,
+    swipeable: !showCompare,
+    onSwipeEnd: (dx) => {
+      if (dx > SWIPE_PX && prevId) onNavigate(prevId);
+      else if (dx < -SWIPE_PX && nextId) onNavigate(nextId);
+    },
+  });
 
   useEscapeLayer(true, onClose);
   useEffect(() => {
@@ -97,148 +125,139 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose }: V
   });
 
   if (!photo) return null;
-  const showCompare = photo.edited !== null && compare;
+
+  const pickedNames = photo.pickedBy.map((id) => names.get(id) ?? '?');
+  const isCover = album.coverPhotoId === photo.id;
+  const canSend = reply.trim() !== '' && !addReply.isPending;
+  const imageMaxH = commentsOpen ? 'max-h-[calc(55dvh-7.5rem)] md:max-h-[calc(100dvh-8rem)]' : 'max-h-[calc(100dvh-8rem)]';
 
   return (
     <div role="dialog" aria-label={`Ảnh ${photo.fileName}`} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row">
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 px-3 py-3 text-sm">
-          <button type="button" aria-label="Đóng" className="rounded-full bg-white/10 p-2 transition hover:bg-white/20" onClick={onClose}>
-            <CloseIcon width={18} height={18} />
-          </button>
-          <span className="truncate font-medium text-white/90">{photo.fileName}</span>
-          {photo.edited && (
-            <label className="ml-3 flex items-center gap-1.5 text-white/80">
-              <input className="h-4 w-4 accent-rose-500" type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
-              So sánh trước/sau
-            </label>
-          )}
-          <span className="ml-auto shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums text-white/70">
-            {index + 1}/{order.length}
-          </span>
-        </div>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-2">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={showCompare ? undefined : zoom} />
+
+        <div
+          ref={stageRef}
+          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${
+            zoom.zoomed ? 'cursor-grab active:cursor-grabbing' : ''
+          }`}
+          {...zoom.stageHandlers}
+        >
           {showCompare && photo.edited ? (
-            <BeforeAfter
-              before={photo.previewUrl}
-              after={photo.edited.previewUrl}
-              alt={photo.fileName}
-              className="max-h-[60dvh] md:max-h-[calc(100dvh-6rem)]"
-            />
+            <BeforeAfter before={photo.previewUrl} after={photo.edited.previewUrl} alt={photo.fileName} className={imageMaxH} />
           ) : (
-            <div className="relative">
+            <ZoomLayer zoom={zoom} imageRef={imageRef}>
               <img
                 src={photo.previewUrl}
                 alt={photo.fileName}
-                className="block max-h-[60dvh] max-w-full rounded-lg object-contain md:max-h-[calc(100dvh-6rem)]"
+                width={photo.width || undefined}
+                height={photo.height || undefined}
+                draggable={false}
+                className={`block h-auto w-auto max-w-full select-none rounded-md object-contain ${imageMaxH}`}
               />
               {shown?.drawing && <DrawingLayer strokes={shown.drawing} />}
-            </div>
+            </ZoomLayer>
           )}
-          {prevId && (
-            <button
-              type="button"
-              aria-label="Ảnh trước"
-              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20"
-              onClick={() => onNavigate(prevId)}
-            >
-              <ChevronLeftIcon />
-            </button>
-          )}
-          {nextId && (
-            <button
-              type="button"
-              aria-label="Ảnh sau"
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20"
-              onClick={() => onNavigate(nextId)}
-            >
-              <ChevronRightIcon />
-            </button>
-          )}
+          <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} />
         </div>
+
+        <ViewerActionBar>
+          <span
+            role="img"
+            aria-label={pickedNames.length > 0 ? `${pickedNames.join(', ')} đã chọn` : 'Khách chưa chọn ảnh này'}
+            title={pickedNames.length > 0 ? `${pickedNames.join(', ')} đã chọn` : 'Khách chưa chọn ảnh này'}
+            className={`mr-auto inline-flex h-12 items-center gap-1.5 px-2 ${pickedNames.length > 0 ? 'text-rose-500' : 'text-white/35'}`}
+          >
+            <HeartIcon filled={pickedNames.length > 0} width={28} height={28} />
+            {pickedNames.length > 0 && <span className="text-sm font-medium tabular-nums text-white">{pickedNames.length}</span>}
+          </span>
+          {photo.edited && (
+            <button
+              type="button"
+              aria-label="So sánh trước/sau"
+              aria-pressed={compare}
+              title="So sánh trước/sau"
+              onClick={() => setCompare((c) => !c)}
+              className={`${barIcon} ${compare ? 'bg-white/15 text-white' : 'text-white hover:bg-white/10'}`}
+            >
+              <CompareIcon width={26} height={26} />
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`Góp ý (${photoComments.length})`}
+            aria-expanded={commentsOpen}
+            title="Góp ý"
+            onClick={() => onCommentsOpenChange(!commentsOpen)}
+            className={`${barIcon} gap-1 text-white hover:bg-white/10 ${photoComments.length > 0 ? 'w-auto px-3' : ''}`}
+          >
+            <ChatIcon width={28} height={28} fill={commentsOpen ? 'currentColor' : 'none'} />
+            {photoComments.length > 0 && <span className="text-sm font-medium tabular-nums">{photoComments.length}</span>}
+          </button>
+          <button
+            type="button"
+            aria-label={isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
+            title={isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
+            disabled={isCover || setCover.isPending}
+            onClick={() => setCover.mutate()}
+            className={`${barIcon} text-white hover:bg-white/10 disabled:hover:bg-transparent ${isCover ? 'text-emerald-400' : ''}`}
+          >
+            <ImageIcon width={26} height={26} />
+          </button>
+          <button
+            type="button"
+            aria-label="Xoá ảnh"
+            title="Xoá ảnh"
+            onClick={() => setConfirmDelete(true)}
+            className={`${barIcon} text-white hover:bg-red-500/20 hover:text-red-400`}
+          >
+            <TrashIcon width={26} height={26} />
+          </button>
+        </ViewerActionBar>
       </div>
 
-      <aside className="flex max-h-[40dvh] min-h-0 flex-col rounded-t-3xl bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
-        <div className="border-b border-neutral-100 px-5 py-4 text-sm">
-          <p>
-            {photo.pickedBy.length > 0 ? (
-              <>
-                <HeartIcon filled width={14} height={14} className="-mt-0.5 mr-1 inline text-rose-500" />
-                <span className="font-semibold text-rose-600">Đã chọn</span> bởi {photo.pickedBy.map((id) => names.get(id) ?? '?').join(', ')}
-              </>
-            ) : (
-              <span className="text-neutral-500">Khách chưa chọn ảnh này</span>
-            )}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={`${btn.secondary} py-1.5`}
-              disabled={album.coverPhotoId === photo.id || setCover.isPending}
-              onClick={() => setCover.mutate()}
-            >
-              {album.coverPhotoId === photo.id ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
-            </button>
-            <button type="button" className={`${btn.ghost} text-red-600`} onClick={() => setConfirmDelete(true)}>
-              Xoá ảnh
-            </button>
+      {commentsOpen && (
+        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-xl bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
+          <CommentHeader count={photoComments.length} onClose={() => onCommentsOpenChange(false)} />
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {photoComments.length === 0 && <CommentsEmpty />}
+            <ul className="flex flex-col gap-3.5" aria-label="Góp ý">
+              {photoComments.map((c) => (
+                <CommentItem
+                  key={c.id}
+                  comment={c}
+                  now={now}
+                  drawingShown={shown?.id === c.id}
+                  onToggleDrawing={() => {
+                    // Nét vẽ của khách nằm trên ảnh gốc, nên tắt so sánh để thấy đúng chỗ.
+                    setCompare(false);
+                    setShown(shown?.id === c.id ? null : c);
+                  }}
+                  onDelete={c.mine ? () => removeComment.mutate(c.id) : undefined}
+                  deleting={removeComment.isPending}
+                />
+              ))}
+            </ul>
           </div>
-        </div>
-
-        <ul className="min-h-0 flex-1 overflow-y-auto px-5 py-3 text-sm" aria-label="Góp ý">
-          {photoComments.length === 0 && <li className="text-neutral-400">Chưa có góp ý.</li>}
-          {photoComments.map((c) => (
-            <li key={c.id} className={`mb-2 rounded-2xl px-3.5 py-2.5 ${c.author.kind === 'studio' ? 'bg-rose-50' : 'bg-neutral-50'}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-semibold">{c.author.kind === 'studio' ? `${c.author.name} (studio)` : c.author.name}</span>
-                <time className="text-xs text-neutral-400" dateTime={c.createdAt}>
-                  {formatDateTime(c.createdAt)}
-                </time>
-              </div>
-              {c.tags.length > 0 && <p className="mt-0.5 text-xs text-neutral-600">{c.tags.join(' · ')}</p>}
-              {c.body && <p className="mt-0.5 whitespace-pre-wrap break-words">{c.body}</p>}
-              <div className="mt-1 flex gap-3 text-xs">
-                {c.drawing && (
-                  <button
-                    type="button"
-                    className="text-rose-600 hover:underline"
-                    onClick={() => {
-                      setCompare(false);
-                      setShown(shown?.id === c.id ? null : c);
-                    }}
-                  >
-                    {shown?.id === c.id ? 'Ẩn nét vẽ' : 'Xem nét vẽ'}
-                  </button>
-                )}
-                {c.mine && (
-                  <button type="button" className="text-neutral-500 hover:text-red-600" onClick={() => removeComment.mutate(c.id)}>
-                    Xoá
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        <form
-          className="flex gap-2 border-t border-neutral-100 px-5 py-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (reply.trim()) addReply.mutate(reply.trim());
-          }}
-        >
-          <input
-            className={`${input} min-w-0 flex-1 rounded-full py-2 text-sm`}
-            placeholder="Trả lời khách…"
-            aria-label="Trả lời góp ý"
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-          />
-          <button type="submit" className={`${btn.primary} py-2`} disabled={!reply.trim() || addReply.isPending}>
-            Gửi
-          </button>
-        </form>
-      </aside>
+          <form
+            className="border-t border-neutral-100 px-4 py-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (canSend) addReply.mutate(reply.trim());
+            }}
+          >
+            <CommentComposer
+              label="Trả lời góp ý"
+              placeholder="Trả lời khách… (Enter để gửi)"
+              value={reply}
+              maxLength={COMMENT_BODY_MAX}
+              onChange={setReply}
+              canSend={canSend}
+              sending={addReply.isPending}
+            />
+          </form>
+        </aside>
+      )}
 
       <ConfirmDialog
         open={confirmDelete}

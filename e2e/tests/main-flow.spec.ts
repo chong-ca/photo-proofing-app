@@ -54,8 +54,9 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
 
     // ---- Studio: thấy album đã chốt, trả lời góp ý, export, sửa ảnh, giao ----
     await page.goto('/studio');
-    await expect(page.getByRole('region', { name: 'Khách đã chốt' }).getByText(title)).toBeVisible();
-    await page.getByRole('region', { name: 'Khách đã chốt' }).getByText(title).click();
+    await page.getByRole('tab', { name: /^Khách đã chốt/ }).click();
+    await expect(page.getByRole('list', { name: 'Danh sách album' }).getByText(title)).toBeVisible();
+    await page.getByRole('list', { name: 'Danh sách album' }).getByText(title).click();
     await expect(page.getByText('Người chọn: Cô dâu')).toBeVisible();
 
     await page.getByRole('button', { name: 'Xuất danh sách' }).click();
@@ -67,7 +68,7 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     const viewer = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
     await expect(viewer.getByText('Làm sáng da giúp em')).toBeVisible();
     await viewer.getByLabel('Trả lời góp ý').fill('Dạ studio chỉnh sáng da ạ');
-    await viewer.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await viewer.getByRole('button', { name: 'Gửi góp ý' }).click();
     await expect(viewer.getByText('Dạ studio chỉnh sáng da ạ')).toBeVisible();
     await page.keyboard.press('Escape');
 

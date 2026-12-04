@@ -1,0 +1,140 @@
+import type { Comment } from '@proofing/shared';
+import { formatDateTime, timeAgo } from '../../album/deadline';
+import { Avatar } from '../Avatar';
+import { ChatIcon, CloseIcon, PencilIcon, SendIcon } from '../icons';
+
+/** Khung góp ý dùng chung cho trang khách và trang studio: cùng kiểu bình luận, cùng ô nhập kiểu khung chat. */
+
+export function CommentHeader({ count, onClose }: { count: number; onClose: () => void }) {
+  return (
+    <header className="flex items-center gap-2 border-b border-neutral-100 px-5 py-3.5">
+      <h2 className="text-base font-semibold text-neutral-900">Góp ý</h2>
+      {count > 0 && <span className="text-sm text-neutral-400">{count}</span>}
+      <button
+        type="button"
+        aria-label="Đóng góp ý"
+        className="ml-auto rounded-full p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+        onClick={onClose}
+      >
+        <CloseIcon width={18} height={18} />
+      </button>
+    </header>
+  );
+}
+
+export function CommentsEmpty() {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-center">
+      <ChatIcon width={32} height={32} strokeWidth={1.5} className="text-neutral-300" />
+      <p className="text-sm text-neutral-400">Chưa có góp ý cho ảnh này.</p>
+    </div>
+  );
+}
+
+interface CommentItemProps {
+  comment: Comment;
+  now: number;
+  drawingShown: boolean;
+  onToggleDrawing: () => void;
+  /** Bỏ trống thì không có nút Xoá. */
+  onDelete?: (() => void) | undefined;
+  deleting?: boolean;
+}
+
+/** Kiểu bình luận Facebook: avatar bên trái, tên + nội dung trong bong bóng xám, thao tác nằm dưới bong bóng. */
+export function CommentItem({ comment: c, now, drawingShown, onToggleDrawing, onDelete, deleting = false }: CommentItemProps) {
+  const studio = c.author.kind === 'studio';
+  return (
+    <li className="flex gap-2 text-sm">
+      <Avatar name={c.author.name} dark={studio} size={32} />
+      <div className="min-w-0 flex-1">
+        <div className="inline-block max-w-full rounded-xl bg-neutral-100 px-3 py-2">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight text-neutral-900">
+            {c.author.name}
+            {studio && (
+              <span className="rounded bg-neutral-900 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-white">Studio</span>
+            )}
+          </p>
+          {c.body && <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug text-neutral-800">{c.body}</p>}
+          {c.tags.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {c.tags.map((t) => (
+                <span key={t} className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+          {!c.body && c.tags.length === 0 && c.drawing && (
+            <p className="mt-0.5 flex items-center gap-1 text-neutral-500">
+              <PencilIcon width={13} height={13} /> Khoanh vùng trên ảnh
+            </p>
+          )}
+        </div>
+        <div className="mt-1 flex items-center gap-3 pl-3 text-xs font-semibold text-neutral-500">
+          <time dateTime={c.createdAt} title={formatDateTime(c.createdAt)}>
+            {timeAgo(c.createdAt, now)}
+          </time>
+          {c.drawing && (
+            <button type="button" className="hover:text-neutral-900 hover:underline" aria-pressed={drawingShown} onClick={onToggleDrawing}>
+              {drawingShown ? 'Ẩn nét vẽ' : 'Xem nét vẽ'}
+            </button>
+          )}
+          {onDelete && (
+            <button type="button" className="hover:text-red-600 hover:underline" disabled={deleting} onClick={onDelete}>
+              Xoá
+            </button>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+interface CommentComposerProps {
+  label: string;
+  placeholder: string;
+  value: string;
+  maxLength: number;
+  onChange: (value: string) => void;
+  canSend: boolean;
+  sending: boolean;
+  /** Tên người đang viết, để hiện avatar bên trái ô nhập. */
+  authorName?: string | undefined;
+}
+
+/** Ô nhập kiểu khung chat, nằm trong một <form>: Enter gửi (requestSubmit), Shift+Enter xuống dòng. */
+export function CommentComposer({ label, placeholder, value, maxLength, onChange, canSend, sending, authorName }: CommentComposerProps) {
+  return (
+    <div className="flex items-end gap-2">
+      {authorName ? <Avatar name={authorName} size={40} /> : null}
+      {/* 1 dòng cao đúng bằng nút gửi nên chữ gợi ý nằm giữa; gõ dài thì tự cao lên. */}
+      <div className="flex min-w-0 flex-1 items-end rounded-xl bg-neutral-100 pl-3.5 pr-1 focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-300">
+        <textarea
+          aria-label={label}
+          rows={1}
+          className="block max-h-32 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-sm leading-5 outline-none [field-sizing:content] placeholder:text-neutral-500"
+          placeholder={placeholder}
+          value={value}
+          maxLength={maxLength}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            // Đang gõ dấu tiếng Việt (IME) thì Enter là chốt chữ, không phải gửi.
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            e.currentTarget.form?.requestSubmit();
+          }}
+        />
+        <button
+          type="submit"
+          aria-label="Gửi góp ý"
+          title="Gửi"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-500 transition hover:bg-rose-50 disabled:text-neutral-300 disabled:hover:bg-transparent"
+          disabled={!canSend}
+        >
+          <SendIcon width={19} height={19} className={sending ? 'animate-pulse' : ''} />
+        </button>
+      </div>
+    </div>
+  );
+}

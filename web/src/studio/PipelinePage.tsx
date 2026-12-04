@@ -1,28 +1,43 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { AlbumStatus, AlbumSummary } from '@proofing/shared';
 import { albumsKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { formatDateTime } from '../album/deadline';
-import { PlusIcon, SearchIcon } from '../ui/icons';
+import { HeartIcon, ImageIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon } from '../ui/icons';
 import { useNow } from '../ui/use-now';
-import { STATUS_DOT, STATUS_LABEL, STATUS_ORDER } from './status';
+import { isManuallyLocked, STATUS_DOT, STATUS_LABEL, STATUS_ORDER, STATUS_TONE } from './status';
+
+type StatusTab = AlbumStatus | 'all';
 
 export function PipelinePage() {
   const [search, setSearch] = useState('');
+  const [params, setParams] = useSearchParams();
   const now = useNow(60_000);
-  // Khách chọn ảnh liên tục: làm mới để studio thấy album chuyển cột mà không phải tải lại trang.
+  // Khách chọn ảnh liên tục: làm mới để studio thấy album đổi trạng thái mà không phải tải lại trang.
   const albums = useQuery({ queryKey: albumsKey, queryFn: ({ signal }) => studioApi.albums(signal), refetchInterval: 60_000 });
 
-  const columns = useMemo(() => {
+  // Tab nằm trên URL để quay lại từ trang chi tiết vẫn đúng tab; giá trị lạ thì về "Tất cả".
+  const tab: StatusTab = STATUS_ORDER.find((s) => s === params.get('status')) ?? 'all';
+  const setTab = (t: StatusTab) =>
+    setParams(
+      (p) => {
+        if (t === 'all') p.delete('status');
+        else p.set('status', t);
+        return p;
+      },
+      { replace: true },
+    );
+
+  const matched = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = (albums.data ?? []).filter((a) => !q || a.title.toLowerCase().includes(q) || a.code.toLowerCase().includes(q));
-    const by = new Map<AlbumStatus, AlbumSummary[]>(STATUS_ORDER.map((s) => [s, []]));
-    for (const a of list) by.get(a.status)?.push(a);
-    return by;
+    return (albums.data ?? []).filter((a) => !q || a.title.toLowerCase().includes(q) || a.code.toLowerCase().includes(q));
   }, [albums.data, search]);
+  const counts = new Map<StatusTab, number>([['all', matched.length], ...STATUS_ORDER.map((s): [StatusTab, number] => [s, 0])]);
+  for (const a of matched) counts.set(a.status, (counts.get(a.status) ?? 0) + 1);
+  const rows = tab === 'all' ? matched : matched.filter((a) => a.status === tab);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8">
@@ -56,59 +71,93 @@ export function PipelinePage() {
       )}
 
       {albums.data && albums.data.length > 0 && (
-        <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4">
-          {STATUS_ORDER.map((status) => {
-            const items = columns.get(status) ?? [];
-            return (
-              <section key={status} aria-label={STATUS_LABEL[status]} className="w-72 shrink-0 snap-start">
-                <h2 className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold text-neutral-800">
-                  <span className={`h-2 w-2 rounded-full ${STATUS_DOT[status]}`} aria-hidden="true" />
-                  {STATUS_LABEL[status]} <span className="font-normal text-neutral-400">{items.length}</span>
-                </h2>
-                <ul className="flex min-h-24 flex-col gap-3 rounded-3xl bg-neutral-100/70 p-2">
-                  {items.map((a) => (
-                    <li key={a.id}>
-                      <AlbumCard album={a} now={now} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+        <>
+          <div role="tablist" aria-label="Trạng thái album" className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none]">
+            {(['all', ...STATUS_ORDER] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                  tab === t ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-900'
+                }`}
+              >
+                {t !== 'all' && <span className={`h-2 w-2 rounded-full ${STATUS_DOT[t]}`} aria-hidden="true" />}
+                {t === 'all' ? 'Tất cả' : STATUS_LABEL[t]}{' '}
+                <span className={`tabular-nums ${tab === t ? 'text-white/60' : 'text-neutral-400'}`}>{counts.get(t) ?? 0}</span>
+              </button>
+            ))}
+          </div>
+
+          {rows.length === 0 ? (
+            <p className="rounded-3xl bg-white py-16 text-center text-sm text-neutral-400 ring-1 ring-neutral-900/5">
+              {search.trim() ? 'Không có album nào khớp tìm kiếm.' : 'Chưa có album nào ở trạng thái này.'}
+            </p>
+          ) : (
+            <ul aria-label="Danh sách album" className="divide-y divide-neutral-100 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-neutral-900/5">
+              {rows.map((a) => (
+                <li key={a.id}>
+                  <AlbumRow album={a} now={now} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </main>
   );
 }
 
-function AlbumCard({ album, now }: { album: AlbumSummary; now: number }) {
-  const overdue =
-    album.selectionDeadline !== null &&
-    (album.status === 'SENT' || album.status === 'SELECTING') &&
-    Date.parse(album.selectionDeadline) <= now;
+function AlbumRow({ album, now }: { album: AlbumSummary; now: number }) {
+  const choosing = album.status === 'SENT' || album.status === 'SELECTING';
+  const overdue = choosing && album.selectionDeadline !== null && Date.parse(album.selectionDeadline) <= now;
   return (
-    <Link
-      to={`/studio/albums/${album.id}`}
-      className="group block overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-neutral-900/5 transition hover:-translate-y-0.5 hover:shadow-lg"
-    >
-      <div className="aspect-[16/9] overflow-hidden bg-neutral-100">
-        {album.coverUrl && (
-          <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+    <Link to={`/studio/albums/${album.id}`} className="group flex items-center gap-4 px-4 py-3 transition hover:bg-neutral-50">
+      <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100">
+        {album.coverUrl ? (
+          <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ) : (
+          <ImageIcon width={22} height={22} className="m-auto h-full text-neutral-300" />
         )}
       </div>
-      <div className="p-3.5">
-        <p className="truncate font-semibold tracking-tight text-neutral-900">{album.title}</p>
-        <p className="truncate text-xs text-neutral-400">{album.code}</p>
-        <p className="mt-2 text-xs text-neutral-600">
-          {album.photoCount} ảnh · đã chọn {album.pickedCount}
-          {album.quota !== null && `/${album.quota}`}
-          {album.editedCount > 0 && ` · ${album.editedCount} bản sửa`}
+
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2">
+          <span className="truncate font-semibold tracking-tight text-neutral-900">{album.title}</span>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[album.status]}`}>{STATUS_LABEL[album.status]}</span>
+          {isManuallyLocked(album) && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-white">
+              <LockIcon width={11} height={11} /> Đang khoá
+            </span>
+          )}
         </p>
-        {album.selectionDeadline && (album.status === 'SENT' || album.status === 'SELECTING') && (
-          <p className={`mt-0.5 text-xs ${overdue ? 'font-medium text-red-600' : 'text-neutral-500'}`}>
-            {overdue ? 'Quá hạn chọn' : 'Hạn chọn'} {formatDateTime(album.selectionDeadline)}
-          </p>
-        )}
+        <p className="mt-0.5 truncate text-xs text-neutral-500">
+          {album.code} · tạo {formatDateTime(album.createdAt)}
+          {choosing && album.selectionDeadline && (
+            <span className={overdue ? 'font-medium text-red-600' : ''}>
+              {' · '}
+              {overdue ? 'Quá hạn chọn' : 'Hạn chọn'} {formatDateTime(album.selectionDeadline)}
+            </span>
+          )}
+        </p>
+      </div>
+
+      <div className="hidden shrink-0 items-center gap-4 text-sm tabular-nums text-neutral-600 sm:flex">
+        <span className="flex items-center gap-1.5" title="Số ảnh">
+          <ImageIcon width={15} height={15} className="text-neutral-400" />
+          {album.photoCount}
+        </span>
+        <span className="flex items-center gap-1.5" title="Khách đã chọn">
+          <HeartIcon width={15} height={15} className="text-rose-400" />
+          {album.pickedCount}
+          {album.quota !== null && <span className="text-neutral-400">/{album.quota}</span>}
+        </span>
+        <span className="flex items-center gap-1.5" title="Bản chỉnh sửa">
+          <PencilIcon width={15} height={15} className="text-neutral-400" />
+          {album.editedCount}
+        </span>
       </div>
     </Link>
   );

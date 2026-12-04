@@ -185,3 +185,17 @@ export const CopyIcon = (p: IconProps) => (
     <path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" />
   </Svg>
 );
+export const ImageIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <circle cx="9" cy="9.5" r="1.6" />
+    <path d="M20.5 15.5l-4.5-4.5-9 8.5" />
+  </Svg>
+);
+export const CompareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M12 2.5v19" />
+    <path d="M7 12h2M15 12h2" />
+  </Svg>
+);
