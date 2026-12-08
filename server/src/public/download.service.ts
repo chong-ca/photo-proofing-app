@@ -7,8 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { once } from 'node:events';
-import { pipeline } from 'node:stream/promises';
-import type { Writable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import archiver from 'archiver';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -103,33 +102,53 @@ export class DownloadService {
     return { key: file.storageKey, fileName: file.fileName, contentType: CONTENT_TYPES[ext] ?? 'application/octet-stream' };
   }
 
-  async streamPhoto(file: PhotoFile, out: Writable): Promise<void> {
-    try {
-      await pipeline(await this.storage.getStream(file.key), out);
-    } catch (err) {
-      // Như zip: header đã gửi, chỉ còn cách cắt kết nối để client không nhận file cụt mà tưởng đủ.
-      this.logger.error(`Tải ảnh ${file.fileName} lỗi: ${String(err)}`);
-      out.destroy(err instanceof Error ? err : new Error(String(err)));
-    }
+  /**
+   * URL ký sẵn hạn ngắn để trình duyệt tải thẳng file từ kho: file gốc (tới 50MB mỗi ảnh)
+   * không chảy qua tiến trình API, API chỉ kiểm tra quyền rồi chuyển hướng.
+   */
+  photoUrl(file: PhotoFile, contentDisposition: string): Promise<string> {
+    return this.storage.presignDownload(file.key, contentDisposition, file.contentType);
   }
 
   /** Ghi zip vào `out`. Mỗi lần chỉ mở một kết nối tới S3 để album lớn không mở hàng trăm kết nối cùng lúc. */
   async stream(plan: ZipPlan, out: Writable): Promise<void> {
     // Ảnh JPEG/WebP đã nén sẵn: nén thêm chỉ tốn CPU mà không nhỏ đi.
     const archive = archiver('zip', { store: true });
-    const failed = new Promise<never>((_, reject) => archive.once('error', reject));
+    let clientGone = out.destroyed;
+    const stopped = new Promise<never>((_, reject) => {
+      archive.once('error', reject);
+      // Khách huỷ tải hoặc rớt mạng: `out` đóng khi zip chưa ghi xong. Không dừng ở đây thì archiver
+      // chờ mãi một đầu nhận không còn đọc, request treo và giữ luôn kết nối đang mở tới S3.
+      out.once('close', () => {
+        if (out.writableFinished) return;
+        clientGone = true;
+        reject(new Error('Đầu nhận đã đóng'));
+      });
+    });
+    // Lỗi có thể tới lúc không có `await` nào đang chờ `stopped` (đang mở file kế tiếp, hoặc đã xong):
+    // không được để nó thành unhandled rejection làm sập tiến trình.
+    stopped.catch(() => undefined);
+
+    let current: Readable | null = null;
     archive.pipe(out);
     try {
       for (const entry of plan.entries) {
-        const body = await this.storage.getStream(entry.key);
-        archive.append(body, { name: entry.name });
-        await Promise.race([once(archive, 'entry'), failed]);
+        if (clientGone) throw new Error('Đầu nhận đã đóng');
+        current = await this.storage.getStream(entry.key);
+        archive.append(current, { name: entry.name });
+        await Promise.race([once(archive, 'entry'), stopped]);
       }
-      await Promise.race([archive.finalize(), failed]);
+      await Promise.race([archive.finalize(), stopped]);
     } catch (err) {
+      archive.abort();
+      // abort() không đóng stream đang đọc dở: tự đóng để trả kết nối S3.
+      current?.destroy();
+      if (clientGone) {
+        this.logger.log(`Khách ngắt kết nối khi đang tải ${plan.fileName}`);
+        return;
+      }
       // Header đã gửi đi rồi, không đổi được mã lỗi: cắt kết nối để client thấy file tải hỏng.
       this.logger.error(`Tạo zip lỗi: ${String(err)}`);
-      archive.abort();
       out.destroy(err instanceof Error ? err : new Error(String(err)));
     }
   }

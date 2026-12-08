@@ -10,6 +10,11 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import { parseExifDateTime } from './exif-time.js';
 
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
+const LARGEST_THUMB_WIDTH = Math.max(...THUMB_WIDTHS);
+// Số ảnh được xử lý cùng lúc trong một tiến trình API. Mỗi ảnh giữ file gốc (tới 50MB) trong RAM và
+// chiếm một luồng của libuv threadpool (mặc định 4 luồng, dùng chung với băm mật khẩu và DNS):
+// để 3 thì studio upload cả nghìn ảnh cũng không làm đầy RAM hay làm nghẽn đăng nhập của người khác.
+export const INGEST_CONCURRENCY = 3;
 
 export interface IngestInput {
   albumId: string;
@@ -30,6 +35,8 @@ export type IngestResult =
 @Injectable()
 export class PhotoIngestService {
   private readonly logger = new Logger(PhotoIngestService.name);
+  private running = 0;
+  private readonly waiting: (() => void)[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -40,7 +47,10 @@ export class PhotoIngestService {
     // Finalize gọi lại cùng key (client retry) thì trả ảnh đã có, không làm lại.
     const existing = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
     if (existing) return { kind: 'existing', photo: existing };
+    return this.withSlot(() => this.process(input));
+  }
 
+  private async process(input: IngestInput): Promise<IngestResult> {
     const size = await this.storage.headSize(input.key);
     if (size === null) return { kind: 'missing' };
     if (size > MAX_UPLOAD_BYTES) {
@@ -82,8 +92,7 @@ export class PhotoIngestService {
 
     try {
       for (const width of THUMB_WIDTHS) {
-        const thumb = await sharp(bytes)
-          .rotate()
+        const thumb = await sharp(analysed.preview.data, { raw: analysed.preview.raw })
           .resize({ width, withoutEnlargement: true })
           .webp({ quality: 80 })
           .toBuffer();
@@ -98,6 +107,23 @@ export class PhotoIngestService {
     return { kind: 'created', photo };
   }
 
+  /** Chạy `work` khi còn chỗ; hết chỗ thì xếp hàng theo thứ tự đến. */
+  private async withSlot<T>(work: () => Promise<T>): Promise<T> {
+    if (this.running >= INGEST_CONCURRENCY) {
+      // Người đi trước trao thẳng chỗ của mình khi xong, nên ở nhánh này không tăng `running`.
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    } else {
+      this.running += 1;
+    }
+    try {
+      return await work();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.running -= 1;
+    }
+  }
+
   private async discard(key: string): Promise<void> {
     try {
       await this.storage.deleteKeys([key]);
@@ -107,11 +133,25 @@ export class PhotoIngestService {
   }
 }
 
-async function analyse(bytes: Buffer): Promise<{ width: number; height: number; takenAt: Date | null }> {
+interface Analysed {
+  width: number;
+  height: number;
+  takenAt: Date | null;
+  /** Điểm ảnh đã xoay đúng chiều, sRGB 8-bit, rộng tối đa bằng thumbnail lớn nhất. */
+  preview: { data: Buffer; raw: { width: number; height: number; channels: 1 | 2 | 3 | 4 } };
+}
+
+async function analyse(bytes: Buffer): Promise<Analysed> {
   const meta = await sharp(bytes, { failOn: 'error' }).metadata();
   if (!meta.format || !ACCEPTED_FORMATS.has(meta.format)) throw new Error('unsupported format');
-  // Đọc thử toàn bộ điểm ảnh: header hợp lệ nhưng thân file hỏng thì metadata() vẫn qua.
-  await sharp(bytes, { failOn: 'error' }).stats();
+  // Giải mã file gốc đúng một lần. Lần giải mã này vừa là bước kiểm tra thân file (header hợp lệ nhưng
+  // thân hỏng thì metadata() vẫn qua), vừa là nguồn cho mọi thumbnail: giải mã ảnh 20MP là phần tốn CPU nhất
+  // của một lần upload, không lặp lại cho từng cỡ thumbnail.
+  const { data, info } = await sharp(bytes, { failOn: 'error' })
+    .rotate()
+    .resize({ width: LARGEST_THUMB_WIDTH, withoutEnlargement: true })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
 
   // EXIF orientation 5-8 là ảnh xoay 90°: kích thước hiển thị đảo chiều so với kích thước lưu.
   const rotated = (meta.orientation ?? 1) >= 5;
@@ -126,5 +166,6 @@ async function analyse(bytes: Buffer): Promise<{ width: number; height: number; 
     width,
     height,
     takenAt: parseExifDateTime(exif?.DateTimeOriginal, exif?.OffsetTimeOriginal),
+    preview: { data, raw: { width: info.width, height: info.height, channels: info.channels } },
   };
 }

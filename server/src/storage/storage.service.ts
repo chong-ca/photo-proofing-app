@@ -15,17 +15,26 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Readable } from 'node:stream';
 import { ENV, type Env } from '../config/env.js';
+import { PresignCache } from './presign-cache.js';
 
 const UPLOAD_URL_TTL_SECONDS = 15 * 60;
-// Ký theo mốc đầu giờ để mọi lần gọi trong cùng giờ trả cùng một URL (trình duyệt dùng lại cache ảnh);
-// hạn 2 giờ nên URL nhận lúc cuối giờ vẫn còn dùng được ít nhất 1 giờ.
-const READ_URL_WINDOW_MS = 60 * 60 * 1000;
-const READ_URL_TTL_SECONDS = 2 * 60 * 60;
+// Ký theo mốc đầu ngày (UTC) để mọi lần gọi trong cùng ngày trả cùng một URL: trình duyệt dùng lại cache ảnh
+// suốt buổi chọn ảnh thay vì tải lại cả album mỗi giờ. Hạn 48 giờ nên URL nhận lúc cuối ngày vẫn còn dùng được ít nhất 24 giờ.
+const READ_URL_WINDOW_MS = 24 * 60 * 60 * 1000;
+const READ_URL_TTL_SECONDS = 48 * 60 * 60;
+// Mỗi key chỉ được ghi một lần (thumbnail theo id ảnh, logo theo uuid) nên nội dung sau một URL không đổi.
+// `private`: URL là quyền truy cập của riêng người xem, proxy dùng chung không được giữ lại.
+const READ_CACHE_CONTROL = `private, max-age=${READ_URL_WINDOW_MS / 1000}, immutable`;
+// Mỗi URL khoảng 700 byte: 30.000 URL chiếm chừng 20MB.
+const READ_URL_CACHE_ENTRIES = 30_000;
+// Link tải file gốc chỉ cần sống đủ để trình duyệt đi theo lệnh chuyển hướng.
+const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 
 @Injectable()
 export class StorageService {
   private readonly client: S3Client;
   private readonly bucket: string;
+  private readonly readUrls = new PresignCache(READ_URL_CACHE_ENTRIES);
 
   constructor(@Inject(ENV) env: Env) {
     this.bucket = env.S3_BUCKET;
@@ -68,12 +77,32 @@ export class StorageService {
     );
   }
 
-  presignGet(key: string): Promise<string> {
-    const signingDate = new Date(Math.floor(Date.now() / READ_URL_WINDOW_MS) * READ_URL_WINDOW_MS);
-    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
-      expiresIn: READ_URL_TTL_SECONDS,
-      signingDate,
-    });
+  /** URL xem ảnh (thumbnail, logo): ổn định trong ngày và cho trình duyệt cache. Chỉ dùng cho key không bao giờ bị ghi đè. */
+  async presignGet(key: string): Promise<string> {
+    const window = Math.floor(Date.now() / READ_URL_WINDOW_MS);
+    const remembered = this.readUrls.get(window, key);
+    if (remembered) return remembered;
+    const url = await getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, ResponseCacheControl: READ_CACHE_CONTROL }),
+      { expiresIn: READ_URL_TTL_SECONDS, signingDate: new Date(window * READ_URL_WINDOW_MS) },
+    );
+    this.readUrls.set(window, key, url);
+    return url;
+  }
+
+  /** URL ngắn hạn để trình duyệt tải thẳng file từ kho về máy với tên file cho trước, không đi vòng qua API. */
+  presignDownload(key: string, contentDisposition: string, contentType: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentDisposition: contentDisposition,
+        ResponseContentType: contentType,
+      }),
+      { expiresIn: DOWNLOAD_URL_TTL_SECONDS },
+    );
   }
 
   /** null khi object không tồn tại. */

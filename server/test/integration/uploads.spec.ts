@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
 import { MAX_UPLOAD_BYTES, type AlbumDetail, type Photo } from '@proofing/shared';
-import { thumbKey } from '../../src/storage/storage-keys.js';
+import { originalsPrefix, thumbKey } from '../../src/storage/storage-keys.js';
+import { INGEST_CONCURRENCY, PhotoIngestService } from '../../src/albums/photo-ingest.service.js';
 import {
   createTestApp,
   gif,
@@ -31,6 +32,9 @@ beforeEach(async () => {
   const res = await request(t.http()).post('/api/albums').set('Cookie', cookie).send({ code: 'UP', title: 'Upload' }).expect(201);
   album = res.body as AlbumDetail;
   folderId = album.folders[0]?.id ?? '';
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 function finalize(key: string, fileName: string, fid = folderId, albumId = album.id, c = cookie) {
@@ -161,6 +165,130 @@ describe('finalize', () => {
     const full = await jpegWithExif('2026:11:25 08:30:00');
     const up = await uploadFile(t, cookie, album.id, folderId, 'cut.jpg', full.subarray(0, Math.floor(full.length / 2)));
     await finalize(up.key, up.fileName).expect(422);
+  });
+
+  it('ảnh rộng hơn 1600px: thumbnail thu về đúng 1600 và 480, giữ tỉ lệ', async () => {
+    const big = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#804020' } }).jpeg().toBuffer();
+    const up = await uploadFile(t, cookie, album.id, folderId, 'big.jpg', big);
+    const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
+    expect([photo.width, photo.height]).toEqual([3000, 2000]);
+
+    const preview = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, 1600))).metadata();
+    expect([preview.format, preview.width, preview.height]).toEqual(['webp', 1600, 1067]);
+    const thumb = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, 480))).metadata();
+    expect([thumb.format, thumb.width, thumb.height]).toEqual(['webp', 480, 320]);
+  });
+
+  it('ảnh nhỏ hơn 480px: cả hai thumbnail giữ kích thước gốc, không phóng to', async () => {
+    const up = await uploadFile(t, cookie, album.id, folderId, 'tiny.png', await plainPng(300, 200), 'image/png');
+    const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
+    for (const width of [480, 1600] as const) {
+      const meta = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, width))).metadata();
+      expect([meta.width, meta.height]).toEqual([300, 200]);
+    }
+  });
+
+  it('PNG nền trong suốt: thumbnail giữ kênh alpha và màu', async () => {
+    const png = await sharp({ create: { width: 600, height: 400, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 0.5 } } })
+      .png()
+      .toBuffer();
+    const up = await uploadFile(t, cookie, album.id, folderId, 'alpha.png', png, 'image/png');
+    const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
+
+    const { data, info } = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, 480)))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info.channels).toBe(4);
+    const [r, g, b, alpha] = [data[0] ?? -1, data[1] ?? -1, data[2] ?? -1, data[3] ?? -1];
+    expect(r).toBeGreaterThan(240);
+    expect(g).toBeLessThan(15);
+    expect(b).toBeLessThan(15);
+    expect(Math.abs(alpha - 128)).toBeLessThanOrEqual(2);
+  });
+
+  it('ảnh xoay 90° rộng hơn 1600px: cả hai thumbnail đều đã xoay', async () => {
+    const big = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#20a060' } })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const up = await uploadFile(t, cookie, album.id, folderId, 'rot-big.jpg', big);
+    const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
+    expect([photo.width, photo.height]).toEqual([2000, 3000]);
+    const preview = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, 1600))).metadata();
+    expect([preview.width, preview.height]).toEqual([1600, 2400]);
+    const thumb = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, 480))).metadata();
+    expect([thumb.width, thumb.height]).toEqual([480, 720]);
+  });
+
+  it('JPEG lớn bị cắt cụt trả 422, không để lại ảnh hay thumbnail', async () => {
+    // Rộng hơn 2 lần thumbnail lớn nhất: bộ giải mã JPEG thu nhỏ ngay khi đọc, vẫn phải phát hiện thân file cụt.
+    const noise = Buffer.alloc(3600 * 2400 * 3);
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 31 + (i >> 7)) & 0xff;
+    const full = await sharp(noise, { raw: { width: 3600, height: 2400, channels: 3 } }).jpeg().toBuffer();
+    // Cắt gần cuối: phần lớn ảnh vẫn giải mã được.
+    const up = await uploadFile(t, cookie, album.id, folderId, 'cut-big.jpg', full.subarray(0, Math.floor(full.length * 0.98)));
+    await finalize(up.key, up.fileName).expect(422);
+    expect(await t.prisma.photo.count({ where: { albumId: album.id } })).toBe(0);
+    expect(await t.storage.headSize(up.key)).toBeNull();
+  });
+
+  it('PNG bị cắt cụt trả 422', async () => {
+    const noise = Buffer.alloc(800 * 600 * 3);
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 17 + (i >> 5)) & 0xff;
+    const full = await sharp(noise, { raw: { width: 800, height: 600, channels: 3 } }).png().toBuffer();
+    const up = await uploadFile(t, cookie, album.id, folderId, 'cut.png', full.subarray(0, Math.floor(full.length / 2)), 'image/png');
+    await finalize(up.key, up.fileName).expect(422);
+    expect(await t.prisma.photo.count({ where: { albumId: album.id } })).toBe(0);
+  });
+
+  it('nhiều ảnh xử lý cùng lúc: chỉ INGEST_CONCURRENCY ảnh chạy một lượt, số còn lại xếp hàng và vẫn xong', async () => {
+    const ingestion = t.app.get(PhotoIngestService);
+    const png = await plainPng(64, 48);
+    const total = INGEST_CONCURRENCY * 3;
+    const inputs = [];
+    for (let i = 0; i < total; i++) {
+      const fileName = `Q_${i}.png`;
+      const key = `${originalsPrefix(album.id)}${fileName}`;
+      await t.storage.put(key, png, 'image/png');
+      inputs.push({ albumId: album.id, folderId, fileName, key });
+    }
+
+    // Đếm số ảnh đang tải file gốc về cùng lúc; tải chậm lại để các lượt chắc chắn chồng lên nhau nếu không có giới hạn.
+    let loading = 0;
+    let peak = 0;
+    const realGetBytes = t.storage.getBytes.bind(t.storage);
+    vi.spyOn(t.storage, 'getBytes').mockImplementation(async (key: string) => {
+      loading += 1;
+      peak = Math.max(peak, loading);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      try {
+        return await realGetBytes(key);
+      } finally {
+        loading -= 1;
+      }
+    });
+
+    const results = await Promise.all(inputs.map((input) => ingestion.ingest(input)));
+    expect(results.map((r) => r.kind)).toEqual(Array.from({ length: total }, () => 'created'));
+    expect(peak).toBe(INGEST_CONCURRENCY);
+    expect(await t.prisma.photo.count({ where: { albumId: album.id } })).toBe(total);
+  });
+
+  it('một ảnh hỏng không giữ chỗ trong hàng đợi: các ảnh sau vẫn được xử lý', async () => {
+    const ingestion = t.app.get(PhotoIngestService);
+    const bad = [];
+    for (let i = 0; i < INGEST_CONCURRENCY + 1; i++) {
+      const key = `${originalsPrefix(album.id)}bad-${i}.jpg`;
+      await t.storage.put(key, Buffer.from('không phải ảnh'), 'image/jpeg');
+      bad.push({ albumId: album.id, folderId, fileName: `bad-${i}.jpg`, key });
+    }
+    const failures = await Promise.allSettled(bad.map((input) => ingestion.ingest(input)));
+    expect(failures.map((f) => f.status)).toEqual(bad.map(() => 'rejected'));
+
+    const key = `${originalsPrefix(album.id)}ok.png`;
+    await t.storage.put(key, await plainPng(64, 48), 'image/png');
+    const ok = await ingestion.ingest({ albumId: album.id, folderId, fileName: 'ok.png', key });
+    expect(ok.kind).toBe('created');
   });
 
   it('GIF thật nhưng khai là JPEG trả 422', async () => {

@@ -166,9 +166,9 @@ export class PublicAlbumsController {
     @Res() res: Response,
   ): Promise<void> {
     const file = await this.downloads.photoFile(await this.ctx(token, req, new Date()), photoId);
-    res.setHeader('Content-Type', file.contentType);
-    res.setHeader('Content-Disposition', attachmentHeader(file.fileName));
-    await this.downloads.streamPhoto(file, res);
+    // URL kho trong Location là quyền tải tạm thời: trình duyệt và proxy không được nhớ lại câu trả lời này.
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, await this.downloads.photoUrl(file, attachmentHeader(file.fileName)));
   }
 
   private ctx(token: string, req: Request, now: Date): Promise<PublicContext> {

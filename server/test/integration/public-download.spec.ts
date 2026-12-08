@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Writable, type Readable } from 'node:stream';
 import request from 'supertest';
 import sharp from 'sharp';
 import { createSentAlbum, createTestApp, guest, plainPng, registerStudio, uploadEdited, type TestApp } from '../app.js';
+import { DownloadService } from '../../src/public/download.service.js';
 
 let t: TestApp;
 let cookie: string;
@@ -19,6 +21,9 @@ afterAll(async () => {
 beforeEach(async () => {
   await t.reset();
   ({ cookie } = await registerStudio(t));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 /**
@@ -44,6 +49,13 @@ function inspectZip(bytes: Buffer): { names: string[]; read: (name: string) => B
 }
 
 const allowDownload = { allowDownload: true };
+
+/** API chỉ trả 302 sang URL ký sẵn của kho; tải tiếp theo URL đó như trình duyệt sẽ làm. */
+async function fetchFromStorage(location: unknown): Promise<{ bytes: Buffer; headers: Headers }> {
+  const res = await fetch(String(location));
+  expect(res.status).toBe(200);
+  return { bytes: Buffer.from(await res.arrayBuffer()), headers: res.headers };
+}
 
 describe('tải ảnh', () => {
   it('studio tắt allowDownload: 403', async () => {
@@ -135,22 +147,34 @@ describe('tải ảnh', () => {
 });
 
 describe('tải một ảnh', () => {
-  it('tải ảnh gốc: đúng từng byte, tải xuống với tên file gốc', async () => {
+  it('chuyển hướng sang kho: đúng từng byte ảnh gốc, tải xuống với tên file gốc', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 2, body: allowDownload });
     const photoId = a.photoIds[1] ?? '';
-    const res = await guest(t, a.publicToken).downloadPhoto(photoId).expect(200);
+    const res = await guest(t, a.publicToken).downloadPhoto(photoId).expect(302);
+    // URL tải là quyền truy cập tạm: không cho trình duyệt hay proxy nhớ lại câu trả lời này.
+    expect(res.headers['cache-control']).toBe('no-store');
+
+    const file = await fetchFromStorage(res.headers.location);
     const photo = await t.prisma.photo.findUniqueOrThrow({ where: { id: photoId } });
-    expect((res.body as Buffer).equals(await t.storage.getBytes(photo.storageKey))).toBe(true);
-    expect(res.headers['content-type']).toBe('image/png');
-    expect(res.headers['content-disposition']).toBe(`attachment; filename="IMG_0002.png"; filename*=UTF-8''IMG_0002.png`);
+    expect(file.bytes.equals(await t.storage.getBytes(photo.storageKey))).toBe(true);
+    expect(file.headers.get('content-type')).toBe('image/png');
+    expect(file.headers.get('content-disposition')).toBe(`attachment; filename="IMG_0002.png"; filename*=UTF-8''IMG_0002.png`);
+  });
+
+  it('URL tải chỉ có hạn vài phút, không dùng lại được lâu như URL xem ảnh', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
+    const res = await guest(t, a.publicToken).downloadPhoto(a.photoIds[0] ?? '').expect(302);
+    const expires = Number(new URL(String(res.headers.location)).searchParams.get('X-Amz-Expires'));
+    expect(expires).toBeGreaterThan(0);
+    expect(expires).toBeLessThanOrEqual(5 * 60);
   });
 
   it('tên file tiếng Việt: có tên dự phòng ASCII và tên UTF-8 đúng', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
     const photoId = a.photoIds[0] ?? '';
     await t.prisma.photo.update({ where: { id: photoId }, data: { fileName: 'Cô dâu "đẹp".png' } });
-    const res = await guest(t, a.publicToken).downloadPhoto(photoId).expect(200);
-    const header = String(res.headers['content-disposition']);
+    const res = await guest(t, a.publicToken).downloadPhoto(photoId).expect(302);
+    const header = String((await fetchFromStorage(res.headers.location)).headers.get('content-disposition'));
     expect(header).toContain(`filename*=UTF-8''${encodeURIComponent('Cô dâu "đẹp".png')}`);
     expect(header).toMatch(/^attachment; filename="[\x20-\x7e]+"; /);
     expect(header).not.toContain('"đẹp"');
@@ -163,25 +187,26 @@ describe('tải một ảnh', () => {
     await t.prisma.album.update({ where: { id: a.id }, data: { status: 'DELIVERED' } });
     const g = guest(t, a.publicToken);
 
-    const edited = await g.downloadPhoto(a.photoIds[0] ?? '').expect(200);
-    expect((edited.body as Buffer).equals(editedBytes)).toBe(true);
+    const edited = await g.downloadPhoto(a.photoIds[0] ?? '').expect(302);
+    expect((await fetchFromStorage(edited.headers.location)).bytes.equals(editedBytes)).toBe(true);
 
     const second = await t.prisma.photo.findUniqueOrThrow({ where: { id: a.photoIds[1] ?? '' } });
-    const original = await g.downloadPhoto(second.id).expect(200);
-    expect((original.body as Buffer).equals(await t.storage.getBytes(second.storageKey))).toBe(true);
+    const original = await g.downloadPhoto(second.id).expect(302);
+    expect((await fetchFromStorage(original.headers.location)).bytes.equals(await t.storage.getBytes(second.storageKey))).toBe(true);
   });
 
   it('có bản sửa nhưng chưa giao: khách vẫn chỉ nhận ảnh gốc', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
     await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', await plainPng(320, 200))).req().expect(201);
     const photo = await t.prisma.photo.findUniqueOrThrow({ where: { id: a.photoIds[0] ?? '' } });
-    const res = await guest(t, a.publicToken).downloadPhoto(photo.id).expect(200);
-    expect((res.body as Buffer).equals(await t.storage.getBytes(photo.storageKey))).toBe(true);
+    const res = await guest(t, a.publicToken).downloadPhoto(photo.id).expect(302);
+    expect((await fetchFromStorage(res.headers.location)).bytes.equals(await t.storage.getBytes(photo.storageKey))).toBe(true);
   });
 
-  it('studio tắt allowDownload: 403', async () => {
+  it('studio tắt allowDownload: 403, không lộ URL kho', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 1, body: { allowDownload: false } });
-    await guest(t, a.publicToken).downloadPhoto(a.photoIds[0] ?? '').expect(403);
+    const res = await guest(t, a.publicToken).downloadPhoto(a.photoIds[0] ?? '').expect(403);
+    expect(res.headers.location).toBeUndefined();
   });
 
   it('ảnh của album khác hoặc id bản sửa: 404; id không phải uuid: 400', async () => {
@@ -198,8 +223,62 @@ describe('tải một ảnh', () => {
   it('album có PIN: chưa mở khoá thì 401, mở rồi thì tải được', async () => {
     const a = await createSentAlbum(t, cookie, { photoCount: 1, body: { ...allowDownload, pin: '2468' } });
     const g = guest(t, a.publicToken);
-    await g.downloadPhoto(a.photoIds[0] ?? '').expect(401);
+    const locked = await g.downloadPhoto(a.photoIds[0] ?? '').expect(401);
+    expect(locked.headers.location).toBeUndefined();
     await g.unlock('2468').expect(204);
-    await g.downloadPhoto(a.photoIds[0] ?? '').expect(200);
+    await g.downloadPhoto(a.photoIds[0] ?? '').expect(302);
+  });
+});
+
+describe('khách ngắt kết nối khi đang tải zip', () => {
+  it('dừng ngay: không treo chờ, không mở tiếp file còn lại, đóng kết nối đang đọc từ kho', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 1, body: allowDownload });
+    // File đủ lớn để zip chưa ghi xong thì đầu nhận đã đóng.
+    const big = Buffer.alloc(8 * 1024 * 1024, 7);
+    const entries = [];
+    for (let i = 0; i < 3; i++) {
+      const key = `albums/${a.id}/originals/big-${i}.bin`;
+      await t.storage.put(key, big, 'application/octet-stream');
+      entries.push({ key, name: `big-${i}.bin` });
+    }
+
+    const opened: Readable[] = [];
+    const realGetStream = t.storage.getStream.bind(t.storage);
+    vi.spyOn(t.storage, 'getStream').mockImplementation(async (key: string) => {
+      const body = await realGetStream(key);
+      opened.push(body);
+      return body;
+    });
+    // Như trình duyệt huỷ tải: nhận được chút dữ liệu đầu rồi đóng kết nối.
+    const out = new Writable({
+      write(_chunk, _encoding, callback) {
+        callback();
+        this.destroy();
+      },
+    });
+
+    const outcome = await Promise.race([
+      t.app.get(DownloadService).stream({ fileName: 'a.zip', entries }, out).then(() => 'đã dừng'),
+      new Promise<string>((resolve) => setTimeout(() => resolve('treo'), 5000)),
+    ]);
+
+    expect(outcome).toBe('đã dừng');
+    expect(opened.length).toBeLessThan(entries.length);
+    expect(opened.map((body) => body.destroyed)).toEqual(opened.map(() => true));
+  });
+
+  it('tải trọn vẹn thì mọi file đều được đọc hết và đầu nhận kết thúc bình thường', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 2, body: allowDownload });
+    const plan = await t.prisma.photo.findMany({ where: { albumId: a.id }, orderBy: { fileName: 'asc' } });
+    const chunks: Buffer[] = [];
+    const out = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        chunks.push(chunk);
+        callback();
+      },
+    });
+    await t.app.get(DownloadService).stream({ fileName: 'a.zip', entries: plan.map((p) => ({ key: p.storageKey, name: p.fileName })) }, out);
+    expect(out.writableFinished).toBe(true);
+    expect(inspectZip(Buffer.concat(chunks)).names).toEqual(['IMG_0001.png', 'IMG_0002.png']);
   });
 });
