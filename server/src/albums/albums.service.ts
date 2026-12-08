@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { albumCodePrefix, defaultStorageExpiry, nextAlbumCode } from '@proofing/shared';
+import { albumCodePrefix, albumsPerMonthLimit, defaultStorageExpiry, nextAlbumCode, startOfVnMonth } from '@proofing/shared';
 import type {
   AlbumDetail,
   AlbumStatus,
@@ -28,6 +29,7 @@ import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../storage
 import type { Album, Photo as PhotoRow, Prisma } from '../generated/prisma/client.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { hashSecret } from '../auth/password.js';
+import { findDefaultPlan } from '../admin/default-plan.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
 import { coverUrl, photoUrls } from './photo-urls.js';
 
@@ -121,6 +123,7 @@ export class AlbumsService {
     }
     try {
       const album = await this.prisma.$transaction(async (tx) => {
+        await assertAlbumQuota(tx, studioId, now);
         const created = await tx.album.create({
           data: {
             studioId,
@@ -489,4 +492,20 @@ function toFolder(f: { id: string; name: string; sortOrder: number }): Folder {
 
 function toDate(iso: string | null): Date | null {
   return iso === null ? null : new Date(iso);
+}
+
+/** Chặn tạo album khi studio đã dùng hết số album trong tháng (giờ VN) của gói. */
+async function assertAlbumQuota(tx: Prisma.TransactionClient, studioId: string, now: Date): Promise<void> {
+  const studio = await tx.studio.findUniqueOrThrow({
+    where: { id: studioId },
+    select: { planExpiresAt: true, plan: { select: { albumsPerMonth: true } } },
+  });
+  const limit = albumsPerMonthLimit(studio, await findDefaultPlan(tx), now);
+  if (limit === null) return;
+  // Khoá hàng studio: hai request tạo album cùng lúc phải đếm lần lượt, không cùng lọt qua giới hạn.
+  await tx.$queryRaw`SELECT id FROM studio WHERE id = ${studioId}::uuid FOR UPDATE`;
+  const used = await tx.album.count({ where: { studioId, createdAt: { gte: startOfVnMonth(now) } } });
+  if (used >= limit) {
+    throw new ForbiddenException(`Gói hiện tại cho tạo tối đa ${limit} album mỗi tháng. Hãy nâng gói hoặc chờ sang tháng sau.`);
+  }
 }

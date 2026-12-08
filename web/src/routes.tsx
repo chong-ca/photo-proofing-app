@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { App } from './App';
 import { AlbumPage } from './album/AlbumPage';
 import { NotFoundPage } from './NotFoundPage';
@@ -8,9 +8,16 @@ import { PipelinePage } from './studio/PipelinePage';
 import { NewAlbumPage } from './studio/AlbumForm';
 import { AlbumDetailPage } from './studio/AlbumDetailPage';
 import { SettingsPage } from './studio/SettingsPage';
+import { AdminLayout } from './admin/AdminLayout';
+import { AdminLoginPage } from './admin/AdminLoginPage';
+import { OverviewPage } from './admin/OverviewPage';
+import { StudiosPage } from './admin/StudiosPage';
+import { PlansPage } from './admin/PlansPage';
+import { LandingPage } from './landing/LandingPage';
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <Navigate to="/studio" replace /> },
+  { path: '/', element: <LandingPage lang="vi" /> },
+  { path: '/en', element: <LandingPage lang="en" /> },
   { path: '/health', element: <App /> },
   { path: '/a/:token', element: <AlbumPage /> },
   { path: '/studio/login', element: <LoginPage /> },
@@ -23,6 +30,16 @@ export const routes: RouteObject[] = [
       { path: 'albums/new', element: <NewAlbumPage /> },
       { path: 'albums/:albumId', element: <AlbumDetailPage /> },
       { path: 'settings', element: <SettingsPage /> },
+    ],
+  },
+  { path: '/admin/login', element: <AdminLoginPage /> },
+  {
+    path: '/admin',
+    element: <AdminLayout />,
+    children: [
+      { index: true, element: <OverviewPage /> },
+      { path: 'studios', element: <StudiosPage /> },
+      { path: 'plans', element: <PlansPage /> },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

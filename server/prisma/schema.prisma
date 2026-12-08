@@ -41,12 +41,22 @@ model Studio {
   contactEmail String?  @map("contact_email")
   // "#rrggbb"; null = màu mặc định của app.
   primaryColor String?  @map("primary_color")
+  // null = chưa gán gói: không áp giới hạn nào (studio có từ trước khi có bảng plan).
+  planId        String?   @map("plan_id") @db.Uuid
+  // Qua mốc này studio rơi về gói mặc định. null = gói không hết hạn.
+  planExpiresAt DateTime? @map("plan_expires_at") @db.Timestamptz(3)
+  // Super admin tạm khoá: user của studio không đăng nhập được. Link khách vẫn mở bình thường.
+  suspendedAt   DateTime? @map("suspended_at") @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  // Restrict: xoá gói đang có studio dùng là lỗi, service chặn trước và DB chặn lần nữa.
+  plan       Plan?       @relation(fields: [planId], references: [id], onDelete: Restrict)
   users      User[]
   albums     Album[]
   tagPresets TagPreset[]
+
+  @@index([planId])
 
   @@map("studio")
 }
@@ -223,4 +233,37 @@ model TagPreset {
 
   @@unique([studioId, label])
   @@map("tag_preset")
+}
+
+// Gói dịch vụ bán cho studio. Super admin tạo/sửa; trang giới thiệu đọc các gói đang bật để hiện bảng giá.
+model Plan {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  // Mã cố định để tham chiếu trong code/seed ("free", "pro"); tên hiển thị đổi được.
+  code           String   @unique
+  name           String
+  // Giá một năm, đơn vị đồng (số nguyên). 0 = miễn phí.
+  priceVnd       Int      @map("price_vnd")
+  // Số album được tạo mỗi tháng (giờ VN). null = không giới hạn.
+  albumsPerMonth Int?     @map("albums_per_month")
+  // Tắt thì ẩn khỏi bảng giá và không gán mới được; studio đang dùng vẫn giữ.
+  isActive       Boolean  @default(true) @map("is_active")
+  // Studio mới đăng ký và studio hết hạn gói nhận gói này. Service giữ tối đa một gói mặc định.
+  isDefault      Boolean  @default(false) @map("is_default")
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  studios Studio[]
+
+  @@map("plan")
+}
+
+// Tài khoản quản trị nền tảng, tách hẳn khỏi user của studio: không thuộc studio nào và dùng cookie phiên riêng.
+model PlatformAdmin {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("platform_admin")
 }

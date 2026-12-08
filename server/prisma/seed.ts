@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { loadEnv } from '../src/config/env.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { StorageService } from '../src/storage/storage.service.js';
 import { PhotoIngestService } from '../src/albums/photo-ingest.service.js';
 import { DEFAULT_FOLDER_NAME } from '../src/albums/albums.service.js';
@@ -18,6 +19,13 @@ export const SEED_OWNER_EMAIL = 'owner@studio-demo.local';
 export const SEED_ALBUM_CODE = 'DEMO-DH-01';
 export const SEED_PHOTO_COUNT = 30;
 export const SEED_SAMPLE_ALBUM_CODE = 'DEMO-SAMPLE-01';
+export const SEED_ADMIN_EMAIL = 'admin@proofing.local';
+
+const SEED_PLANS = [
+  { code: 'free', name: 'Miễn phí', priceVnd: 0, albumsPerMonth: 5, isDefault: true, sortOrder: 0 },
+  { code: 'studio', name: 'Studio', priceVnd: 399_000, albumsPerMonth: 30, isDefault: false, sortOrder: 1 },
+  { code: 'pro', name: 'Pro', priceVnd: 799_000, albumsPerMonth: null, isDefault: false, sortOrder: 2 },
+];
 
 const SAMPLE_CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -220,6 +228,24 @@ async function renderSampleJpeg(i: number): Promise<Buffer> {
   return img.toBuffer();
 }
 
+/**
+ * Dữ liệu cấp nền tảng: các gói mẫu và tài khoản super admin.
+ * Chỉ tạo gói khi bảng còn rỗng để không ghi đè giá admin đã sửa; chạy lại không đổi gì.
+ */
+export async function seedPlatform(prisma: PrismaClient, adminPassword?: string): Promise<void> {
+  const passwordHash = adminPassword ? await hashSecret(adminPassword) : null;
+  await prisma.$transaction(async (tx) => {
+    if ((await tx.plan.count()) === 0) await tx.plan.createMany({ data: SEED_PLANS });
+    if (passwordHash) {
+      await tx.platformAdmin.upsert({
+        where: { email: SEED_ADMIN_EMAIL },
+        update: {},
+        create: { email: SEED_ADMIN_EMAIL, passwordHash },
+      });
+    }
+  });
+}
+
 async function main(): Promise<void> {
   const rootEnv = new URL('../../.env', import.meta.url);
   if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
@@ -233,7 +259,9 @@ async function main(): Promise<void> {
     await storage.ensureBucket([`http://localhost:${process.env.WEB_PORT ?? 4101}`]);
     const sampleDir = fileURLToPath(new URL('../../sample_albums', import.meta.url));
     const { publicToken, sample } = await seed({ prisma, storage, ingestion }, process.env.SEED_OWNER_PASSWORD, { sampleDir });
+    await seedPlatform(prisma, process.env.SEED_ADMIN_PASSWORD);
     console.log(`Seed xong. Đăng nhập: ${SEED_OWNER_EMAIL}. Link khách: /a/${publicToken}`);
+    if (process.env.SEED_ADMIN_PASSWORD) console.log(`Super admin: ${SEED_ADMIN_EMAIL}, đăng nhập ở /admin`);
     if (sample) console.log(`Album mẫu ảnh thật: /a/${sample.publicToken}`);
   } finally {
     await prisma.$disconnect();

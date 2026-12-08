@@ -1,9 +1,10 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
 import type { LoginRequest, RegisterRequest, SessionUser } from '@proofing/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
+import { findDefaultPlan } from '../admin/default-plan.js';
 import { getDummyHash, hashSecret, verifySecret } from './password.js';
 import { slugify } from './slug.js';
 
@@ -31,7 +32,8 @@ export class AuthService {
       const slug = attempt === 0 ? base : `${base}-${randomBytes(2).toString('hex')}`;
       try {
         const user = await this.prisma.$transaction(async (tx) => {
-          const studio = await tx.studio.create({ data: { name: input.studioName, slug } });
+          const plan = await findDefaultPlan(tx);
+          const studio = await tx.studio.create({ data: { name: input.studioName, slug, planId: plan?.id ?? null } });
           return tx.user.create({
             data: { studioId: studio.id, email: input.email, passwordHash, role: 'OWNER' },
             include: { studio: true },
@@ -56,6 +58,8 @@ export class AuthService {
     });
     const ok = await verifySecret(user?.passwordHash ?? (await getDummyHash()), input.password);
     if (!user || !ok) throw new UnauthorizedException(INVALID_LOGIN);
+    // Kiểm sau mật khẩu: người không biết mật khẩu không dò được studio nào đang bị khoá.
+    if (user.studio.suspendedAt) throw new ForbiddenException('Studio đã bị tạm khoá. Vui lòng liên hệ quản trị viên.');
     return toSessionUser(user);
   }
 
@@ -64,7 +68,7 @@ export class AuthService {
     return this.jwt.signAsync(claims);
   }
 
-  /** null khi token sai, hết hạn, hoặc user đã bị xoá. */
+  /** null khi token sai, hết hạn, user đã bị xoá, hoặc studio bị tạm khoá. */
   async resolveSession(token: string): Promise<SessionUser | null> {
     let claims: SessionClaims;
     try {
@@ -77,7 +81,7 @@ export class AuthService {
       where: { id: claims.sub },
       include: { studio: true },
     });
-    return user ? toSessionUser(user) : null;
+    return user && !user.studio.suspendedAt ? toSessionUser(user) : null;
   }
 }
 

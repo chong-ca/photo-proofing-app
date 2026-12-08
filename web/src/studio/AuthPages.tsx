@@ -102,7 +102,7 @@ export function RegisterPage() {
   );
 }
 
-function AuthShell({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
+export function AuthShell({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-neutral-50 p-4">
       <div className="flex w-full max-w-sm flex-col gap-6 rounded-3xl bg-white p-8 shadow-xl shadow-neutral-900/5">
