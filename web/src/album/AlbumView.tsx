@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { overQuotaBy } from './album-cache';

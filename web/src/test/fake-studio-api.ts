@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import { albumSummarySchema } from '@proofing/shared';
-import type { AlbumDetail, AlbumStatus, Comment, SessionUser, StudioPhoto, StudioSettings } from '@proofing/shared';
+import { albumSummarySchema } from '@trap-anh/shared';
+import type { AlbumDetail, AlbumStatus, Comment, SessionUser, StudioPhoto, StudioSettings } from '@trap-anh/shared';
 
 /** Server studio giả trong bộ nhớ: cùng URL và mã lỗi với API thật cho các màn hình studio. */
 export const PASSWORD = 'mat-khau-dung';
@@ -34,6 +34,7 @@ export function album(id: string, over: Partial<AlbumDetail> = {}): AlbumDetail 
     quota: null,
     selectionDeadline: null,
     storageExpiresAt: null,
+    storageCleanup: null,
     allowDownload: true,
     hasPin: false,
     pin: null,

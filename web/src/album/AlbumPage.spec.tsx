@@ -97,7 +97,8 @@ describe('PIN', () => {
 describe('khai tên', () => {
   it('lần đầu vào: hiện hướng dẫn; "Xem trước đã" thì không hiện lại', async () => {
     setup({ quota: 30 }, { welcomed: false });
-    const dialog = await screen.findByRole('dialog', { name: /Chào mừng/ });
+    const dialog = await screen.findByRole('dialog', { name: 'Chào mừng đến Tráp Ảnh' });
+    expect(dialog).toHaveTextContent('“Cưới Trang & Tín” để xem và chọn ảnh');
     expect(dialog).toHaveTextContent('tối đa 30 ảnh');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước đã' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -148,6 +149,7 @@ describe('chọn ảnh', () => {
     const { fake } = await asChooser({ quota: 10 });
     const release = fake.holdNext('PUT /picks');
     fireEvent.click(pickButton(1));
+    expect(screen.getByTestId('flying-heart')).toBeInTheDocument();
     await waitFor(() => expect(pickButton(1)).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
     expect(fake.state.picks.get(photoId(1))?.size).toBe(0);
@@ -155,6 +157,7 @@ describe('chọn ảnh', () => {
     await waitFor(() => expect(fake.state.picks.get(photoId(1))?.size).toBe(1));
 
     fireEvent.click(pickButton(1));
+    expect(screen.queryByTestId('flying-heart')).not.toBeInTheDocument();
     await waitFor(() => expect(pickButton(1)).toHaveAttribute('aria-pressed', 'false'));
     await waitFor(() => expect(fake.callsTo('DELETE', '/picks')).toHaveLength(1));
   });
@@ -289,6 +292,7 @@ describe('xem ảnh lớn', () => {
   it('phím Space chọn ảnh đang xem; gõ trong ô góp ý thì không', async () => {
     const { viewer, fake } = await openFirst();
     fireEvent.keyDown(window, { key: ' ' });
+    expect(within(viewer).getByTestId('flying-heart')).toBeInTheDocument();
     await waitFor(() => expect(within(viewer).getByRole('button', { name: /Đã chọn/ })).toBeInTheDocument());
     openComments(viewer);
     fireEvent.keyDown(within(viewer).getByLabelText('Nội dung góp ý'), { key: ' ' });
@@ -302,6 +306,7 @@ describe('xem ảnh lớn', () => {
     it('double-click vào ảnh: thả tim; double-click lần nữa không bỏ tim', async () => {
       const { viewer, fake } = await openFirst();
       fireEvent.doubleClick(within(viewer).getByRole('img', { name: 'IMG_0001.jpg' }));
+      expect(within(viewer).getByTestId('flying-heart')).toBeInTheDocument();
       await waitFor(() => expect(within(viewer).getByRole('button', { name: /Đã chọn/ })).toBeInTheDocument());
       expect(fake.callsTo('PUT', '/picks')).toHaveLength(1);
 

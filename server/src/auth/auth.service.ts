@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
-import type { LoginRequest, RegisterRequest, SessionUser } from '@proofing/shared';
+import type { LoginRequest, RegisterRequest, SessionUser } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { findDefaultPlan } from '../admin/default-plan.js';

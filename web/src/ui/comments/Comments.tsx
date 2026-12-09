@@ -1,4 +1,4 @@
-import type { Comment } from '@proofing/shared';
+import type { Comment } from '@trap-anh/shared';
 import { formatDateTime, timeAgo } from '../../album/deadline';
 import { Avatar } from '../Avatar';
 import { ChatIcon, CloseIcon, PencilIcon, SendIcon } from '../icons';
@@ -35,7 +35,7 @@ interface CommentItemProps {
   comment: Comment;
   now: number;
   drawingShown: boolean;
-  onToggleDrawing: () => void;
+  onToggleDrawing?: (() => void) | undefined;
   /** Bỏ trống thì không có nút Xoá. */
   onDelete?: (() => void) | undefined;
   deleting?: boolean;
@@ -76,7 +76,7 @@ export function CommentItem({ comment: c, now, drawingShown, onToggleDrawing, on
             {timeAgo(c.createdAt, now)}
           </time>
           {c.drawing && (
-            <button type="button" className="hover:text-neutral-900 hover:underline" aria-pressed={drawingShown} onClick={onToggleDrawing}>
+            <button type="button" disabled={!onToggleDrawing} className="enabled:hover:text-neutral-900 enabled:hover:underline" aria-pressed={drawingShown} onClick={onToggleDrawing}>
               {drawingShown ? 'Ẩn nét vẽ' : 'Xem nét vẽ'}
             </button>
           )}

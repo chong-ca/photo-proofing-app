@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import type { AlbumStatus, AlbumSummary } from '@proofing/shared';
+import type { AlbumStatus, AlbumSummary } from '@trap-anh/shared';
 import { albumsKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { formatDateTime } from '../album/deadline';
 import { HeartIcon, ImageIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon } from '../ui/icons';
 import { useNow } from '../ui/use-now';
-import { isManuallyLocked, STATUS_DOT, STATUS_LABEL, STATUS_ORDER, STATUS_TONE } from './status';
+import { isManuallyLocked, STATUS_DOT, STATUS_LABEL, STATUS_ORDER, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
 
 type StatusTab = AlbumStatus | 'all';
 
@@ -38,6 +38,9 @@ export function PipelinePage() {
   const counts = new Map<StatusTab, number>([['all', matched.length], ...STATUS_ORDER.map((s): [StatusTab, number] => [s, 0])]);
   for (const a of matched) counts.set(a.status, (counts.get(a.status) ?? 0) + 1);
   const rows = tab === 'all' ? matched : matched.filter((a) => a.status === tab);
+  const scheduled = (albums.data ?? []).flatMap((a) =>
+    a.storageCleanup?.state === 'scheduled' ? [{ album: a, eligibleAt: a.storageCleanup.eligibleAt }] : [],
+  ).sort((a, b) => a.eligibleAt.localeCompare(b.eligibleAt));
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8">
@@ -61,6 +64,19 @@ export function PipelinePage() {
 
       {albums.isPending && <p className="text-sm text-neutral-500">Đang tải album…</p>}
       {albums.isError && <p className="text-sm text-red-600">{errorMessage(albums.error)}</p>}
+      {scheduled.length > 0 && (
+        <details className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <summary className="cursor-pointer font-semibold">{scheduled.length} album sắp bị xoá ảnh khỏi kho</summary>
+          <ul className="mt-2 space-y-1 pl-4">
+            {scheduled.map(({ album, eligibleAt }) => (
+              <li key={album.id}>
+                <Link className="underline" to={`/studio/albums/${album.id}?tab=settings`}>{album.title} ({album.code})</Link>
+                {' · Có thể bắt đầu dọn từ '}{formatDateTime(eligibleAt)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {albums.data?.length === 0 && (
         <div className="rounded-3xl border-2 border-dashed border-neutral-200 bg-white p-14 text-center">
           <p className="mb-4 text-neutral-500">Chưa có album nào.</p>
@@ -142,6 +158,9 @@ function AlbumRow({ album, now }: { album: AlbumSummary; now: number }) {
             </span>
           )}
         </p>
+        {album.storageCleanup && (
+          <p className="mt-1 text-xs font-medium text-amber-800">{STORAGE_CLEANUP_LABEL[album.storageCleanup.state]}</p>
+        )}
       </div>
 
       <div className="hidden shrink-0 items-center gap-4 text-sm tabular-nums text-neutral-600 sm:flex">

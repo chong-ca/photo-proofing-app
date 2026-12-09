@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DISPLAY_NAME_MAX, type Chooser } from '@proofing/shared';
+import { DISPLAY_NAME_MAX, type Chooser } from '@trap-anh/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { albumKey, publicApi } from '../api/public';
 import { errorMessage } from '../api/http';

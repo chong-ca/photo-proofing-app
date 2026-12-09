@@ -21,5 +21,6 @@ import { PublicPlansController } from './public-plans.controller.js';
   ],
   controllers: [AdminAuthController, AdminController, PublicPlansController],
   providers: [AdminAuthService, AdminGuard, AdminStudiosService, PlansService],
+  exports: [AdminAuthService, AdminGuard],
 })
 export class AdminModule {}

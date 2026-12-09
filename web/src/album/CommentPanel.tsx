@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { COMMENT_BODY_MAX, DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@proofing/shared';
+import { COMMENT_BODY_MAX, DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@trap-anh/shared';
 import { albumKey, commentsKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { CommentComposer, CommentHeader, CommentItem, CommentsEmpty } from '../ui/comments/Comments';

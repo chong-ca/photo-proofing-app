@@ -1,4 +1,4 @@
-import { healthResponseSchema, type HealthResponse } from '@proofing/shared';
+import { healthResponseSchema, type HealthResponse } from '@trap-anh/shared';
 
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   const res = await fetch('/api/health', signal ? { signal } : {});

@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import type { AdminUser } from '@proofing/shared';
+import type { AdminUser } from '@trap-anh/shared';
 import { readCookie } from '../auth/session-cookie.js';
 import { ADMIN_COOKIE, AdminAuthService } from './admin-auth.service.js';
 

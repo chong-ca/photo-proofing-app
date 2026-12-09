@@ -106,9 +106,12 @@ export class StorageService {
   }
 
   /** null khi object không tồn tại. */
-  async headSize(key: string): Promise<number | null> {
+  async headSize(key: string, abortSignal?: AbortSignal): Promise<number | null> {
     try {
-      const res = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      const res = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+        abortSignal ? { abortSignal } : undefined,
+      );
       return res.ContentLength ?? 0;
     } catch (err) {
       if (err instanceof NotFound || err instanceof NoSuchKey) return null;
@@ -128,34 +131,55 @@ export class StorageService {
     return res.Body;
   }
 
-  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+  async put(key: string, body: Buffer, contentType: string, abortSignal?: AbortSignal): Promise<void> {
     await this.client.send(
       new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }),
+      abortSignal ? { abortSignal } : undefined,
     );
   }
 
-  async deleteKeys(keys: string[]): Promise<void> {
+  async deleteKeys(keys: string[], abortSignal?: AbortSignal): Promise<void> {
     // DeleteObjects nhận tối đa 1000 key mỗi lần.
     for (let i = 0; i < keys.length; i += 1000) {
       const chunk = keys.slice(i, i + 1000);
-      await this.client.send(
+      const result = await this.client.send(
         new DeleteObjectsCommand({
           Bucket: this.bucket,
           Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true },
         }),
+        abortSignal ? { abortSignal } : undefined,
       );
+      const errors = result.Errors ?? [];
+      if (errors.length > 0) {
+        const first = errors[0];
+        throw new Error(`S3 không xoá được ${errors.length} object (${first?.Key}: ${first?.Code})`);
+      }
     }
   }
 
+  async listObjects(prefix: string, continuationToken?: string) {
+    const page = await this.client.send(new ListObjectsV2Command({
+      Bucket: this.bucket, Prefix: prefix, ContinuationToken: continuationToken,
+    }), { abortSignal: AbortSignal.timeout(30_000) });
+    if (page.IsTruncated && !page.NextContinuationToken) {
+      throw new Error(`S3 thiếu token phân trang cho ${prefix}`);
+    }
+    return {
+      objects: (page.Contents ?? []).flatMap(({ Key, LastModified }) =>
+        Key && LastModified ? [{ key: Key, lastModified: LastModified }] : []),
+      nextToken: page.NextContinuationToken,
+    };
+  }
+
   async deletePrefix(prefix: string): Promise<void> {
-    let token: string | undefined;
-    do {
+    // Đọc lại từ đầu sau mỗi lượt xoá để xác nhận prefix đã rỗng, kể cả khi hai job cùng dọn.
+    for (;;) {
       const page = await this.client.send(
-        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }),
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix }),
       );
       const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
-      if (keys.length > 0) await this.deleteKeys(keys);
-      token = page.IsTruncated ? page.NextContinuationToken : undefined;
-    } while (token);
+      if (keys.length === 0) return;
+      await this.deleteKeys(keys);
+    }
   }
 }

@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { CookieOptions } from 'express';
-import type { AdminLoginRequest, AdminUser } from '@proofing/shared';
+import type { AdminLoginRequest, AdminUser } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { getDummyHash, verifySecret } from '../auth/password.js';
 

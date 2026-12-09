@@ -1,4 +1,4 @@
-import type { AlbumDetail, Comment } from '@proofing/shared';
+import type { AlbumDetail, Comment } from '@trap-anh/shared';
 
 export interface ExportRow {
   fileName: string;

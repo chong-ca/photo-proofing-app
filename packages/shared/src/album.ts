@@ -92,6 +92,11 @@ export const albumSummarySchema = z.object({
   quota: z.number().nullable(),
   selectionDeadline: z.string().nullable(),
   storageExpiresAt: z.string().nullable(),
+  storageCleanup: z.discriminatedUnion('state', [
+    z.object({ state: z.literal('scheduled'), eligibleAt: z.string() }),
+    z.object({ state: z.literal('in-progress') }),
+    z.object({ state: z.literal('purged'), purgedAt: z.string() }),
+  ]).nullable().default(null),
   allowDownload: z.boolean(),
   hasPin: z.boolean(),
   /** PIN để studio xem lại gửi khách. null khi không có PIN hoặc album cũ chỉ còn hash. Không có trong API khách. */
@@ -124,9 +129,11 @@ export const editedVersionSchema = z.object({
 export type EditedVersion = z.infer<typeof editedVersionSchema>;
 
 export const studioPhotoSchema = photoSchema.extend({
+  thumbUrl: z.string().nullable(),
+  previewUrl: z.string().nullable(),
   pickedBy: z.array(z.string()),
   commentCount: z.number(),
-  edited: editedVersionSchema.nullable(),
+  edited: editedVersionSchema.extend({ thumbUrl: z.string().nullable(), previewUrl: z.string().nullable() }).nullable(),
 });
 export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
 

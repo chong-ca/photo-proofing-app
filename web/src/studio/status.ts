@@ -1,4 +1,15 @@
-import type { AlbumStatus } from '@proofing/shared';
+import type { AlbumStatus, AlbumSummary } from '@trap-anh/shared';
+
+export const STORAGE_CLEANUP_LABEL = {
+  scheduled: 'Sắp xoá ảnh khỏi kho',
+  'in-progress': 'Đang dọn ảnh khỏi kho',
+  purged: 'Đã xoá ảnh khỏi kho',
+} satisfies Record<NonNullable<AlbumSummary['storageCleanup']>['state'], string>;
+
+export function isStorageLocked(album: AlbumSummary): boolean {
+  const state = album.storageCleanup?.state;
+  return state === 'in-progress' || state === 'purged';
+}
 
 export const STATUS_ORDER: AlbumStatus[] = ['DRAFT', 'SENT', 'SELECTING', 'SUBMITTED', 'EDITING', 'DELIVERED'];
 

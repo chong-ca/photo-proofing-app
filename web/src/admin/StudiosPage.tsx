@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AdminStudio, UpdateAdminStudioRequest } from '@proofing/shared';
+import type { AdminStudio, UpdateAdminStudioRequest } from '@trap-anh/shared';
 import { adminApi, adminOverviewKey, adminPlansKey, adminStudiosKey } from '../api/admin';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';

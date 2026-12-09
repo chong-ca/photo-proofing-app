@@ -20,7 +20,7 @@ import {
   type RegisterRequest,
   type UpdateAlbumRequest,
   type UpdateStudioRequest,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { api } from './http';
 
 const albumList = { parse: (data: unknown) => albumSummarySchema.array().parse(data) };

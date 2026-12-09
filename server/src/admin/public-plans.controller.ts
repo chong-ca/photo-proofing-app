@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import type { PublicPlan } from '@proofing/shared';
+import type { PublicPlan } from '@trap-anh/shared';
 import { PlansService } from './plans.service.js';
 
 /** Bảng giá trên trang giới thiệu: không cần đăng nhập, chỉ trả gói đang bật. */

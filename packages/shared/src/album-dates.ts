@@ -3,6 +3,8 @@
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export const STORAGE_DEFAULT_MONTHS = 6;
+export const STORAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const STORAGE_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** month: 1–12. */
 export interface CalendarDate {

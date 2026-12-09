@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { AdminStudio, AdminUser, Plan } from '@proofing/shared';
+import type { AdminStudio, AdminUser, Plan } from '@trap-anh/shared';
 
 /** Server quản trị giả trong bộ nhớ: cùng URL và mã lỗi với API thật cho các màn hình /admin và bảng giá. */
 export const ADMIN_PASSWORD = 'mat-khau-admin';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRAWING_POINTS_PER_STROKE_MAX } from '@proofing/shared';
+import { DRAWING_POINTS_PER_STROKE_MAX } from '@trap-anh/shared';
 import { appendPoint, strokePath, toNormalized } from './drawing';
 
 const rect = { left: 100, top: 50, width: 400, height: 200 };

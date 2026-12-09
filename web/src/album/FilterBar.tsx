@@ -1,4 +1,4 @@
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import type { ComponentType, ReactNode, SVGProps } from 'react';
 import { chip } from '../ui/button';
 import { ChatIcon, ChevronDownIcon, FolderIcon, GridIcon, HeartIcon, SortIcon, UserIcon } from '../ui/icons';

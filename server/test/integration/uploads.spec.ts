@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
-import { MAX_UPLOAD_BYTES, type AlbumDetail, type Photo } from '@proofing/shared';
+import { MAX_UPLOAD_BYTES, type AlbumDetail, type Photo } from '@trap-anh/shared';
 import { originalsPrefix, thumbKey } from '../../src/storage/storage-keys.js';
 import { INGEST_CONCURRENCY, PhotoIngestService } from '../../src/albums/photo-ingest.service.js';
 import {

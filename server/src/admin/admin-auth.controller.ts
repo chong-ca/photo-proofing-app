@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { adminLoginRequestSchema, type AdminLoginRequest, type AdminUser } from '@proofing/shared';
+import { adminLoginRequestSchema, type AdminLoginRequest, type AdminUser } from '@trap-anh/shared';
 import { ENV, type Env } from '../config/env.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { ADMIN_COOKIE, adminCookieOptions, AdminAuthService } from './admin-auth.service.js';

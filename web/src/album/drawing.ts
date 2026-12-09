@@ -1,4 +1,4 @@
-import { DRAWING_POINTS_PER_STROKE_MAX, type Drawing } from '@proofing/shared';
+import { DRAWING_POINTS_PER_STROKE_MAX, type Drawing } from '@trap-anh/shared';
 
 export type Point = Drawing[number][number];
 

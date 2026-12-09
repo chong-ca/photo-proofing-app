@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import type { HealthResponse } from '@proofing/shared';
+import type { HealthResponse } from '@trap-anh/shared';
 import { APP_VERSION } from '../app-version.js';
 
 @Controller('health')

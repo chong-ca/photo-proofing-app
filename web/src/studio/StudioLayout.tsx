@@ -5,6 +5,7 @@ import { ApiError } from '../api/http';
 import { FullScreenMessage } from '../NotFoundPage';
 import { btn } from '../ui/button';
 import { useBrandColor } from '../ui/brand';
+import { PRODUCT_NAME } from '../ui/product-brand';
 
 export function StudioLayout() {
   const location = useLocation();
@@ -49,7 +50,7 @@ export function StudioLayout() {
   return (
     <div className="min-h-dvh bg-neutral-50">
       <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-2.5 sm:gap-3">
           <span className="flex min-w-0 items-center gap-2">
             {settings.data?.logoUrl ? (
               <img src={settings.data.logoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full bg-white object-contain ring-1 ring-neutral-900/10" />
@@ -58,15 +59,23 @@ export function StudioLayout() {
                 {me.data.studio.name.trim().charAt(0).toUpperCase()}
               </span>
             )}
-            <span className="truncate font-semibold tracking-tight text-neutral-900">{me.data.studio.name}</span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-xs text-neutral-500">{PRODUCT_NAME}</span>
+              <span className="truncate font-semibold tracking-tight text-neutral-900">{me.data.studio.name}</span>
+            </span>
           </span>
-          <nav className="flex gap-0.5 rounded-full bg-neutral-100 p-1">
+          <nav className="order-last flex gap-0.5 rounded-full bg-neutral-100 p-1 sm:order-none">
             <NavLink to="/studio" end className={navClass}>
               Album
             </NavLink>
             <NavLink to="/studio/settings" className={navClass}>
               Cài đặt
             </NavLink>
+            {me.data.role === 'OWNER' && (
+              <NavLink to="/studio/billing" className={navClass}>
+                Gói &amp; thanh toán
+              </NavLink>
+            )}
           </nav>
           <button type="button" className={`${btn.ghost} ml-auto`} onClick={() => logout.mutate()} disabled={logout.isPending}>
             Đăng xuất

@@ -1,4 +1,4 @@
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 
 /** Thông tin liên hệ studio ở cuối album; mục nào studio để trống thì không hiện. */
 export function StudioFooter({ studio }: { studio: PublicAlbum['studio'] }) {

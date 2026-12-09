@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_UPLOAD_BYTES } from '@proofing/shared';
+import { MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
 import { PutError, runUploads, validateFile, type UploadItem, type UploadTransport } from './upload-queue';
 

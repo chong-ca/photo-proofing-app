@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createFakeAdminApi, plan } from '../test/fake-admin-api';
 import { renderApp } from '../test/render-app';
 import { COPY } from './copy';
+import * as sectionScroll from './section-scroll';
 
 const PLANS = [
   plan(1, { code: 'free', name: 'Free', albumsPerMonth: 5, isDefault: true }),
@@ -25,6 +26,7 @@ afterEach(() => {
 describe('trang giới thiệu', () => {
   it('/ hiện tiếng Việt, đặt lang và tiêu đề tab', async () => {
     setup('/');
+    expect(screen.getByRole('link', { name: 'Tráp Ảnh' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('heading', { level: 1, name: 'Khách chọn ảnh bằng một lần thả tim' })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement.lang).toBe('vi'));
     expect(document.title).toBe(COPY.vi.pageTitle);
@@ -32,6 +34,7 @@ describe('trang giới thiệu', () => {
 
   it('/en hiện tiếng Anh, đặt lang="en"', async () => {
     setup('/en');
+    expect(screen.getByRole('link', { name: 'Tráp Ảnh' })).toHaveAttribute('href', '/en');
     expect(screen.getByRole('heading', { level: 1, name: 'Clients pick their photos with a heart' })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement.lang).toBe('en'));
     expect(document.title).toBe(COPY.en.pageTitle);
@@ -57,7 +60,7 @@ describe('trang giới thiệu', () => {
     const { router } = setup('/en');
     await waitFor(() => expect(document.documentElement.lang).toBe('en'));
     await router.navigate('/studio/login');
-    await waitFor(() => expect(document.title).toBe('Photo Proofing'));
+    await waitFor(() => expect(document.title).toBe('Tráp Ảnh'));
     expect(document.documentElement.lang).toBe('vi');
   });
 
@@ -66,6 +69,32 @@ describe('trang giới thiệu', () => {
     expect(screen.getByRole('link', { name: 'Tạo tài khoản studio' })).toHaveAttribute('href', '/studio/register');
     expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/studio/login');
     expect(screen.getByRole('link', { name: 'Tạo tài khoản miễn phí' })).toHaveAttribute('href', '/studio/register');
+  });
+
+  it('menu và nút hero dùng liên kết đến section có thật, kể cả bảng giá tải từ API', async () => {
+    const scroll = vi.spyOn(sectionScroll, 'scrollToSection').mockReturnValue(vi.fn());
+    const { router } = setup('/');
+    const labels = [
+      [COPY.vi.nav.features, 'features'],
+      [COPY.vi.nav.how, 'how'],
+      [COPY.vi.hero.secondaryCta, 'how'],
+      [COPY.vi.nav.pricing, 'pricing'],
+      [COPY.vi.nav.faq, 'faq'],
+    ] as const;
+    try {
+      for (const [name, id] of labels) {
+        const link = await screen.findByRole('link', { name });
+        const target = document.getElementById(id);
+        expect(link).toHaveAttribute('href', `#${id}`);
+        expect(target).toBeInTheDocument();
+        fireEvent.click(link);
+        expect(scroll).toHaveBeenLastCalledWith(target);
+        expect(router.state.location.hash).toBe(`#${id}`);
+      }
+      expect(scroll).toHaveBeenCalledTimes(labels.length);
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it('bảng giá lấy từ API: chỉ gói đang bật, giá theo đồng', async () => {
@@ -93,6 +122,7 @@ describe('trang giới thiệu', () => {
     renderApp('/');
     await waitFor(() => expect(fake.callsTo('GET', '/api/public/plans')).toHaveLength(1));
     expect(screen.queryByRole('heading', { name: 'Bảng giá' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Bảng giá' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Câu hỏi thường gặp' })).toBeInTheDocument();
   });
 
@@ -120,6 +150,23 @@ describe('trang giới thiệu', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 photos selected');
     fireEvent.click(screen.getByRole('button', { name: 'Unselect photo 1' }));
     expect(screen.getByRole('status')).toHaveTextContent('1 photo selected');
+  });
+
+  it('demo chỉ cho chốt khi có ảnh, khoá lượt chọn và cho chọn lại', async () => {
+    const { fake } = setup('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn ảnh 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn ảnh 4' }));
+    expect(screen.getByRole('button', { name: 'Chốt gửi ảnh' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn ảnh 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chốt gửi ảnh' }));
+    expect(screen.getByText('Đã chốt 1 ảnh trong album mẫu.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bỏ chọn ảnh 2' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn lại' }));
+    expect(screen.getByRole('button', { name: 'Bỏ chọn ảnh 2' })).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Đã chọn 1 ảnh');
+    await screen.findByRole('heading', { name: 'Bảng giá' });
+    expect(fake.calls.map((call) => call.path)).toEqual(['/api/public/plans']);
   });
 
   it('hỏi đáp: đủ câu hỏi và câu trả lời ở cả hai ngôn ngữ', () => {

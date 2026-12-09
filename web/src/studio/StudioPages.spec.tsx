@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { Comment } from '@proofing/shared';
+import type { Comment } from '@trap-anh/shared';
 import { album, createFakeStudioApi, PASSWORD, studioPhoto } from '../test/fake-studio-api';
 import { renderApp } from '../test/render-app';
 
@@ -704,8 +704,9 @@ describe('cài đặt studio', () => {
     expect(fake.callsTo('PATCH', '/api/studio')).toHaveLength(0);
   });
 
-  it('màu chủ đạo: chọn màu gợi ý rồi lưu thì cả trang quản lý đổi màu; chọn Đen là về mặc định', async () => {
+  it('màu chủ đạo: chọn màu gợi ý rồi lưu thì cả trang quản lý đổi màu; chọn Đỏ son là về mặc định', async () => {
     const { fake } = setup({ albums: [] }, '/studio/settings');
+    expect(await screen.findByRole('button', { name: 'Đỏ son (mặc định)' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(await screen.findByRole('button', { name: 'Xanh dương' }));
     expect(screen.getByRole('button', { name: 'Xanh dương' })).toHaveAttribute('aria-pressed', 'true');
     saveStudioInfo();
@@ -713,7 +714,7 @@ describe('cài đặt studio', () => {
     await waitFor(() => expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#1d4ed8'));
     expect(document.documentElement.style.getPropertyValue('--color-on-primary')).toBe('#ffffff');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đỏ son (mặc định)' }));
     saveStudioInfo();
     await waitFor(() => expect(fake.state.settings.primaryColor).toBeNull());
     await waitFor(() => expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe(''));
@@ -778,5 +779,58 @@ describe('cài đặt studio', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xoá tag Xoá phông' }));
     fireEvent.click(screen.getByRole('button', { name: 'Lưu danh sách tag' }));
     await waitFor(() => expect(fake.state.tags).toEqual(['Làm mịn da', 'Chỉnh sáng']));
+  });
+});
+
+describe('dọn ảnh hết hạn', () => {
+  it('cảnh báo trên danh sách album và dẫn thẳng đến cài đặt hạn lưu trữ', async () => {
+    const archived = album('a1', {
+      title: 'Ảnh tiệc cưới',
+      storageCleanup: { state: 'scheduled', eligibleAt: '2026-12-15T02:00:00.000Z' },
+    });
+    setup({ albums: [archived] });
+    const warning = await screen.findByText('1 album sắp bị xoá ảnh khỏi kho');
+    fireEvent.click(warning);
+    fireEvent.click(screen.getByRole('link', { name: 'Ảnh tiệc cưới (CODE-a1)' }));
+    const status = await screen.findByRole('region', { name: 'Trạng thái lưu trữ ảnh' });
+    expect(status).toHaveTextContent('15/12/2026');
+    expect(screen.getByRole('tab', { name: 'Cài đặt' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Hạn lưu trữ' })).toBeEnabled();
+  });
+
+  it('thay ảnh đã dọn bằng trạng thái, vẫn mở được thông tin ảnh và góp ý', async () => {
+    const photo = studioPhoto(1, { thumbUrl: null, previewUrl: null, commentCount: 1 });
+    const comment: Comment = {
+      id: 'c1', photoId: photo.id, author: { name: 'Khách', kind: 'chooser', id: 'chooser1' },
+      body: 'Giữ ảnh này', tags: [], drawing: null, mine: false, createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    const { container } = setup({
+      albums: [album('a1', {
+        status: 'SENT', photos: [photo], storageCleanup: { state: 'purged', purgedAt: '2026-12-08T02:00:00.000Z' },
+      })],
+      comments: [comment],
+    }, '/studio/albums/a1?tab=upload');
+    expect(await screen.findByText('Đã xoá ảnh khỏi kho')).toBeInTheDocument();
+    expect(container.querySelector('main img')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Upload' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Xem thông tin ảnh ${photo.fileName}` }));
+    const viewer = screen.getByRole('dialog', { name: `Ảnh ${photo.fileName}` });
+    expect(within(viewer).getByText('Đã xoá ảnh khỏi kho')).toBeInTheDocument();
+    expect(viewer.querySelector('img')).toBeNull();
+    fireEvent.click(await within(viewer).findByRole('button', { name: 'Góp ý (1)' }));
+    expect(await within(viewer).findByText('Giữ ảnh này')).toBeInTheDocument();
+  });
+
+  it('khóa riêng hạn lưu trữ khi đang dọn', async () => {
+    const { fake } = setup({ albums: [album('a1', {
+      storageCleanup: { state: 'in-progress' },
+      storageExpiresAt: '2026-11-01T00:00:00.000Z',
+    })] }, '/studio/albums/a1?tab=settings');
+    expect(await screen.findByText('Đang dọn ảnh khỏi kho')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hạn lưu trữ' })).toBeDisabled();
+    type('Tên album (khách thấy)', 'Vẫn sửa được tên');
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await screen.findByRole('heading', { name: /Vẫn sửa được tên/ });
+    expect(fake.callsTo('PATCH', '/api/albums/a1')[0]?.body).not.toHaveProperty('storageExpiresAt');
   });
 });

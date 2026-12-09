@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import { albumKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { useToast } from '../ui/toast';

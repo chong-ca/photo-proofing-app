@@ -1,7 +1,7 @@
-import { Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import sharp from 'sharp';
 import exifr from 'exifr';
-import { MAX_UPLOAD_BYTES } from '@proofing/shared';
+import { MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
@@ -54,57 +54,75 @@ export class PhotoIngestService {
     const size = await this.storage.headSize(input.key);
     if (size === null) return { kind: 'missing' };
     if (size > MAX_UPLOAD_BYTES) {
-      await this.discard(input.key);
+      await this.discard([input.key]);
       throw new UnprocessableEntityException('Ảnh vượt quá 50MB');
     }
 
     const bytes = await this.storage.getBytes(input.key);
     const analysed = await analyse(bytes).catch(() => null);
     if (!analysed) {
-      await this.discard(input.key);
+      await this.discard([input.key]);
       throw new UnprocessableEntityException('File không phải ảnh JPEG, PNG hoặc WebP hợp lệ');
     }
 
-    let photo: PhotoRow;
     try {
-      photo = await this.prisma.photo.create({
-        data: {
-          albumId: input.albumId,
-          folderId: input.folderId,
-          fileName: input.fileName,
-          storageKey: input.key,
-          width: analysed.width,
-          height: analysed.height,
-          takenAt: analysed.takenAt,
-          sizeBytes: BigInt(size),
-          kind: input.kind ?? 'ORIGINAL',
-          pairedPhotoId: input.pairedPhotoId ?? null,
-        },
-      });
+      const saved = await this.prisma.$transaction(async (tx) => {
+        // Giữ khoá chia sẻ đến khi ghi thumbnail xong để job không đánh dấu giữa lúc finalize.
+        const [album] = await tx.$queryRaw<{ files_purge_started_at: Date | null }[]>`
+          SELECT files_purge_started_at FROM album WHERE id = ${input.albumId}::uuid FOR SHARE`;
+        if (!album) throw new NotFoundException('Không tìm thấy album');
+        if (album.files_purge_started_at) {
+          throw new ConflictException('Album đã bắt đầu dọn ảnh, không thể hoàn tất upload');
+        }
+
+        const signal = AbortSignal.timeout(45_000);
+        // Job mồ côi có thể xoá file sau bước đọc ban đầu, lúc giải mã ảnh chưa giữ khoá album.
+        if (await this.storage.headSize(input.key, signal) === null) return null;
+
+        // Thay bản chỉnh sửa trong cùng transaction. Giữ bản cũ nếu file mới bị xoá hoặc xử lý lỗi.
+        const previous = input.pairedPhotoId
+          ? await tx.photo.findUnique({ where: { pairedPhotoId: input.pairedPhotoId } })
+          : null;
+        if (previous?.storageKey === input.key) return { kind: 'existing' as const, photo: previous, replaced: null };
+        if (previous) await tx.photo.deleteMany({ where: { id: previous.id } });
+
+        const created = await tx.photo.create({
+          data: {
+            albumId: input.albumId,
+            folderId: input.folderId,
+            fileName: input.fileName,
+            storageKey: input.key,
+            width: analysed.width,
+            height: analysed.height,
+            takenAt: analysed.takenAt,
+            sizeBytes: BigInt(size),
+            kind: input.kind ?? 'ORIGINAL',
+            pairedPhotoId: input.pairedPhotoId ?? null,
+          },
+        });
+        for (const width of THUMB_WIDTHS) {
+          const thumb = await sharp(analysed.preview.data, { raw: analysed.preview.raw })
+            .resize({ width, withoutEnlargement: true })
+            .webp({ quality: 80 })
+            .toBuffer();
+          await this.storage.put(thumbKey(input.albumId, created.id, width), thumb, 'image/webp', signal);
+        }
+        return { kind: 'created' as const, photo: created, replaced: previous };
+      }, { timeout: 60_000 });
+      if (!saved) return { kind: 'missing' };
+      if (saved.replaced) {
+        const { id, storageKey } = saved.replaced;
+        await this.discard([storageKey, ...THUMB_WIDTHS.map((width) => thumbKey(input.albumId, id, width))]);
+      }
+      return { kind: saved.kind, photo: saved.photo };
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
       // Hai request finalize cùng key chạy song song: request kia đã tạo xong, dùng lại.
       const raced = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
       if (raced) return { kind: 'existing', photo: raced };
-      await this.discard(input.key);
+      await this.discard([input.key]);
       return { kind: 'duplicate-name' };
     }
-
-    try {
-      for (const width of THUMB_WIDTHS) {
-        const thumb = await sharp(analysed.preview.data, { raw: analysed.preview.raw })
-          .resize({ width, withoutEnlargement: true })
-          .webp({ quality: 80 })
-          .toBuffer();
-        await this.storage.put(thumbKey(input.albumId, photo.id, width), thumb, 'image/webp');
-      }
-    } catch (err) {
-      // Không để lại ảnh trong DB mà không có thumbnail: khách sẽ thấy ô ảnh vỡ.
-      await this.prisma.photo.delete({ where: { id: photo.id } });
-      throw err;
-    }
-
-    return { kind: 'created', photo };
   }
 
   /** Chạy `work` khi còn chỗ; hết chỗ thì xếp hàng theo thứ tự đến. */
@@ -124,11 +142,11 @@ export class PhotoIngestService {
     }
   }
 
-  private async discard(key: string): Promise<void> {
+  private async discard(keys: string[]): Promise<void> {
     try {
-      await this.storage.deleteKeys([key]);
+      await this.storage.deleteKeys(keys);
     } catch (err) {
-      this.logger.warn(`Không xoá được file upload hỏng ${key}: ${String(err)}`);
+      this.logger.warn(`Không xoá được các file ${keys.join(', ')}: ${String(err)}`);
     }
   }
 }

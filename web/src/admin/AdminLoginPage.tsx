@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { adminLoginRequestSchema } from '@proofing/shared';
+import { adminLoginRequestSchema } from '@trap-anh/shared';
 import { adminApi, adminMeKey } from '../api/admin';
 import { errorMessage } from '../api/http';
 import { AuthShell, Field } from '../studio/AuthPages';

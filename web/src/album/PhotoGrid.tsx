@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { PublicAlbum, PublicPhoto } from '@proofing/shared';
+import type { PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
-import { HeartBurst } from '../ui/HeartBurst';
+import { FlyingHeart } from '../ui/FlyingHeart';
 import { MasonryGrid } from '../ui/MasonryGrid';
 import { galleryColumns } from '../ui/masonry';
 import { DownloadIcon, HeartIcon } from '../ui/icons';
@@ -58,12 +58,12 @@ interface TileProps {
 function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: TileProps) {
   const [burst, setBurst] = useState(0);
   const toggle = () => {
-    if (!mine) setBurst((b) => b + 1);
+    if (album.me) setBurst((b) => mine ? 0 : b + 1);
     onTogglePick(p.id);
   };
 
   return (
-    // Không overflow-hidden ở khung ngoài để tim nhỏ bắn ra ngoài mép ảnh không bị cắt.
+    // Chỉ cắt ảnh theo góc bo để tim có thể bay lên trên khung.
     <div className="group relative h-full w-full">
       <button type="button" className="block h-full w-full overflow-hidden rounded-lg bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`}>
         <img
@@ -93,6 +93,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
       )}
 
       <TileFooter pickedBy={others} commentCount={p.commentCount} reserveRight />
+      {burst > 0 && <FlyingHeart key={burst} className="w-[clamp(2.75rem,7vw,5.5rem)]" rise={52} />}
 
       <button
         type="button"
@@ -104,7 +105,6 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
           mine ? 'text-rose-500' : 'text-white hover:scale-110'
         } ${!album.selectionOpen && !mine ? 'hidden' : ''}`}
       >
-        {burst > 0 && <HeartBurst key={burst} size={30} />}
         <HeartIcon
           filled={mine}
           width={26}

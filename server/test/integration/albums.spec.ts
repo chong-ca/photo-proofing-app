@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { AlbumDetail, AlbumSummary } from '@proofing/shared';
-import { albumCodePrefix, defaultStorageExpiry } from '@proofing/shared';
+import type { AlbumDetail, AlbumSummary } from '@trap-anh/shared';
+import { albumCodePrefix, defaultStorageExpiry } from '@trap-anh/shared';
 import { createTestApp, registerStudio, type TestApp } from '../app.js';
 
 let t: TestApp;

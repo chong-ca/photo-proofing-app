@@ -1,4 +1,4 @@
-import { daysInMonth, vnDate, type CalendarDate } from '@proofing/shared';
+import { daysInMonth, vnDate, type CalendarDate } from '@trap-anh/shared';
 
 /** Thứ Hai đứng đầu tuần như lịch Việt Nam. */
 export const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;

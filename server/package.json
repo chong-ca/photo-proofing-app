@@ -1,5 +1,5 @@
 {
-  "name": "@proofing/server",
+  "name": "@trap-anh/server",
   "version": "0.1.0",
   "private": true,
   "description": "API: NestJS + Prisma + Postgres + S3",
@@ -15,6 +15,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed:platform": "node --import tsx prisma/seed.ts --platform-only",
     "db:reset": "prisma migrate reset --force"
   },
   "dependencies": {
@@ -26,7 +27,7 @@
     "@nestjs/platform-express": "^12.6.3",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "@proofing/shared": "^0.1.0",
+    "@trap-anh/shared": "^0.1.0",
     "archiver": "^7.0.1",
     "argon2": "^0.45.2",
     "exifr": "^7.1.3",

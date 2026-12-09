@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { z } from 'zod';
-import type { Comment, createCommentRequestSchema } from '@proofing/shared';
+import type { Comment, createCommentRequestSchema } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { commentInclude, toCommentDto } from '../public/comments.service.js';
 

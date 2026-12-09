@@ -35,7 +35,7 @@ export class PublicAccessService {
   async findAlbum(publicToken: string, now: Date): Promise<PublicAlbumRow> {
     const album = await this.prisma.album.findUnique({ where: { publicToken }, include: { studio: true } });
     if (!album || album.status === 'DRAFT') throw new NotFoundException('Không tìm thấy album');
-    if (album.storageExpiresAt && now >= album.storageExpiresAt) {
+    if (album.filesPurgeStartedAt || (album.storageExpiresAt && now >= album.storageExpiresAt)) {
       throw new GoneException('Album đã hết hạn lưu trữ. Vui lòng liên hệ studio.');
     }
     return album;

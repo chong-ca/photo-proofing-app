@@ -9,7 +9,7 @@ import {
   type Chooser,
   type Comment,
   type PublicAlbum,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import {
   ACCESS_TTL_SECONDS,

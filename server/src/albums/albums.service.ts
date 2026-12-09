@@ -9,7 +9,9 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { albumCodePrefix, albumsPerMonthLimit, defaultStorageExpiry, nextAlbumCode, startOfVnMonth } from '@proofing/shared';
+import {
+  albumCodePrefix, albumsPerMonthLimit, defaultStorageExpiry, nextAlbumCode, startOfVnMonth, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS,
+} from '@trap-anh/shared';
 import type {
   AlbumDetail,
   AlbumStatus,
@@ -22,12 +24,12 @@ import type {
   presignUploadRequestSchema,
   PresignUploadResponse,
   updateAlbumRequestSchema,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../storage/storage-keys.js';
 import type { Album, Photo as PhotoRow, Prisma } from '../generated/prisma/client.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
+import { isRecordNotFound, isUniqueViolation } from '../common/prisma-errors.js';
 import { hashSecret } from '../auth/password.js';
 import { findDefaultPlan } from '../admin/default-plan.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
@@ -100,7 +102,7 @@ export class AlbumsService {
     return {
       ...(await this.toSummary(album, stats)),
       folders: album.folders.map(toFolder),
-      photos: await Promise.all(photos.map((p) => this.toStudioPhoto(p))),
+      photos: await Promise.all(photos.map((p) => this.toStudioPhoto(p, album.filesPurgeStartedAt !== null))),
       choosers: album.choosers.map((c) => ({ id: c.id, displayName: c.displayName })),
     };
   }
@@ -154,11 +156,14 @@ export class AlbumsService {
     // Kiểm tra lại thứ tự hạn khi chỉ gửi một trong hai: schema chỉ thấy phần được gửi lên.
     const selection = input.selectionDeadline === undefined ? album.selectionDeadline : toDate(input.selectionDeadline);
     const storage = input.storageExpiresAt === undefined ? album.storageExpiresAt : toDate(input.storageExpiresAt);
+    if (album.filesPurgeStartedAt && storage?.getTime() !== album.storageExpiresAt?.getTime()) {
+      throw new ConflictException('Album đã bắt đầu dọn ảnh, không thể đổi hạn lưu trữ');
+    }
     if (selection && storage && storage <= selection) {
       throw new BadRequestException('Hạn lưu trữ phải sau hạn chọn ảnh');
     }
 
-    const data: Prisma.AlbumUpdateInput = {};
+    const data: Prisma.AlbumUncheckedUpdateInput = {};
     if (input.code !== undefined) data.code = input.code;
     if (input.title !== undefined) data.title = input.title;
     if (input.quota !== undefined) data.quota = input.quota;
@@ -171,13 +176,29 @@ export class AlbumsService {
     }
     if (input.coverPhotoId !== undefined) {
       if (input.coverPhotoId !== null) await this.requireOriginal(album.id, input.coverPhotoId);
-      data.coverPhoto = input.coverPhotoId === null ? { disconnect: true } : { connect: { id: input.coverPhotoId } };
+      data.coverPhotoId = input.coverPhotoId;
     }
 
     try {
-      await this.prisma.album.update({ where: { id: album.id }, data });
+      await this.prisma.album.update({
+        where: {
+          id: album.id,
+          // Kiểm tra lại ngay khi ghi để job đánh dấu song song không lọt thao tác đổi hạn.
+          ...(input.storageExpiresAt === undefined
+            ? {}
+            : { OR: [{ filesPurgeStartedAt: null }, { storageExpiresAt: storage }] }),
+        },
+        data,
+      });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('Mã album đã tồn tại trong studio');
+      if (isRecordNotFound(err)) {
+        // Album có thể đã bị xoá, hoặc đã bị đánh dấu trong lúc request đang chạy.
+        const current = await this.requireAlbum(studioId, albumId);
+        if (input.storageExpiresAt !== undefined && current.filesPurgeStartedAt) {
+          throw new ConflictException('Album đã bắt đầu dọn ảnh, không thể đổi hạn lưu trữ');
+        }
+      }
       throw err;
     }
     return this.get(studioId, albumId);
@@ -271,6 +292,7 @@ export class AlbumsService {
 
   async presignUploads(studioId: string, albumId: string, input: PresignInput): Promise<PresignUploadResponse> {
     const album = await this.requireAlbum(studioId, albumId);
+    this.requireUploadable(album);
     if (input.folderId !== undefined) await this.requireFolder(album.id, input.folderId);
     const prefix = input.kind === 'EDITED' ? editedPrefix(album.id) : originalsPrefix(album.id);
     const uploads = await Promise.all(
@@ -279,6 +301,8 @@ export class AlbumsService {
         return { fileName: f.fileName, key, url: await this.storage.presignPut(key, f.contentType) };
       }),
     );
+    // Một lượt ký có thể trùng với lúc job đánh dấu. Chỉ trả URL nếu album vẫn nhận upload.
+    this.requireUploadable(await this.requireAlbum(studioId, albumId));
     return { uploads };
   }
 
@@ -288,6 +312,7 @@ export class AlbumsService {
     input: FinalizeInput,
   ): Promise<{ created: boolean; photo: Photo }> {
     const album = await this.requireAlbum(studioId, albumId);
+    this.requireUploadable(album);
     if (input.folderId !== undefined) await this.requireFolder(album.id, input.folderId);
     // Chỉ nhận key do server cấp cho đúng album và đúng loại ảnh, để studio không trỏ được vào file khác.
     const prefix = input.kind === 'EDITED' ? editedPrefix(album.id) : originalsPrefix(album.id);
@@ -302,8 +327,6 @@ export class AlbumsService {
       if (existing) return { created: false, photo: await this.toPhoto(existing) };
       const original = await this.findOriginalFor(album.id, input.fileName, input.folderId, input.key);
       target = { folderId: original.folderId, pairedPhotoId: original.id };
-      // Upload lại bản sửa cho cùng ảnh gốc: thay bản cũ.
-      if (original.pairedBy) await this.deletePhotos(album.id, [original.pairedBy]);
     } else {
       if (input.folderId === undefined) throw new NotFoundException('Không tìm thấy thư mục trong album');
       target = { folderId: input.folderId };
@@ -324,6 +347,12 @@ export class AlbumsService {
       case 'created':
       case 'existing':
         return { created: result.kind === 'created', photo: await this.toPhoto(result.photo) };
+    }
+  }
+
+  private requireUploadable(album: Album): void {
+    if (album.filesPurgeStartedAt) {
+      throw new ConflictException('Album đã bắt đầu dọn ảnh, không thể tải ảnh lên');
     }
   }
 
@@ -355,12 +384,12 @@ export class AlbumsService {
     fileName: string,
     folderId: string | undefined,
     key: string,
-  ): Promise<{ id: string; folderId: string; pairedBy: PhotoRow | null }> {
+  ): Promise<{ id: string; folderId: string }> {
     const base = baseName(fileName);
     const candidates = (
       await this.prisma.photo.findMany({
         where: { albumId, kind: 'ORIGINAL', fileName: { startsWith: fileName.slice(0, base.length), mode: 'insensitive' } },
-        include: { pairedBy: true },
+        select: { id: true, folderId: true, fileName: true },
       })
     ).filter((p) => baseName(p.fileName) === base);
     const match = candidates.length === 1 ? candidates[0] : candidates.find((p) => p.folderId === folderId);
@@ -436,6 +465,7 @@ export class AlbumsService {
       quota: album.quota,
       selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
+      storageCleanup: storageCleanup(album),
       allowDownload: album.allowDownload,
       hasPin: album.pinHash !== null,
       pin: album.pin,
@@ -445,37 +475,57 @@ export class AlbumsService {
       pickedCount: stats.pickedCount,
       editedCount: stats.editedCount,
       coverPhotoId: album.coverPhotoId,
-      coverUrl: await coverUrl(this.storage, album.id, album.coverPhotoId ?? stats.firstPhotoId),
+      coverUrl: album.filesPurgeStartedAt ? null : await coverUrl(this.storage, album.id, album.coverPhotoId ?? stats.firstPhotoId),
       submittedAt: album.submittedAt?.toISOString() ?? null,
       createdAt: album.createdAt.toISOString(),
     };
   }
 
   private async toPhoto(p: PhotoRow): Promise<Photo> {
-    return {
-      id: p.id,
-      folderId: p.folderId,
-      fileName: p.fileName,
-      width: p.width,
-      height: p.height,
-      takenAt: p.takenAt?.toISOString() ?? null,
-      sizeBytes: Number(p.sizeBytes),
-      kind: p.kind,
-      ...(await photoUrls(this.storage, p.albumId, p.id)),
-    };
+    return { ...photoMetadata(p), ...(await photoUrls(this.storage, p.albumId, p.id)) };
   }
 
-  private async toStudioPhoto(p: StudioPhotoRow): Promise<StudioPhoto> {
+  private async toStudioPhoto(p: StudioPhotoRow, filesUnavailable: boolean): Promise<StudioPhoto> {
+    const urls = (id: string) => filesUnavailable
+      ? { thumbUrl: null, previewUrl: null }
+      : photoUrls(this.storage, p.albumId, id);
     const edited = p.pairedBy;
     return {
-      ...(await this.toPhoto(p)),
+      ...photoMetadata(p),
+      ...(await urls(p.id)),
       pickedBy: p.picks.map((x) => x.chooserId),
       commentCount: p._count.comments,
       edited: edited
-        ? { id: edited.id, fileName: edited.fileName, ...(await photoUrls(this.storage, p.albumId, edited.id)) }
+        ? { id: edited.id, fileName: edited.fileName, ...(await urls(edited.id)) }
         : null,
     };
   }
+}
+
+function photoMetadata(p: PhotoRow): Omit<Photo, 'thumbUrl' | 'previewUrl'> {
+  return {
+    id: p.id,
+    folderId: p.folderId,
+    fileName: p.fileName,
+    width: p.width,
+    height: p.height,
+    takenAt: p.takenAt?.toISOString() ?? null,
+    sizeBytes: Number(p.sizeBytes),
+    kind: p.kind,
+  };
+}
+
+function storageCleanup(album: Album): AlbumSummary['storageCleanup'] {
+  if (album.filesPurgedAt) return { state: 'purged', purgedAt: album.filesPurgedAt.toISOString() };
+  if (album.filesPurgeStartedAt) return { state: 'in-progress' };
+  if (!album.storageExpiresAt || !album.filesPurgeNoticeAt) return null;
+  const eligibleAt = Math.max(
+    Math.max(album.storageExpiresAt.getTime(), album.updatedAt.getTime()) + STORAGE_RETENTION_MS,
+    album.filesPurgeNoticeAt.getTime() + STORAGE_NOTICE_MS,
+  );
+  return eligibleAt <= Date.now() + STORAGE_NOTICE_MS
+    ? { state: 'scheduled', eligibleAt: new Date(eligibleAt).toISOString() }
+    : null;
 }
 
 function emptyStats(): AlbumStats {

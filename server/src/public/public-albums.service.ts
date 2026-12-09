@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { Chooser as ChooserDto, PublicAlbum } from '@proofing/shared';
+import type { Chooser as ChooserDto, PublicAlbum } from '@trap-anh/shared';
 import type { Chooser } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';

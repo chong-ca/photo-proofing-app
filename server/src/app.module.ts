@@ -7,10 +7,11 @@ import { AlbumsModule } from './albums/albums.module.js';
 import { PublicModule } from './public/public.module.js';
 import { StudioModule } from './studio/studio.module.js';
 import { AdminModule } from './admin/admin.module.js';
+import { BillingModule } from './billing/billing.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, StorageModule, AuthModule, AlbumsModule, PublicModule, StudioModule, AdminModule],
+  imports: [ConfigModule, PrismaModule, StorageModule, AuthModule, AlbumsModule, PublicModule, StudioModule, AdminModule, BillingModule],
   controllers: [HealthController],
 })
 export class AppModule {}

@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Comment, PublicAlbum, PublicPhoto } from '@proofing/shared';
+import type { Comment, PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 
 /**
  * Server giả trong bộ nhớ cho test giao diện khách: cùng URL, cùng mã lỗi với API thật

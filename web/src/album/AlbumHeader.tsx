@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';

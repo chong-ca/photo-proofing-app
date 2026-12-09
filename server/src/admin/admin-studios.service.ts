@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { z } from 'zod';
-import { startOfVnMonth, type AdminOverview, type AdminStudio, type updateAdminStudioRequestSchema } from '@proofing/shared';
+import { startOfVnMonth, type AdminOverview, type AdminStudio, type updateAdminStudioRequestSchema } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -23,19 +23,20 @@ export class AdminStudiosService {
   constructor(private readonly prisma: PrismaService) {}
 
   async overview(now: Date): Promise<AdminOverview> {
-    const [studioCount, suspendedStudioCount, newStudioCount, albumCount, photos] = await Promise.all([
+    const [studioCount, suspendedStudioCount, newStudioCount, albumCount, photoCount, photos] = await Promise.all([
       this.prisma.studio.count(),
       this.prisma.studio.count({ where: { suspendedAt: { not: null } } }),
       this.prisma.studio.count({ where: { createdAt: { gte: new Date(now.getTime() - NEW_STUDIO_WINDOW_MS) } } }),
       this.prisma.album.count(),
-      this.prisma.photo.aggregate({ _count: true, _sum: { sizeBytes: true } }),
+      this.prisma.photo.count(),
+      this.prisma.photo.aggregate({ where: { album: { filesPurgedAt: null } }, _sum: { sizeBytes: true } }),
     ]);
     return {
       studioCount,
       suspendedStudioCount,
       newStudioCount,
       albumCount,
-      photoCount: photos._count,
+      photoCount,
       storageBytes: Number(photos._sum.sizeBytes ?? 0n),
     };
   }
@@ -60,7 +61,7 @@ export class AdminStudiosService {
     }
     // Hạn chỉ có nghĩa khi studio có gói: gỡ gói thì gỡ luôn hạn.
     const planId = input.planId === undefined ? current.planId : input.planId;
-    if (planId === null) data.planExpiresAt = null;
+    if (planId === null && (input.planId !== undefined || input.planExpiresAt !== undefined)) data.planExpiresAt = null;
     // Khoá lại studio đang khoá giữ nguyên mốc cũ: gọi lặp không đổi kết quả.
     if (input.suspended !== undefined) data.suspendedAt = input.suspended ? (current.suspendedAt ?? now) : null;
 
@@ -87,7 +88,7 @@ export class AdminStudiosService {
                COUNT(DISTINCT a.id)::int AS "albumCount",
                (COUNT(DISTINCT a.id) FILTER (WHERE a.created_at >= ${monthStart}))::int AS "albumsThisMonth",
                COUNT(p.id)::int AS "photoCount",
-               COALESCE(SUM(p.size_bytes), 0)::float8 AS "storageBytes"
+               COALESCE(SUM(p.size_bytes) FILTER (WHERE a.files_purged_at IS NULL), 0)::float8 AS "storageBytes"
         FROM album a
         LEFT JOIN photo p ON p.album_id = a.id
         ${id ? Prisma.sql`WHERE a.studio_id = ${id}::uuid` : Prisma.empty}

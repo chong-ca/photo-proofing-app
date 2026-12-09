@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { loginRequestSchema, PASSWORD_MIN, registerRequestSchema, type SessionUser } from '@proofing/shared';
+import { loginRequestSchema, PASSWORD_MIN, registerRequestSchema, type SessionUser } from '@trap-anh/shared';
 import { meKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
-import { HeartIcon } from '../ui/icons';
+import { PRODUCT_MARK_URL, PRODUCT_NAME } from '../ui/product-brand';
 
 function useAfterAuth() {
   const qc = useQueryClient();
@@ -107,9 +107,10 @@ export function AuthShell({ title, children, footer }: { title: string; children
     <main className="flex min-h-dvh items-center justify-center bg-neutral-50 p-4">
       <div className="flex w-full max-w-sm flex-col gap-6 rounded-3xl bg-white p-8 shadow-xl shadow-neutral-900/5">
         <div className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-neutral-900 text-white" aria-hidden="true">
-            <HeartIcon filled width={22} height={22} className="text-rose-400" />
-          </div>
+          <Link to="/" className="mx-auto mb-4 flex w-fit items-center gap-2 rounded-lg font-semibold text-neutral-800">
+            <img src={PRODUCT_MARK_URL} width={36} height={36} alt="" />
+            {PRODUCT_NAME}
+          </Link>
           <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">{title}</h1>
         </div>
         {children}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { addMonths, endOfVnDay, vnDate, type CalendarDate } from '@proofing/shared';
+import { addMonths, endOfVnDay, vnDate, type CalendarDate } from '@trap-anh/shared';
 import { compareDates, formatVnDate, monthGrid, sameDate, WEEKDAY_LABELS } from './calendar';
 import { useEscapeLayer } from './escape-stack';
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from './icons';
@@ -15,13 +15,14 @@ interface DatePickerProps {
   hint?: string | undefined;
   error?: string | undefined;
   placeholder?: string;
+  disabled?: boolean;
 }
 
 /**
  * Chọn ngày bằng lịch thả xuống: chọn tháng/năm bằng dropdown, không chọn giờ.
  * Tự dựng thay vì <input type="date"> vì giao diện mỗi trình duyệt một kiểu và Safari cũ rất khó dùng.
  */
-export function DatePicker({ label, value, onChange, hint, error, placeholder = 'Chọn ngày' }: DatePickerProps) {
+export function DatePicker({ label, value, onChange, hint, error, placeholder = 'Chọn ngày', disabled = false }: DatePickerProps) {
   const labelId = useId();
   const popoverId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -66,6 +67,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
       <button
         ref={trigger}
         type="button"
+        disabled={disabled}
         aria-labelledby={labelId}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -81,7 +83,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
       {hint && !error && <span className="text-xs font-normal text-neutral-500">{hint}</span>}
       {error && <span className="text-xs font-normal text-red-600">{error}</span>}
 
-      {open && (
+      {open && !disabled && (
         <div
           id={popoverId}
           role="dialog"

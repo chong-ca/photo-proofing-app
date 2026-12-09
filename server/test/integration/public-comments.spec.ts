@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Comment, PublicAlbum } from '@proofing/shared';
+import type { Comment, PublicAlbum } from '@trap-anh/shared';
 import { createSentAlbum, createTestApp, guest, registerStudio, type SentAlbum, type TestApp } from '../app.js';
 
 let t: TestApp;

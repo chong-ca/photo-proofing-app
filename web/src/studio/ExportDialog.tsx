@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AlbumDetail, Comment } from '@proofing/shared';
+import type { AlbumDetail, Comment } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { useToast } from '../ui/toast';

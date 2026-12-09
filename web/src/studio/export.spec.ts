@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AlbumDetail, Comment, StudioPhoto } from '@proofing/shared';
+import type { AlbumDetail, Comment, StudioPhoto } from '@trap-anh/shared';
 import { buildExportRows, lightroomFilter, plainList, toCsv } from './export';
 
 const photo = (id: string, fileName: string, over: Partial<StudioPhoto> = {}): StudioPhoto => ({

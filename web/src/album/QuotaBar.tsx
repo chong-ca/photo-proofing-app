@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { HeartIcon, WarningIcon } from '../ui/icons';

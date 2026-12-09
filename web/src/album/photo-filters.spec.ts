@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PublicPhoto } from '@proofing/shared';
+import type { PublicPhoto } from '@trap-anh/shared';
 import { applyPhotoQuery, DEFAULT_QUERY } from './photo-filters';
 
 function photo(id: string, over: Partial<PublicPhoto> = {}): PublicPhoto {

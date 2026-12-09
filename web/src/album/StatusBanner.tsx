@@ -1,4 +1,4 @@
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import { useNow } from '../ui/use-now';
 import { formatDateTime, remainingUntil } from './deadline';
 

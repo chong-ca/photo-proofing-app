@@ -1,5 +1,5 @@
 {
-  "name": "photo-proofing-app",
+  "name": "trap-anh",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,19 +13,20 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "npm run build -w @proofing/shared && npm run build -w @proofing/server && npm run build -w @proofing/web",
-    "build:shared": "npm run build -w @proofing/shared",
-    "dev:server": "npm run build:shared && npm run dev -w @proofing/server",
-    "dev:web": "npm run build:shared && npm run dev -w @proofing/web",
+    "build": "npm run build -w @trap-anh/shared && npm run build -w @trap-anh/server && npm run build -w @trap-anh/web",
+    "build:shared": "npm run build -w @trap-anh/shared",
+    "start:render": "npm run db:deploy && npm run db:seed:platform -w @trap-anh/server && npm run start:prod -w @trap-anh/server",
+    "dev:server": "npm run build:shared && npm run dev -w @trap-anh/server",
+    "dev:web": "npm run build:shared && npm run dev -w @trap-anh/web",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
     "lint": "eslint . --max-warnings 0",
     "test": "npm run build:shared && npm run test --workspaces --if-present",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "db:migrate": "npm run db:migrate -w @proofing/server",
-    "db:deploy": "npm run db:deploy -w @proofing/server",
-    "db:seed": "npm run db:seed -w @proofing/server",
-    "test:e2e": "npm run build:shared && npm run test:e2e -w @proofing/e2e"
+    "db:migrate": "npm run db:migrate -w @trap-anh/server",
+    "db:deploy": "npm run db:deploy -w @trap-anh/server",
+    "db:seed": "npm run db:seed -w @trap-anh/server",
+    "test:e2e": "npm run build:shared && npm run test:e2e -w @trap-anh/e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

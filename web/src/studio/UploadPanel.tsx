@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ALLOWED_IMAGE_TYPES, type AlbumDetail } from '@proofing/shared';
+import { ALLOWED_IMAGE_TYPES, type AlbumDetail } from '@trap-anh/shared';
 import { albumKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';

@@ -8,7 +8,7 @@ import {
   type CreatePlanRequest,
   type UpdateAdminStudioRequest,
   type UpdatePlanRequest,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { api } from './http';
 
 const studioList = { parse: (data: unknown) => adminStudioSchema.array().parse(data) };

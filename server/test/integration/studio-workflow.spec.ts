@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioSettings, TagPresets } from '@proofing/shared';
+import type { AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioSettings, TagPresets } from '@trap-anh/shared';
 import { editedPrefix } from '../../src/storage/storage-keys.js';
 import {
   createSentAlbum,

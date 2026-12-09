@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import type { AlbumDetail, PublicAlbum } from '@proofing/shared';
+import type { AlbumDetail, PublicAlbum } from '@trap-anh/shared';
 import { createSentAlbum, createTestApp, guest, registerStudio, type TestApp } from '../app.js';
 
 let t: TestApp;

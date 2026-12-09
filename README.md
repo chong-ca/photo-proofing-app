@@ -1,6 +1,6 @@
-# Photo Proofing App
+# Tráp Ảnh
 
-Gửi ảnh cho khách chọn online: chọn theo quota, chốt, góp ý, giao ảnh, lưu trữ.
+Tráp Ảnh giúp studio gửi album qua một đường link để khách chọn ảnh, góp ý và nhận ảnh. Studio đặt số ảnh khách được chọn, nhận danh sách đã chốt và quản lý thời hạn lưu trữ.
 
 ## Cấu trúc
 - `packages/shared`: zod schema dùng chung web và server
@@ -17,6 +17,48 @@ npm run dev:server
 npm run dev:web           # http://localhost:4101
 ```
 
+## Deploy thử trên Render Free
+
+Tạo project PostgreSQL trên Neon và bucket Standard riêng tư trên Cloudflare R2. Tạo khóa R2 có quyền đọc và ghi cho bucket.
+
+Trên Render, tạo **Web Service** từ repo GitHub private. Chọn **Node**, **Singapore** và **Free**, rồi để trống **Root Directory**.
+
+| Cài đặt | Giá trị |
+| --- | --- |
+| Build Command | `npm ci --include=dev && npm run build` |
+| Start Command | `npm run start:render` |
+| Health Check Path | `/api/health` |
+
+Thêm các biến sau trong phần **Environment** của Render.
+
+```dotenv
+NODE_ENV=production
+NODE_VERSION=22.22.0
+DATABASE_URL=<chuỗi kết nối trực tiếp từ Neon>
+JWT_SECRET=<tạo bằng openssl rand -base64 48>
+S3_ENDPOINT=<S3 API endpoint của R2, không kèm tên bucket>
+S3_REGION=auto
+S3_BUCKET=<tên bucket R2>
+S3_ACCESS_KEY_ID=<Access Key ID của R2>
+S3_SECRET_ACCESS_KEY=<Secret Access Key của R2>
+```
+
+Lệnh khởi động áp dụng migration, khởi tạo các gói mặc định khi chưa có gói nào, rồi phục vụ web và API chung một địa chỉ. Để tạo super admin `admin@proofing.local`, thêm `SEED_ADMIN_PASSWORD` cho lần deploy đầu và gỡ biến đó sau khi đăng nhập được tại `/admin/login`.
+
+Trong **Settings → CORS Policy** của bucket R2, thêm cấu hình sau với địa chỉ web thật của Render.
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://ten-app.onrender.com"],
+    "AllowedMethods": ["GET", "PUT"],
+    "AllowedHeaders": ["Content-Type"]
+  }
+]
+```
+
+Mở `/api/health` để kiểm tra API, sau đó tạo một studio và album thử để kiểm tra tải ảnh lên, mở link khách và tải ảnh gốc. Render Free tạm ngủ khi vắng truy cập, nên lần mở đầu có thể chậm và tác vụ dọn ảnh có thể chạy trễ.
+
 ## Gate trước khi báo xong
 ```bash
 npm run typecheck && npm run lint && npm test && npm run build
@@ -29,6 +71,6 @@ npm run test:e2e          # tự build và bật server riêng: API :4200, web :
 ```
 - Dùng DB riêng `<tên DB dev>_e2e` (hoặc `E2E_DATABASE_URL`, tên phải kết thúc `_e2e`) và bucket `proofing-e2e`,
   không đụng dữ liệu dev. Chạy song song với `dev:server`/`dev:web` được.
-- Lần đầu trên máy mới: `npm exec -w @proofing/e2e -- playwright install chromium`.
+- Lần đầu trên máy mới: `npm exec -w @trap-anh/e2e -- playwright install chromium`.
 - Không nằm trong `npm test` vì cần trình duyệt và mất khoảng 1 phút.
 - Test fail thì xem `e2e/playwright-report/` (có trace, ảnh chụp lúc lỗi).

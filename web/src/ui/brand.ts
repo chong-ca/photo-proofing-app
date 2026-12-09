@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 
-export const DEFAULT_PRIMARY = '#171717';
+export const DEFAULT_PRIMARY = '#a51e33';
 
 /** Màu gợi ý trong Cài đặt: đều đủ tương phản trên nền trắng. */
 export const PRIMARY_PRESETS = [
+  { hex: DEFAULT_PRIMARY, name: 'Đỏ son (mặc định)' },
   { hex: '#171717', name: 'Đen' },
   { hex: '#e11d48', name: 'Hồng đậm' },
   { hex: '#c2410c', name: 'Cam đất' },

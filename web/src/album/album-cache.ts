@@ -1,4 +1,4 @@
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 
 /** Cập nhật lạc quan: ghi lượt chọn/bỏ của `meId` vào bản album đang hiển thị, trước khi server trả lời. */
 export function withPick(album: PublicAlbum, photoId: string, meId: string, picked: boolean): PublicAlbum {

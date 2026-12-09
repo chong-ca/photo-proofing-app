@@ -7,7 +7,7 @@ import {
   updateStudioRequestSchema,
   type PresignLogoRequest,
   type StudioSettings,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { meKey, settingsKey, studioApi, tagPresetsKey } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';

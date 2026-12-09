@@ -9,7 +9,7 @@ import {
   type SessionUser,
   type StudioSettings,
   type TagPresets,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { CurrentUser, SessionGuard } from '../auth/session.guard.js';
 import { StudioService } from './studio.service.js';

@@ -235,7 +235,7 @@ async function renderSampleJpeg(i: number): Promise<Buffer> {
 export async function seedPlatform(prisma: PrismaClient, adminPassword?: string): Promise<void> {
   const passwordHash = adminPassword ? await hashSecret(adminPassword) : null;
   await prisma.$transaction(async (tx) => {
-    if ((await tx.plan.count()) === 0) await tx.plan.createMany({ data: SEED_PLANS });
+    if ((await tx.plan.count()) === 0) await tx.plan.createMany({ data: SEED_PLANS, skipDuplicates: true });
     if (passwordHash) {
       await tx.platformAdmin.upsert({
         where: { email: SEED_ADMIN_EMAIL },
@@ -253,15 +253,22 @@ async function main(): Promise<void> {
   // Khởi tạo tay thay vì qua Nest DI: seed chạy bằng tsx (esbuild), không emit decorator
   // metadata nên Nest không resolve được dependency.
   const prisma = new PrismaService();
-  const storage = new StorageService(loadEnv());
-  const ingestion = new PhotoIngestService(prisma, storage);
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
   try {
+    if (process.argv.includes('--platform-only')) {
+      await seedPlatform(prisma, adminPassword);
+      if (adminPassword) console.log(`Super admin: ${SEED_ADMIN_EMAIL}, đăng nhập ở /admin`);
+      return;
+    }
+
+    const storage = new StorageService(loadEnv());
+    const ingestion = new PhotoIngestService(prisma, storage);
     await storage.ensureBucket([`http://localhost:${process.env.WEB_PORT ?? 4101}`]);
     const sampleDir = fileURLToPath(new URL('../../sample_albums', import.meta.url));
     const { publicToken, sample } = await seed({ prisma, storage, ingestion }, process.env.SEED_OWNER_PASSWORD, { sampleDir });
-    await seedPlatform(prisma, process.env.SEED_ADMIN_PASSWORD);
+    await seedPlatform(prisma, adminPassword);
     console.log(`Seed xong. Đăng nhập: ${SEED_OWNER_EMAIL}. Link khách: /a/${publicToken}`);
-    if (process.env.SEED_ADMIN_PASSWORD) console.log(`Super admin: ${SEED_ADMIN_EMAIL}, đăng nhập ở /admin`);
+    if (adminPassword) console.log(`Super admin: ${SEED_ADMIN_EMAIL}, đăng nhập ở /admin`);
     if (sample) console.log(`Album mẫu ảnh thật: /a/${sample.publicToken}`);
   } finally {
     await prisma.$disconnect();

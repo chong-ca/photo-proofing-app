@@ -4,6 +4,7 @@ import { adminApi, adminMeKey } from '../api/admin';
 import { ApiError } from '../api/http';
 import { FullScreenMessage } from '../NotFoundPage';
 import { btn } from '../ui/button';
+import { PRODUCT_MARK_URL, PRODUCT_NAME } from '../ui/product-brand';
 
 export function AdminLayout() {
   const navigate = useNavigate();
@@ -40,8 +41,9 @@ export function AdminLayout() {
       <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-white/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5">
           <span className="flex items-center gap-2">
+            <img src={PRODUCT_MARK_URL} width={28} height={28} alt="" />
+            <span className="font-semibold tracking-tight text-neutral-900">{PRODUCT_NAME}</span>
             <span className="rounded-full bg-neutral-900 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-white">Admin</span>
-            <span className="hidden font-semibold tracking-tight text-neutral-900 sm:inline">Photo Proofing</span>
           </span>
           <nav aria-label="Quản trị" className="flex gap-0.5 rounded-full bg-neutral-100 p-1">
             <NavLink to="/admin" end className={navClass}>
@@ -52,6 +54,9 @@ export function AdminLayout() {
             </NavLink>
             <NavLink to="/admin/plans" className={navClass}>
               Gói
+            </NavLink>
+            <NavLink to="/admin/payments" className={navClass}>
+              Thanh toán
             </NavLink>
           </nav>
           <span className="ml-auto hidden truncate text-sm text-neutral-500 md:inline">{me.data.email}</span>

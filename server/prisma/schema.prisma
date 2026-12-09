@@ -55,6 +55,7 @@ model Studio {
   users      User[]
   albums     Album[]
   tagPresets TagPreset[]
+  payments   BankTransferOrder[]
 
   @@index([planId])
 
@@ -88,6 +89,9 @@ model Album {
   quota             Int?
   selectionDeadline DateTime?   @map("selection_deadline") @db.Timestamptz(3)
   storageExpiresAt  DateTime?   @map("storage_expires_at") @db.Timestamptz(3)
+  filesPurgeNoticeAt  DateTime? @map("files_purge_notice_at") @db.Timestamptz(3)
+  filesPurgeStartedAt DateTime? @map("files_purge_started_at") @db.Timestamptz(3)
+  filesPurgedAt       DateTime? @map("files_purged_at") @db.Timestamptz(3)
   pinHash           String?     @map("pin_hash")
   // PIN 4–6 số hash cũng dò ra nhanh, nên lưu bản đọc được để studio xem lại gửi khách.
   // null khi album không có PIN hoặc PIN đặt trước khi có cột này (chỉ còn hash).
@@ -254,6 +258,7 @@ model Plan {
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   studios Studio[]
+  payments BankTransferOrder[]
 
   @@map("plan")
 }
@@ -266,4 +271,45 @@ model PlatformAdmin {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("platform_admin")
+}
+
+enum BankTransferStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model BankTransferSettings {
+  id            Int    @id @default(1)
+  bankName      String @map("bank_name")
+  accountNumber String @map("account_number")
+  accountHolder String @map("account_holder")
+
+  @@map("bank_transfer_settings")
+}
+
+model BankTransferOrder {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  studioId          String             @map("studio_id") @db.Uuid
+  planId            String             @map("plan_id") @db.Uuid
+  planName          String             @map("plan_name")
+  amountVnd         Int                @map("amount_vnd")
+  reference         String             @unique
+  bankName          String             @map("bank_name")
+  accountNumber     String             @map("account_number")
+  accountHolder     String             @map("account_holder")
+  status            BankTransferStatus @default(PENDING)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  reviewerEmail     String?            @map("reviewer_email")
+  rejectionReason   String?            @map("rejection_reason")
+  activatedUntil    DateTime?          @map("activated_until") @db.Timestamptz(3)
+
+  studio Studio @relation(fields: [studioId], references: [id], onDelete: Restrict)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([studioId, createdAt])
+  @@index([planId])
+  @@index([status, createdAt])
+  @@map("bank_transfer_order")
 }

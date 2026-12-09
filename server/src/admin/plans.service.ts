@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { z } from 'zod';
-import type { createPlanRequestSchema, Plan, PublicPlan, updatePlanRequestSchema } from '@proofing/shared';
+import type { createPlanRequestSchema, Plan, PublicPlan, updatePlanRequestSchema } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -75,9 +75,8 @@ export class PlansService {
     try {
       await this.prisma.plan.delete({ where: { id } });
     } catch (err) {
-      // Studio vừa được gán gói này giữa lúc kiểm và lúc xoá: khoá ngoại Restrict chặn lại.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
-        throw new ConflictException('Còn studio đang dùng gói này');
+        throw new ConflictException('Gói đang được studio sử dụng hoặc đã có giao dịch. Có thể ngừng bán bằng cách tắt gói.');
       }
       throw err;
     }

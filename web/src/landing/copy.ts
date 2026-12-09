@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from '../ui/product-brand';
+
 export type Lang = 'vi' | 'en';
 
 interface TitledText {
@@ -9,11 +11,15 @@ export interface LandingCopy {
   /** Tiêu đề tab trình duyệt. */
   pageTitle: string;
   nav: { features: string; how: string; pricing: string; faq: string; login: string; register: string; switchLabel: string };
-  hero: { badge: string; title: string; subtitle: string; primaryCta: string; secondaryCta: string; note: string };
-  demo: { albumTitle: string; hint: string; picked: (count: number) => string; pick: (n: number) => string; unpick: (n: number) => string };
+  hero: { badge: string; titleLead: string; titleAccent: string; subtitle: string; primaryCta: string; secondaryCta: string; note: string };
+  demo: {
+    albumTitle: string; preview: string; hint: string; submit: string; chooseAgain: string;
+    submitted: (count: number) => string; picked: (count: number) => string;
+    pick: (n: number) => string; unpick: (n: number) => string;
+  };
   compare: { title: string; oldTitle: string; oldItems: string[]; newTitle: string; newItems: string[] };
   how: { title: string; steps: TitledText[] };
-  features: { title: string; subtitle: string; items: TitledText[] };
+  features: { title: string; subtitle: string; sampleNote: string; items: TitledText[] };
   brand: { title: string; body: string; points: string[] };
   pricing: {
     title: string;
@@ -31,7 +37,7 @@ export interface LandingCopy {
 }
 
 const vi: LandingCopy = {
-  pageTitle: 'Photo Proofing – Gửi ảnh cho khách chọn, gọn trong một đường link',
+  pageTitle: `${PRODUCT_NAME} – Gửi ảnh cho khách chọn, gọn trong một đường link`,
   nav: {
     features: 'Tính năng',
     how: 'Cách dùng',
@@ -43,16 +49,21 @@ const vi: LandingCopy = {
   },
   hero: {
     badge: 'Dành cho studio và nhiếp ảnh gia',
-    title: 'Khách chọn ảnh bằng một lần thả tim',
+    titleLead: 'Khách chọn ảnh bằng một lần',
+    titleAccent: 'thả tim',
     subtitle:
-      'Tải ảnh lên, gửi một đường link. Khách mở trên điện thoại, thả tim tấm muốn sửa và ghi chú ngay trên từng ảnh. Bạn nhận danh sách đã chốt, không còn dò tên file qua tin nhắn.',
+      'Gửi một đường link để khách chọn ảnh và góp ý. Studio nhận ngay danh sách ảnh đã chốt.',
     primaryCta: 'Tạo tài khoản studio',
     secondaryCta: 'Xem cách hoạt động',
     note: 'Bắt đầu miễn phí · Khách không cần tạo tài khoản',
   },
   demo: {
     albumTitle: 'Cưới Minh & Lan',
-    hint: 'Thử bấm vào tim',
+    preview: 'Album mẫu',
+    hint: 'Chạm vào ảnh để chọn thử.',
+    submit: 'Chốt gửi ảnh',
+    chooseAgain: 'Chọn lại',
+    submitted: (count) => `Đã chốt ${count} ảnh trong album mẫu.`,
     picked: (count) => `Đã chọn ${count} ảnh`,
     pick: (n) => `Chọn ảnh ${n}`,
     unpick: (n) => `Bỏ chọn ảnh ${n}`,
@@ -61,30 +72,31 @@ const vi: LandingCopy = {
     title: 'Bớt một vòng nhắn tin qua lại',
     oldTitle: 'Cách cũ: thư mục chia sẻ và tin nhắn',
     oldItems: [
-      'Khách gõ lại từng tên file, dễ sót và dễ nhầm',
-      'Yêu cầu chỉnh sửa nằm rải rác trong nhiều cuộc trò chuyện',
-      'Khách chọn quá số ảnh trong gói mà không ai hay',
-      'Đã chốt rồi vẫn đổi ý, không biết bản nào là cuối',
+      'Gõ từng tên file',
+      'Góp ý rải rác trong tin nhắn',
+      'Khó kiểm soát số ảnh trong gói',
+      'Dễ nhầm danh sách đã chốt',
     ],
-    newTitle: 'Với Photo Proofing',
+    newTitle: `Với ${PRODUCT_NAME}`,
     newItems: [
-      'Khách thả tim, bạn nhận đúng danh sách tên file',
-      'Góp ý gắn vào từng tấm ảnh, kèm nhãn chỉnh sửa có sẵn',
-      'Đặt số ảnh được chọn, hệ thống tự nhắc khi vượt',
-      'Khách chốt là album khoá, chỉ bạn mở lại được',
+      'Thả tim để có danh sách tên file',
+      'Góp ý ngay trên từng ảnh',
+      'Bộ đếm nhắc khi chọn quá gói',
+      'Khoá danh sách sau khi chốt',
     ],
   },
   how: {
     title: 'Ba bước, từ buổi chụp tới danh sách ảnh cần sửa',
     steps: [
-      { title: 'Tạo album và tải ảnh', body: 'Đặt số ảnh được chọn, hạn chọn và mã PIN nếu cần. Ảnh tải thẳng từ máy tính, chia theo thư mục.' },
-      { title: 'Gửi link cho khách', body: 'Khách mở link trên điện thoại hay máy tính, nhập tên là xem được. Nhiều người trong gia đình cùng chọn một album.' },
-      { title: 'Nhận danh sách đã chốt', body: 'Xem ai chọn tấm nào, đọc góp ý, xuất danh sách tên file để lọc trong Lightroom rồi giao ảnh đã sửa.' },
+      { title: 'Tạo album và tải ảnh', body: 'Tải ảnh từ máy tính và đặt số tấm khách được chọn.' },
+      { title: 'Gửi link cho khách', body: 'Khách mở album trên điện thoại, thả tim và góp ý.' },
+      { title: 'Nhận danh sách đã chốt', body: 'Xuất tên file để lọc trong Lightroom và bắt đầu chỉnh.' },
     ],
   },
   features: {
     title: 'Đủ cho cả quy trình chọn ảnh',
     subtitle: 'Mỗi tính năng sinh ra từ một việc studio vẫn phải làm tay mỗi ngày.',
+    sampleNote: 'Tấm này giữ màu tự nhiên nhé!',
     items: [
       { title: 'Thả tim để chọn', body: 'Chạm đúp hoặc bấm tim. Bộ đếm cho khách biết đã chọn bao nhiêu trên số ảnh trong gói.' },
       { title: 'Góp ý trên từng ảnh', body: 'Khách viết ghi chú hoặc chọn nhãn như "Làm mịn da", "Xoá phông". Bạn trả lời ngay trong ảnh đó.' },
@@ -129,7 +141,7 @@ const vi: LandingCopy = {
 };
 
 const en: LandingCopy = {
-  pageTitle: 'Photo Proofing – Client photo selection in a single link',
+  pageTitle: `${PRODUCT_NAME} – Client photo selection in a single link`,
   nav: {
     features: 'Features',
     how: 'How it works',
@@ -141,16 +153,21 @@ const en: LandingCopy = {
   },
   hero: {
     badge: 'For studios and photographers',
-    title: 'Clients pick their photos with a heart',
+    titleLead: 'Clients pick their photos',
+    titleAccent: 'with a heart',
     subtitle:
-      'Upload the shoot and send one link. Clients open it on their phone, heart the photos they want retouched and leave notes on each one. You get a final list instead of filenames scattered across chats.',
+      'Send one link for clients to choose photos and leave feedback. Your studio gets the final selection in one place.',
     primaryCta: 'Create a studio account',
     secondaryCta: 'See how it works',
     note: 'Free to start · Clients never need an account',
   },
   demo: {
     albumTitle: 'Minh & Lan Wedding',
-    hint: 'Try tapping a heart',
+    preview: 'Sample album',
+    hint: 'Tap a photo to try it.',
+    submit: 'Submit selection',
+    chooseAgain: 'Edit selection',
+    submitted: (count) => count === 1 ? '1 photo confirmed in this demo.' : `${count} photos confirmed in this demo.`,
     picked: (count) => (count === 1 ? '1 photo selected' : `${count} photos selected`),
     pick: (n) => `Select photo ${n}`,
     unpick: (n) => `Unselect photo ${n}`,
@@ -159,30 +176,31 @@ const en: LandingCopy = {
     title: 'Skip the back-and-forth',
     oldTitle: 'The old way: shared folders and chat',
     oldItems: [
-      'Clients retype filenames one by one, with typos and gaps',
-      'Retouch requests end up buried in several chat threads',
-      'Clients go over their package and nobody notices',
-      'Selections keep changing after they were "final"',
+      'Retype each filename',
+      'Find notes across chat threads',
+      'Track package limits by hand',
+      'Guess which selection is final',
     ],
-    newTitle: 'With Photo Proofing',
+    newTitle: `With ${PRODUCT_NAME}`,
     newItems: [
-      'Clients tap a heart and you get the exact filenames',
-      'Feedback lives on each photo, with ready-made retouch tags',
-      'Set a selection limit and the app flags anything over it',
-      'Once a client submits, the album locks until you reopen it',
+      'Tap hearts to collect filenames',
+      'Leave notes on each photo',
+      'Show when a client goes over their limit',
+      'Lock the selection after submission',
     ],
   },
   how: {
     title: 'Three steps from shoot to retouch list',
     steps: [
-      { title: 'Create an album and upload', body: 'Set the selection limit, a deadline and an optional PIN. Upload straight from your computer and organise by folder.' },
-      { title: 'Send the link', body: 'Clients open it on any phone or laptop and enter their name to start. A whole family can choose in the same album.' },
-      { title: 'Collect the final list', body: 'See who picked what, read the notes, export the filenames to filter in Lightroom, then deliver the edits.' },
+      { title: 'Create an album and upload', body: 'Upload photos from your computer and set a selection limit.' },
+      { title: 'Send the link', body: 'Clients open the gallery on their phone, tap hearts and leave notes.' },
+      { title: 'Collect the final list', body: 'Export filenames to filter in Lightroom and start editing.' },
     ],
   },
   features: {
     title: 'Everything the proofing round needs',
     subtitle: 'Each feature replaces something studios still do by hand.',
+    sampleNote: 'Please keep the natural colours in this one!',
     items: [
       { title: 'Heart to select', body: 'Double-tap or hit the heart. A counter shows clients how many they have picked out of their package.' },
       { title: 'Notes on every photo', body: 'Clients write a note or pick tags like "Smooth skin" or "Blur background". You reply right on that photo.' },

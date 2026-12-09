@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import type { PublicAlbum } from '@proofing/shared';
+import type { PublicAlbum } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { HeartIcon } from '../ui/icons';
+import { PRODUCT_NAME } from '../ui/product-brand';
 import { NameForm } from './NameForm';
 
 const storageKey = (token: string) => `proofing:welcomed:${token}`;
@@ -40,7 +41,11 @@ export function useWelcome(token: string, album: PublicAlbum): WelcomeState {
 export function WelcomeDialog({ token, album, state }: { token: string; album: PublicAlbum; state: WelcomeState }) {
   const quotaText = album.quota === null ? 'bao nhiêu ảnh tuỳ thích' : `tối đa ${album.quota} ảnh`;
   return (
-    <Dialog open={state.open} title={`Chào mừng đến album “${album.title}”`} onClose={state.dismiss}>
+    <Dialog open={state.open} title={`Chào mừng đến ${PRODUCT_NAME}`} onClose={state.dismiss}>
+      <p className="mb-4 text-sm text-neutral-700">
+        <span className="font-semibold">{album.studio.name}</span> gửi bạn album{' '}
+        <span className="font-semibold">“{album.title}”</span> để xem và chọn ảnh.
+      </p>
       <ol className="mb-5 flex flex-col gap-3 text-sm text-neutral-700">
         <Step n={1}>
           Thả tim <HeartIcon filled width={14} height={14} className="inline -mt-0.5 text-rose-500" /> ở góc ảnh (hoặc chạm

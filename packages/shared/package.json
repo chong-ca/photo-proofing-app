@@ -1,5 +1,5 @@
 {
-  "name": "@proofing/shared",
+  "name": "@trap-anh/shared",
   "version": "0.1.0",
   "private": true,
   "description": "Zod schema dùng chung cho web và server: một nguồn sự thật cho mọi shape đi qua API",

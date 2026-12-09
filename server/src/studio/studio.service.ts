@@ -9,7 +9,7 @@ import {
   type StudioSettings,
   type TagPresets,
   type updateStudioRequestSchema,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { Prisma } from '../generated/prisma/client.js';

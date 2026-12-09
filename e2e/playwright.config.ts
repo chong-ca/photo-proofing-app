@@ -45,7 +45,7 @@ export default defineConfig({
     {
       // Chỉ migrate deploy (tạo DB nếu chưa có), không reset: mỗi test tự tạo studio riêng
       // và tự xoá album khi xong, nên dữ liệu các lần chạy không giẫm lên nhau.
-      command: 'npm run db:deploy -w @proofing/server && npm run build -w @proofing/server && node server/dist/main.js',
+      command: 'npm run db:deploy -w @trap-anh/server && npm run build -w @trap-anh/server && node server/dist/main.js',
       cwd: root,
       env,
       url: `http://localhost:${API_PORT}/api/health`,
@@ -53,7 +53,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: 'npm run dev -w @proofing/web',
+      command: 'npm run dev -w @trap-anh/web',
       cwd: root,
       env: { API_PORT: String(API_PORT), WEB_PORT: String(WEB_PORT) },
       url: BASE_URL,

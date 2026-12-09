@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { COMMENT_BODY_MAX, type AlbumDetail, type Comment } from '@proofing/shared';
+import { COMMENT_BODY_MAX, type AlbumDetail, type Comment } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { BeforeAfter } from '../ui/BeforeAfter';
@@ -13,6 +13,7 @@ import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { DrawingLayer } from '../album/DrawingLayer';
+import { STORAGE_CLEANUP_LABEL } from './status';
 
 interface ViewerProps {
   album: AlbumDetail;
@@ -54,13 +55,15 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
   const nextId = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
-  const showCompare = photo?.edited != null && compare;
+  const hasPreview = Boolean(photo?.previewUrl);
+  const editedPreview = photo?.edited?.previewUrl;
+  const showCompare = Boolean(editedPreview) && compare;
 
   // Đang so sánh thì kéo ngang là kéo thanh so sánh, không phải phóng hay chuyển ảnh.
   const zoom = useZoomPan({
     stageRef,
     imageRef,
-    zoomable: !showCompare,
+    zoomable: hasPreview && !showCompare,
     swipeable: !showCompare,
     onSwipeEnd: (dx) => {
       if (dx > SWIPE_PX && prevId) onNavigate(prevId);
@@ -134,7 +137,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
   return (
     <div role="dialog" aria-label={`Ảnh ${photo.fileName}`} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row">
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={showCompare ? undefined : zoom} />
+        <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={hasPreview && !showCompare ? zoom : undefined} />
 
         <div
           ref={stageRef}
@@ -143,9 +146,9 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
           }`}
           {...zoom.stageHandlers}
         >
-          {showCompare && photo.edited ? (
-            <BeforeAfter before={photo.previewUrl} after={photo.edited.previewUrl} alt={photo.fileName} className={imageMaxH} />
-          ) : (
+          {photo.previewUrl && showCompare && editedPreview ? (
+            <BeforeAfter before={photo.previewUrl} after={editedPreview} alt={photo.fileName} className={imageMaxH} />
+          ) : photo.previewUrl ? (
             <ZoomLayer zoom={zoom} imageRef={imageRef}>
               <img
                 src={photo.previewUrl}
@@ -157,6 +160,10 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
               />
               {shown?.drawing && <DrawingLayer strokes={shown.drawing} />}
             </ZoomLayer>
+          ) : (
+            <p className="px-10 text-center text-sm text-white/75">
+              {album.storageCleanup ? STORAGE_CLEANUP_LABEL[album.storageCleanup.state] : 'Ảnh không còn trong kho'}
+            </p>
           )}
           <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} />
         </div>
@@ -171,7 +178,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
             <HeartIcon filled={pickedNames.length > 0} width={28} height={28} />
             {pickedNames.length > 0 && <span className="text-sm font-medium tabular-nums text-white">{pickedNames.length}</span>}
           </span>
-          {photo.edited && (
+          {editedPreview && (
             <button
               type="button"
               aria-label="So sánh trước/sau"
@@ -198,7 +205,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
             type="button"
             aria-label={isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
             title={isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
-            disabled={isCover || setCover.isPending}
+            disabled={!hasPreview || isCover || setCover.isPending}
             onClick={() => setCover.mutate()}
             className={`${barIcon} text-white hover:bg-white/10 disabled:hover:bg-transparent ${isCover ? 'text-emerald-400' : ''}`}
           >
@@ -228,11 +235,11 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
                   comment={c}
                   now={now}
                   drawingShown={shown?.id === c.id}
-                  onToggleDrawing={() => {
+                  onToggleDrawing={hasPreview ? () => {
                     // Nét vẽ của khách nằm trên ảnh gốc, nên tắt so sánh để thấy đúng chỗ.
                     setCompare(false);
                     setShown(shown?.id === c.id ? null : c);
-                  }}
+                  } : undefined}
                   onDelete={c.mine ? () => removeComment.mutate(c.id) : undefined}
                   deleting={removeComment.isPending}
                 />

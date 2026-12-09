@@ -1,4 +1,4 @@
-import type { PublicPhoto } from '@proofing/shared';
+import type { PublicPhoto } from '@trap-anh/shared';
 
 export type PickFilter = 'all' | 'picked' | 'mine' | 'unpicked' | 'commented';
 export type SortOrder = 'taken' | 'name';

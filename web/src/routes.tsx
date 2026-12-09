@@ -8,11 +8,13 @@ import { PipelinePage } from './studio/PipelinePage';
 import { NewAlbumPage } from './studio/AlbumForm';
 import { AlbumDetailPage } from './studio/AlbumDetailPage';
 import { SettingsPage } from './studio/SettingsPage';
+import { BillingPage } from './studio/BillingPage';
 import { AdminLayout } from './admin/AdminLayout';
 import { AdminLoginPage } from './admin/AdminLoginPage';
 import { OverviewPage } from './admin/OverviewPage';
 import { StudiosPage } from './admin/StudiosPage';
 import { PlansPage } from './admin/PlansPage';
+import { PaymentsPage } from './admin/PaymentsPage';
 import { LandingPage } from './landing/LandingPage';
 
 export const routes: RouteObject[] = [
@@ -30,6 +32,7 @@ export const routes: RouteObject[] = [
       { path: 'albums/new', element: <NewAlbumPage /> },
       { path: 'albums/:albumId', element: <AlbumDetailPage /> },
       { path: 'settings', element: <SettingsPage /> },
+      { path: 'billing', element: <BillingPage /> },
     ],
   },
   { path: '/admin/login', element: <AdminLoginPage /> },
@@ -40,6 +43,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <OverviewPage /> },
       { path: 'studios', element: <StudiosPage /> },
       { path: 'plans', element: <PlansPage /> },
+      { path: 'payments', element: <PaymentsPage /> },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

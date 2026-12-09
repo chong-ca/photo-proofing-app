@@ -1,4 +1,4 @@
-import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from '@proofing/shared';
+import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
 
 export type UploadStatus = 'queued' | 'uploading' | 'done' | 'error';

@@ -7,7 +7,7 @@ import {
   type AdminOverview,
   type AdminStudio,
   type Plan,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { AdminGuard } from './admin.guard.js';
 import { AdminStudiosService } from './admin-studios.service.js';

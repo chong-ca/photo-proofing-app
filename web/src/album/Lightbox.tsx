@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@proofing/shared';
+import { DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { useEscapeLayer } from '../ui/escape-stack';
-import { HeartBurst } from '../ui/HeartBurst';
+import { FlyingHeart } from '../ui/FlyingHeart';
 import { ChatIcon, DownloadIcon, HeartIcon, PencilIcon } from '../ui/icons';
 import { isControl, SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
@@ -43,7 +43,6 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const lastLikeAt = useRef(Number.NEGATIVE_INFINITY);
   const [burst, setBurst] = useState(0);
-  const [pickBurst, setPickBurst] = useState(0);
 
   const index = order.indexOf(photoId);
   const photo = album.photos.find((p) => p.id === photoId);
@@ -67,13 +66,14 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
       else if (e.key === 'ArrowRight' && nextId) onNavigate(nextId);
       else if ((e.key === ' ' || e.key.toLowerCase() === 'p') && album.selectionOpen) {
         e.preventDefault();
+        if (album.me) setBurst((b) => mine ? 0 : b + 1);
         onTogglePick(photoId);
       } else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [prevId, nextId, photoId, album.selectionOpen, onNavigate, onTogglePick]);
+  }, [prevId, nextId, photoId, album.selectionOpen, album.me, mine, onNavigate, onTogglePick]);
 
   useEffect(() => {
     // Tải trước ảnh kề bên để bấm qua lại không phải chờ.
@@ -114,11 +114,11 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
     // Trên điện thoại trình duyệt có thể bắn cả double-tap tự bắt lẫn dblclick: chỉ tính một lần.
     if (at - lastLikeAt.current < 500) return;
     lastLikeAt.current = at;
-    setBurst((b) => b + 1);
+    if (album.me) setBurst((b) => b + 1);
     if (!mine) onTogglePick(photo.id);
   };
   const togglePick = () => {
-    if (!mine) setPickBurst((b) => b + 1);
+    if (album.me) setBurst((b) => mine ? 0 : b + 1);
     onTogglePick(photo.id);
   };
   function detectDoubleTap(e: React.PointerEvent) {
@@ -204,18 +204,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               )}
             </ZoomLayer>
           )}
-          {burst > 0 && (
-            <span key={burst} className="pointer-events-none absolute left-1/2 top-1/2 -ml-[55px] -mt-[55px] h-[110px] w-[110px]">
-              <HeartBurst size={150} />
-              <HeartIcon
-                filled
-                width={110}
-                height={110}
-                strokeWidth={0}
-                className="relative animate-heart-burst text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]"
-              />
-            </span>
-          )}
+          {burst > 0 && <FlyingHeart key={burst} className="w-[clamp(5rem,15vw,7rem)]" />}
           <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} />
           {draft.active && (
             <p className="absolute inset-x-0 top-2 text-center text-xs text-white/80">
@@ -234,7 +223,6 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
               onClick={togglePick}
               className={`${barIcon} ${mine ? 'text-rose-500' : 'text-white hover:bg-white/10'}`}
             >
-              {pickBurst > 0 && <HeartBurst key={pickBurst} size={34} />}
               <HeartIcon filled={mine} width={28} height={28} className={`relative ${mine ? 'animate-heart-pop' : ''}`} />
             </button>
           )}

@@ -7,7 +7,7 @@ import {
   updateAlbumRequestSchema,
   type AlbumDetail,
   type UpdateAlbumRequest,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { albumKey, albumsKey, nextAlbumCodeKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
@@ -16,6 +16,7 @@ import { useToast } from '../ui/toast';
 import { ChevronLeftIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
 import { DatePicker } from '../ui/DatePicker';
 import { Field } from './AuthPages';
+import { isStorageLocked } from './status';
 
 type PinMode = 'keep' | 'set' | 'remove';
 
@@ -120,7 +121,9 @@ export function EditAlbumForm({ album }: { album: AlbumDetail }) {
       serverError={update.isError ? errorMessage(update.error) : null}
       onSubmit={(f, setErrors) => {
         const pin = f.pinMode === 'keep' ? {} : { pin: f.pinMode === 'remove' ? null : f.pin.trim() };
-        const parsed = updateAlbumRequestSchema.safeParse({ ...toBody(f), ...pin });
+        const body: UpdateAlbumRequest = { ...toBody(f), ...pin };
+        if (isStorageLocked(album)) delete body.storageExpiresAt;
+        const parsed = updateAlbumRequestSchema.safeParse(body);
         if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
         update.mutate(parsed.data);
       }}
@@ -140,6 +143,7 @@ interface FieldsProps {
 function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverError, onSubmit }: FieldsProps) {
   const [form, setForm] = useState(() => initialState(album, suggestedCode));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const storageLocked = album && isStorageLocked(album);
   const set =
     <K extends keyof FormState>(key: K) =>
     (value: FormState[K]) =>
@@ -185,11 +189,13 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
           placeholder="Không giới hạn"
         />
         <DatePicker
+          key={storageLocked ? 'locked' : 'editable'}
           label="Hạn lưu trữ"
-          value={form.storageExpiresAt}
+          value={storageLocked ? album.storageExpiresAt : form.storageExpiresAt}
           onChange={set('storageExpiresAt')}
           error={errors.storageExpiresAt}
-          hint={album ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
+          disabled={storageLocked ?? false}
+          hint={storageLocked ? 'Album đã bắt đầu dọn ảnh' : album ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
           placeholder="Không hết hạn"
         />
       </div>

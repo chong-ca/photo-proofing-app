@@ -5,7 +5,7 @@ import {
   publicAlbumSchema,
   submitResponseSchema,
   type CreateCommentRequest,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { api } from './http';
 
 const base = (token: string) => `/api/public/a/${encodeURIComponent(token)}`;

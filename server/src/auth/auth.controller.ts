@@ -6,7 +6,7 @@ import {
   type LoginRequest,
   type RegisterRequest,
   type SessionUser,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { ENV, type Env } from '../config/env.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { AuthService } from './auth.service.js';

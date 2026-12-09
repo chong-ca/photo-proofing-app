@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { AlbumDetail, StudioPhoto } from '@proofing/shared';
+import type { AlbumDetail, StudioPhoto } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
 import { ApiError, errorMessage } from '../api/http';
 import { FullScreenMessage } from '../NotFoundPage';
@@ -10,7 +10,7 @@ import { MasonryGrid } from '../ui/MasonryGrid';
 import { columnCount } from '../ui/masonry';
 import { btn, chip } from '../ui/button';
 import { CoverHero } from '../ui/CoverHero';
-import { ChevronLeftIcon, LinkIcon, LockIcon, UnlockIcon } from '../ui/icons';
+import { ChevronLeftIcon, ImageIcon, LinkIcon, LockIcon, UnlockIcon } from '../ui/icons';
 import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
@@ -18,7 +18,7 @@ import { EditAlbumForm } from './AlbumForm';
 import { ExportDialog } from './ExportDialog';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
 import { UploadPanel } from './UploadPanel';
-import { isManuallyLocked, STATUS_LABEL, STATUS_TONE } from './status';
+import { isManuallyLocked, isStorageLocked, STATUS_LABEL, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
 
 type Tab = 'photos' | 'upload' | 'settings';
 type Action = 'send' | 'lock' | 'unlock' | 'start-editing' | 'deliver';
@@ -162,7 +162,12 @@ export function AlbumDetailPage() {
     );
   }
 
-  const tab = (params.get('tab') as Tab | null) ?? (data.photoCount === 0 ? 'upload' : 'photos');
+  const storageLocked = isStorageLocked(data);
+  const cleanup = data.storageCleanup;
+  const requestedTab = params.get('tab');
+  const tab: Tab = requestedTab === 'settings' ? 'settings'
+    : !storageLocked && (requestedTab === 'upload' || (!requestedTab && data.photoCount === 0)) ? 'upload'
+    : 'photos';
   const setTab = (t: Tab) =>
     setParams((p) => {
       p.set('tab', t);
@@ -218,9 +223,27 @@ export function AlbumDetailPage() {
           <p className="text-sm text-white/80">Người chọn: {data.choosers.map((c) => c.displayName).join(', ')}</p>
         )}
       </CoverHero>
+      {cleanup && (
+        <section aria-label="Trạng thái lưu trữ ảnh" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p className="font-semibold">{STORAGE_CLEANUP_LABEL[cleanup.state]}</p>
+          {cleanup.state === 'scheduled' ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3">
+              <p>Có thể bắt đầu xoá ảnh từ {formatDateTime(cleanup.eligibleAt)}. Hãy gia hạn lưu trữ để giữ ảnh.</p>
+              {tab !== 'settings' && (
+                <button type="button" className="font-semibold underline" onClick={() => setTab('settings')}>Đổi hạn lưu trữ</button>
+              )}
+            </div>
+          ) : (
+            <p className="mt-1">
+              {cleanup.state === 'purged' && `Hoàn tất lúc ${formatDateTime(cleanup.purgedAt)}. `}
+              Danh sách ảnh, lượt chọn và góp ý vẫn xem được.
+            </p>
+          )}
+        </section>
+      )}
       <div className="mt-4 flex flex-wrap items-start gap-4">
         <div className="ml-auto flex flex-wrap gap-2">
-          {data.status !== 'DRAFT' && (
+          {data.status !== 'DRAFT' && !storageLocked && (
             <button type="button" className={btn.secondary} onClick={() => void copyLink()}>
               <LinkIcon width={16} height={16} /> Copy link khách{data.hasPin ? ' (có PIN)' : ''}
             </button>
@@ -230,7 +253,7 @@ export function AlbumDetailPage() {
               Xuất danh sách
             </button>
           )}
-          {actionsFor(data).map((action, i) => (
+          {!storageLocked && actionsFor(data).map((action, i) => (
             <button
               key={action}
               type="button"
@@ -254,7 +277,7 @@ export function AlbumDetailPage() {
             ['upload', 'Upload'],
             ['settings', 'Cài đặt'],
           ] as const
-        ).map(([value, label]) => (
+        ).filter(([value]) => value !== 'upload' || !storageLocked).map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -286,7 +309,9 @@ export function AlbumDetailPage() {
             </div>
             {visible.length === 0 ? (
               <p className="py-16 text-center text-sm text-neutral-400">
-                {data.photoCount === 0 ? 'Album chưa có ảnh. Vào tab Upload để thêm ảnh.' : 'Không có ảnh nào khớp bộ lọc.'}
+                {data.photoCount === 0
+                  ? storageLocked ? 'Album không có ảnh.' : 'Album chưa có ảnh. Vào tab Upload để thêm ảnh.'
+                  : 'Không có ảnh nào khớp bộ lọc.'}
               </p>
             ) : (
               <MasonryGrid
@@ -297,14 +322,23 @@ export function AlbumDetailPage() {
                 itemClassName="[content-visibility:auto]"
                 renderItem={(p) => (
                   <div className="group relative h-full w-full overflow-hidden rounded-xl bg-neutral-200">
-                    <button type="button" className="block h-full w-full" aria-label={`Xem ảnh ${p.fileName}`} onClick={() => setPhoto(p.id)}>
-                      <img
-                        src={p.thumbUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                      />
+                    <button
+                      type="button"
+                      className="grid h-full w-full place-items-center"
+                      aria-label={`${p.thumbUrl ? 'Xem ảnh' : 'Xem thông tin ảnh'} ${p.fileName}`}
+                      onClick={() => setPhoto(p.id)}
+                    >
+                      {p.thumbUrl ? (
+                        <img
+                          src={p.thumbUrl}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <ImageIcon width={32} height={32} className="text-neutral-500" />
+                      )}
                     </button>
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
                     {p.edited && <EditedBadge />}

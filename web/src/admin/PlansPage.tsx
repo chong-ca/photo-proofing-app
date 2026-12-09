@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createPlanRequestSchema, updatePlanRequestSchema, type CreatePlanRequest, type Plan, type UpdatePlanRequest } from '@proofing/shared';
+import { createPlanRequestSchema, updatePlanRequestSchema, type CreatePlanRequest, type Plan, type UpdatePlanRequest } from '@trap-anh/shared';
 import { adminApi, adminPlansKey, publicPlansKey } from '../api/admin';
 import { errorMessage } from '../api/http';
 import { Field } from '../studio/AuthPages';

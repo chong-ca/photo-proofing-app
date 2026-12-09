@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PublicAlbum, PublicPhoto } from '@proofing/shared';
+import type { PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 import { overQuotaBy, withPick } from './album-cache';
 
 const photo = (id: string, pickedBy: string[] = []): PublicPhoto => ({

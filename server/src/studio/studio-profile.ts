@@ -1,4 +1,4 @@
-import type { StudioSettings } from '@proofing/shared';
+import type { StudioSettings } from '@trap-anh/shared';
 import type { Studio } from '../generated/prisma/client.js';
 import type { StorageService } from '../storage/storage.service.js';
 

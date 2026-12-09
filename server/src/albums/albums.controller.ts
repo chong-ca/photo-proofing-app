@@ -29,7 +29,7 @@ import {
   type Photo,
   type PresignUploadResponse,
   type SessionUser,
-} from '@proofing/shared';
+} from '@trap-anh/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { CurrentUser, SessionGuard } from '../auth/session.guard.js';
 import { AlbumsService } from './albums.service.js';
