@@ -1,7 +1,7 @@
-import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
+import { ALLOWED_IMAGE_TYPES, MAX_FILES_PER_PRESIGN, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
 
-export type UploadStatus = 'queued' | 'uploading' | 'done' | 'error';
+export type UploadStatus = 'queued' | 'uploading' | 'processing' | 'done' | 'error';
 
 export interface UploadItem {
   id: string;
@@ -12,9 +12,14 @@ export interface UploadItem {
   error: string | null;
 }
 
+interface UploadLink {
+  key: string;
+  url: string;
+}
+
 /** Ba bước upload một ảnh; tách ra để test hàng đợi mà không cần mạng thật. */
 export interface UploadTransport {
-  presign: (file: File) => Promise<{ key: string; url: string }>;
+  presign: (files: File[]) => Promise<UploadLink[]>;
   put: (url: string, file: File, onProgress: (ratio: number) => void) => Promise<void>;
   finalize: (key: string, fileName: string) => Promise<void>;
 }
@@ -26,6 +31,9 @@ export class PutError extends Error {
 }
 
 const ALLOWED = new Set<string>(ALLOWED_IMAGE_TYPES);
+const PRESIGN_BATCH_SIZE = Math.min(12, MAX_FILES_PER_PRESIGN);
+// Link trên server có hạn 15 phút. Chừa thời gian cho ảnh lớn và mạng chậm.
+const PRESIGN_REUSE_MS = 12 * 60 * 1000;
 
 /** Kiểm trước ở máy: khỏi tốn một lượt presign + upload 50MB chỉ để server từ chối. */
 export function validateFile(file: File): string | null {
@@ -60,14 +68,35 @@ interface RunOptions {
 export async function runUploads(items: UploadItem[], transport: UploadTransport, opts: RunOptions): Promise<void> {
   const { concurrency = 3, retries = 2, onUpdate, retryDelayMs = 1000 } = opts;
   const queue = items.filter((i) => i.status === 'queued');
+  const signedBatches = new Map<number, Promise<{ links: UploadLink[]; requestedAt: number } | null>>();
 
-  const uploadOne = async (item: UploadItem) => {
+  async function presignedLink(index: number) {
+    const start = index - (index % PRESIGN_BATCH_SIZE);
+    let pending = signedBatches.get(start);
+    if (!pending) {
+      const files = queue.slice(start, start + PRESIGN_BATCH_SIZE).map((item) => item.file);
+      if (files.length === 1) return undefined;
+      const requestedAt = Date.now();
+      pending = transport.presign(files)
+        .then((links) => ({ links, requestedAt }))
+        // Một tên file lỗi hoặc lần gọi mạng lỗi không làm hỏng các ảnh còn lại trong lô.
+        .catch(() => null);
+      signedBatches.set(start, pending);
+    }
+    const batch = await pending;
+    return batch && Date.now() - batch.requestedAt < PRESIGN_REUSE_MS ? batch.links[index - start] : undefined;
+  }
+
+  const uploadOne = async (item: UploadItem, index: number) => {
     for (let attempt = 0; ; attempt++) {
       try {
         onUpdate(item.id, { status: 'uploading', progress: 0, error: null });
-        const { key, url } = await transport.presign(item.file);
-        await transport.put(url, item.file, (progress) => onUpdate(item.id, { progress }));
-        await transport.finalize(key, item.file.name);
+        const cached = attempt === 0 ? await presignedLink(index) : undefined;
+        const link = cached ?? (await transport.presign([item.file]))[0];
+        if (!link) throw new Error('Server không cấp link upload');
+        await transport.put(link.url, item.file, (progress) => onUpdate(item.id, { progress }));
+        onUpdate(item.id, { status: 'processing', progress: 1 });
+        await transport.finalize(link.key, item.file.name);
         onUpdate(item.id, { status: 'done', progress: 1 });
         return;
       } catch (err) {
@@ -81,8 +110,9 @@ export async function runUploads(items: UploadItem[], transport: UploadTransport
     }
   };
 
+  const remaining = queue.entries();
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-    for (let next = queue.shift(); next; next = queue.shift()) await uploadOne(next);
+    for (const [index, item] of remaining) await uploadOne(item, index);
   });
   await Promise.all(workers);
 }

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
 import { runUploads, validateFile, xhrPut, type UploadItem, type UploadTransport } from './upload-queue';
 
@@ -22,15 +23,18 @@ export function useUploader(albumId: string) {
 
   const transportFor = useCallback(
     (kind: UploadKind, folderId: string | undefined): UploadTransport => ({
-      presign: async (file) => {
+      presign: async (files) => {
         const res = await studioApi.presign(albumId, {
           kind,
           ...(folderId ? { folderId } : {}),
-          files: [{ fileName: file.name, contentType: file.type as 'image/jpeg', sizeBytes: file.size }],
+          files: files.map((file) => ({
+            fileName: file.name,
+            contentType: file.type as PresignUploadRequest['files'][number]['contentType'],
+            sizeBytes: file.size,
+          })),
         });
-        const first = res.uploads[0];
-        if (!first) throw new Error('Server không cấp link upload');
-        return first;
+        if (res.uploads.length !== files.length) throw new Error('Server không cấp đủ link upload');
+        return res.uploads;
       },
       put: xhrPut,
       finalize: async (key, fileName) => {

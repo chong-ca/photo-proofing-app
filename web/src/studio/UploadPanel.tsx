@@ -153,6 +153,8 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
                 <span className="min-w-0 flex-1 truncate">{i.file.name}</span>
                 {i.status === 'error' ? (
                   <span className="shrink-0 text-xs text-red-600">{i.error}</span>
+                ) : i.status === 'processing' ? (
+                  <span className="shrink-0 text-xs text-neutral-600">Đang xử lý ảnh…</span>
                 ) : i.status === 'done' ? (
                   <span className="shrink-0 text-xs text-emerald-700">Xong</span>
                 ) : (

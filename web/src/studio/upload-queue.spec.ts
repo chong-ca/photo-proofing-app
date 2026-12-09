@@ -12,7 +12,7 @@ const item = (name: string): UploadItem => ({ id: name, file: file(name), status
 
 function transport(over: Partial<UploadTransport> = {}): UploadTransport {
   return {
-    presign: vi.fn((f: File) => Promise.resolve({ key: `k/${f.name}`, url: `u/${f.name}` })),
+    presign: vi.fn((files: File[]) => Promise.resolve(files.map((f) => ({ key: `k/${f.name}`, url: `u/${f.name}` })))),
     put: vi.fn((_u: string, _f: File, onProgress: (r: number) => void) => {
       onProgress(0.5);
       return Promise.resolve();
@@ -67,6 +67,35 @@ describe('runUploads', () => {
     const { onUpdate } = collect();
     await runUploads(Array.from({ length: 7 }, (_, i) => item(`${i}.jpg`)), t, { onUpdate, concurrency: 3 });
     expect(peak).toBe(3);
+  });
+
+  it('xin link theo lô và ghép đúng file kể cả tên trùng', async () => {
+    const photos = Array.from({ length: 56 }, (_, index) => ({ ...item('a.jpg'), id: String(index) }));
+    const links = photos.map(({ id }) => ({ key: `k/${id}`, url: `u/${id}` }));
+    let offset = 0;
+    const presign = vi.fn((files: File[]) => {
+      const result = links.slice(offset, offset + files.length);
+      offset += files.length;
+      return Promise.resolve(result);
+    });
+    const t = transport({ presign });
+    await runUploads(photos, t, collect());
+    expect(presign.mock.calls.map(([files]) => files.length)).toEqual([12, 12, 12, 12, 8]);
+    for (const [index, photo] of photos.entries()) {
+      expect(t.put).toHaveBeenCalledWith(links[index]?.url, photo.file, expect.any(Function));
+    }
+  });
+
+  it('lô bị từ chối vẫn xin lại riêng để ảnh hợp lệ tải lên', async () => {
+    const presign = vi.fn<UploadTransport['presign']>()
+      .mockRejectedValueOnce(new ApiError(400, { message: 'Tên file không hợp lệ' }))
+      .mockImplementation((files) => files[0]?.name === 'bad.jpg'
+        ? Promise.reject(new ApiError(400, { message: 'Tên file không hợp lệ' }))
+        : Promise.resolve([{ key: 'k/good.jpg', url: 'u/good.jpg' }]));
+    const { state, onUpdate } = collect();
+    await runUploads([item('bad.jpg'), item('good.jpg')], transport({ presign }), { onUpdate });
+    expect(state.get('bad.jpg')).toMatchObject({ status: 'error', error: 'Tên file không hợp lệ' });
+    expect(state.get('good.jpg')).toMatchObject({ status: 'done' });
   });
 
   it('lỗi mạng / 5xx thì thử lại rồi thành công', async () => {
