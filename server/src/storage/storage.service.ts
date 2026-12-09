@@ -66,7 +66,7 @@ export class StorageService {
         Bucket: this.bucket,
         CORSConfiguration: {
           CORSRules: [
-            { AllowedOrigins: allowedOrigins, AllowedMethods: ['PUT', 'GET'], AllowedHeaders: ['*'] },
+            { AllowedOrigins: allowedOrigins, AllowedMethods: ['PUT', 'GET'], AllowedHeaders: ['*'], MaxAgeSeconds: 3600 },
           ],
         },
       }),
