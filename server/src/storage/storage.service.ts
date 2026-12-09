@@ -40,7 +40,7 @@ export class StorageService {
     this.bucket = env.S3_BUCKET;
     this.client = new S3Client({
       region: env.S3_REGION,
-      ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT, forcePathStyle: true } : {}),
+      ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT, forcePathStyle: env.S3_URL_STYLE !== 'virtual' } : {}),
       credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
       // Mặc định SDK nhúng checksum CRC32 của body rỗng vào presigned URL, nên mọi file thật
       // trình duyệt PUT lên đều bị từ chối (BadDigest).
@@ -56,6 +56,10 @@ export class StorageService {
     } catch {
       await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
     }
+    await this.configureCors(allowedOrigins);
+  }
+
+  async configureCors(allowedOrigins: string[]): Promise<void> {
     // Trình duyệt PUT thẳng lên S3 bằng presigned URL nên bucket cần CORS cho origin của web.
     await this.client.send(
       new PutBucketCorsCommand({

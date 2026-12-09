@@ -59,6 +59,29 @@ Trong **Settings → CORS Policy** của bucket R2, thêm cấu hình sau với 
 
 Mở `/api/health` để kiểm tra API, sau đó tạo một studio và album thử để kiểm tra tải ảnh lên, mở link khách và tải ảnh gốc. Render Free tạm ngủ khi vắng truy cập, nên lần mở đầu có thể chậm và tác vụ dọn ảnh có thể chạy trễ.
 
+## Deploy toàn bộ app trên Railway Free
+
+1. Đăng nhập Railway bằng GitHub. Tạo project từ repo GitHub của Tráp Ảnh và giữ thư mục gốc của repo. Railway tự dùng `Dockerfile` để build và khởi động web cùng API. Để trống Build Command và Start Command nếu Railway hỏi.
+2. Trong cùng project, thêm **PostgreSQL** và một **Bucket** riêng tư. Ví dụ dưới đây dùng tên service `Postgres` và tên hiển thị của bucket `Photos`. Nếu tài khoản mới bị giới hạn tạo bucket, kiểm tra xác minh GitHub trong Railway trước khi tiếp tục.
+3. Mở **Variables → RAW Editor** của service app. Thay tên `Postgres` và `Photos` nếu đặt khác. Tạo `JWT_SECRET` bằng `openssl rand -base64 48`. Xem **URL style** ở tab **Credentials** của bucket. Chọn `virtual` cho Virtual-hosted hoặc `path` cho Path-style.
+
+```dotenv
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+JWT_SECRET=<chuỗi ngẫu nhiên do đại ca tạo>
+S3_ENDPOINT=${{Photos.ENDPOINT}}
+S3_REGION=${{Photos.REGION}}
+S3_BUCKET=${{Photos.BUCKET}}
+S3_ACCESS_KEY_ID=${{Photos.ACCESS_KEY_ID}}
+S3_SECRET_ACCESS_KEY=${{Photos.SECRET_ACCESS_KEY}}
+S3_URL_STYLE=virtual
+```
+
+4. Chọn **Healthcheck Path** là `/api/health`. Deploy rồi vào **Settings → Networking → Generate Domain** của app để lấy địa chỉ HTTPS miễn phí.
+5. Thêm `S3_CORS_ORIGIN=https://<địa-chỉ-app>.up.railway.app` vào Variables và deploy lại. Biến này thay chính sách CORS của bucket bằng quyền tải lên và đọc ảnh từ đúng địa chỉ web. Dùng bucket riêng cho Tráp Ảnh. Nếu muốn tạo super admin, cấu hình thêm `SEED_ADMIN_PASSWORD` rồi gỡ biến sau khi đăng nhập được ở `/admin/login`.
+6. Đăng ký studio, tạo album, tải lên một ảnh, mở link khách trong cửa sổ ẩn danh, chọn ảnh và tải lại ảnh gốc để kiểm tra.
+
+Gói Free có hạn mức tài nguyên hàng tháng. App có thể tạm ngủ khi không có hoạt động và dừng nếu hết hạn mức.
+
 ## Gate trước khi báo xong
 ```bash
 npm run typecheck && npm run lint && npm test && npm run build

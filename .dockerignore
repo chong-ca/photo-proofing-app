@@ -1,0 +1,15 @@
+.git
+.env*
+**/.env*
+node_modules
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/.vitest
+**/coverage
+**/playwright-report
+**/test-results
+**/.DS_Store
+server/src/generated
+sample_albums
+Join 88.1M+ Professionals _ Sign Up Free _ Freelancer.jpg
