@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEFAULT_COVER_POSITION, type AlbumDetail, type CoverPosition, type StudioPhoto } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
 import { ApiError, errorMessage } from '../api/http';
@@ -21,7 +21,7 @@ import { EditAlbumForm } from './AlbumForm';
 import { ExportDialog } from './ExportDialog';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
 import { UploadPanel } from './UploadPanel';
-import { isManuallyLocked, isStorageLocked, STATUS_LABEL, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
+import { albumListPath, isManuallyLocked, isStorageLocked, STATUS_LABEL, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
 
 type Tab = 'photos' | 'upload' | 'settings';
 type Action = 'send' | 'lock' | 'unlock' | 'start-editing' | 'deliver';
@@ -105,6 +105,8 @@ function actionsFor(album: AlbumDetail): Action[] {
 export function AlbumDetailPage() {
   const { albumId = '' } = useParams();
   const [params, setParams] = useSearchParams();
+  const state: unknown = useLocation().state;
+  const listPath = albumListPath(state);
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
@@ -120,7 +122,7 @@ export function AlbumDetailPage() {
     if (value === 'all') p.delete('filter');
     else p.set('filter', value);
     return p;
-  }, { replace: true });
+  }, { replace: true, state });
 
   const album = useQuery({
     queryKey: albumKey(albumId),
@@ -172,7 +174,7 @@ export function AlbumDetailPage() {
         qc.invalidateQueries({ queryKey: notificationsKey }),
       ]);
       toast('Đã xoá album');
-      void navigate('/studio', { replace: true });
+      void navigate(listPath, { replace: true });
     },
     onError: (err) => {
       setConfirm(null);
@@ -184,7 +186,7 @@ export function AlbumDetailPage() {
   const visible = useMemo(() => (data ? data.photos.filter((p) => matches(p, filter)) : []), [data, filter]);
 
   if (album.error instanceof ApiError && album.error.status === 404) {
-    return <FullScreenMessage title="Không tìm thấy album" action={<Link to="/studio" className={btn.secondary}>Về danh sách album</Link>} />;
+    return <FullScreenMessage title="Không tìm thấy album" action={<Link to={listPath} className={btn.secondary}>Về danh sách album</Link>} />;
   }
   if (!data) {
     return album.isError ? (
@@ -206,7 +208,7 @@ export function AlbumDetailPage() {
       p.delete('photo');
       p.delete('comments');
       return p;
-    });
+    }, { state });
   const openPhotoId = params.get('photo');
   const setPhoto = (id: string | null, replace = false) =>
     setParams(
@@ -218,7 +220,7 @@ export function AlbumDetailPage() {
         }
         return p;
       },
-      { replace },
+      { replace, state },
     );
 
   const chooserName = new Map(data.choosers.map((c) => [c.id, c.displayName]));
@@ -244,7 +246,7 @@ export function AlbumDetailPage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
-      <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
+      <Link to={listPath} className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
         <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
       <CoverHero

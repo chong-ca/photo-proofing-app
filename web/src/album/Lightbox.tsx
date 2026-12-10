@@ -265,7 +265,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
       </div>
 
       {commentsOpen && (
-        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-xl bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
+        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
           <CommentPanel
             focusCommentId={focusCommentId}
             token={token}

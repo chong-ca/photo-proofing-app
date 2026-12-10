@@ -75,6 +75,24 @@ describe('danh sách album', () => {
       .getAllByRole('link')
       .map((l) => within(l).getByText(/Cưới|Kỷ yếu/).textContent);
 
+  it('đánh dấu mục Album ở danh sách, trang tạo và trang chi tiết', async () => {
+    setup({ albums: threeAlbums });
+    const nav = within(await screen.findByRole('navigation', { name: 'Điều hướng Studio' }));
+    const albumLink = () => nav.getByRole('link', { name: 'Album' });
+    expect(albumLink()).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Tạo album' }));
+    await waitFor(() => expect(albumLink()).toHaveAttribute('aria-current', 'location'));
+
+    fireEvent.click(albumLink());
+    fireEvent.click(await screen.findByRole('link', { name: /Cưới Mai & Nam/ }));
+    await waitFor(() => expect(albumLink()).toHaveAttribute('aria-current', 'location'));
+
+    fireEvent.click(nav.getByRole('link', { name: 'Cài đặt' }));
+    await waitFor(() => expect(nav.getByRole('link', { name: 'Cài đặt' })).toHaveAttribute('aria-current', 'page'));
+    expect(albumLink()).not.toHaveAttribute('aria-current');
+  });
+
   it('mỗi album một dòng, tab trạng thái có số đếm, tab nằm trên URL', async () => {
     const { router } = setup({ albums: threeAlbums });
     expect(await screen.findByRole('tab', { name: 'Tất cả 3' })).toHaveAttribute('aria-selected', 'true');
@@ -102,6 +120,18 @@ describe('danh sách album', () => {
     fireEvent.change(screen.getByLabelText('Tìm album'), { target: { value: 'không có' } });
     expect(screen.getByText('Không có album nào khớp tìm kiếm.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Danh sách album' })).not.toBeInTheDocument();
+  });
+
+  it('quay về danh sách từ chi tiết vẫn giữ bộ lọc sau khi đổi tab chi tiết', async () => {
+    const { router } = setup({ albums: threeAlbums }, '/studio?status=SUBMITTED');
+    fireEvent.click(await screen.findByRole('link', { name: /Kỷ yếu 12A1/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Cài đặt' }));
+    expect(router.state.location.search).toBe('?tab=settings');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Danh sách album' }));
+    expect(await screen.findByRole('tab', { name: 'Khách đã chốt 2' })).toHaveAttribute('aria-selected', 'true');
+    expect(router.state.location.search).toBe('?status=SUBMITTED');
+    expect(rowTitles()).toEqual(['Kỷ yếu 12A1', 'Cưới Lan & Hùng']);
   });
 
   it('tab không có album: báo trống, vẫn giữ các tab', async () => {
@@ -136,7 +166,8 @@ describe('danh sách album', () => {
 
   it('album quá hạn chọn được đánh dấu', async () => {
     setup({ albums: [album('a1', { status: 'SELECTING', selectionDeadline: '2020-01-01T00:00:00.000Z' })] });
-    expect(await screen.findByText(/Quá hạn chọn/)).toBeInTheDocument();
+    expect(await screen.findByText('Quá hạn chọn')).toBeInTheDocument();
+    expect(screen.getByText(/Quá hạn chọn \d/)).toBeInTheDocument();
   });
 
   it('chưa có album: mời tạo album đầu tiên', async () => {

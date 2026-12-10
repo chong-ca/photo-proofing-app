@@ -230,7 +230,7 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
       </div>
 
       {commentsOpen && (
-        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-xl bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
+        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
           <CommentHeader count={photoComments.length} onClose={() => onCommentsOpenChange(false)} />
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {photoComments.length === 0 && <CommentsEmpty />}

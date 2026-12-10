@@ -13,6 +13,14 @@ export function isStorageLocked(album: AlbumSummary): boolean {
 
 export const STATUS_ORDER: AlbumStatus[] = ['DRAFT', 'SENT', 'SELECTING', 'SUBMITTED', 'EDITING', 'DELIVERED'];
 
+export function albumListPath(state: unknown): string {
+  if (state && typeof state === 'object' && 'albumListStatus' in state) {
+    const status = STATUS_ORDER.find((value) => value === state.albumListStatus);
+    if (status) return `/studio?status=${status}`;
+  }
+  return '/studio';
+}
+
 export const STATUS_LABEL: Record<AlbumStatus, string> = {
   DRAFT: 'Nháp',
   SENT: 'Đã gửi',

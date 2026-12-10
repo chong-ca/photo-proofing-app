@@ -7,7 +7,7 @@ import { btn, input } from '../ui/button';
 
 const importKey = (albumId: string) => ['drive-import', albumId];
 const importPath = (albumId: string) => `/api/albums/${albumId}/drive-imports`;
-const panelClass = 'flex flex-col gap-3 rounded-2xl bg-white p-4 ring-1 ring-neutral-900/5';
+const panelClass = 'flex flex-col gap-3 rounded-panel bg-white p-4 ring-1 ring-neutral-900/5';
 
 export function useDriveImportStatus(albumId: string, active: boolean) {
   return useQuery({
