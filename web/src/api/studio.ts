@@ -12,7 +12,7 @@ import {
   studioSettingsSchema,
   tagPresetsSchema,
   type CreateAlbumRequest,
-  type CreateCommentRequest,
+  type StudioCommentRequest,
   type FinalizeUploadRequest,
   type LoginRequest,
   type PresignLogoRequest,
@@ -56,7 +56,7 @@ export const studioApi = {
   removePhoto: (id: string, photoId: string) => api(`${a(id)}/photos/${photoId}`, { method: 'DELETE' }),
 
   comments: (id: string, signal?: AbortSignal) => api(`${a(id)}/comments`, { schema: commentListSchema, signal }),
-  addComment: (id: string, photoId: string, body: CreateCommentRequest) =>
+  addComment: (id: string, photoId: string, body: StudioCommentRequest) =>
     api(`${a(id)}/photos/${photoId}/comments`, { method: 'POST', body, schema: commentSchema }),
   deleteComment: (id: string, commentId: string) => api(`${a(id)}/comments/${commentId}`, { method: 'DELETE' }),
 

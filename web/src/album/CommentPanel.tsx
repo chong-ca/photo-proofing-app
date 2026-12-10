@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { COMMENT_BODY_MAX, DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@trap-anh/shared';
 import { albumKey, commentsKey, publicApi } from '../api/public';
@@ -18,6 +18,7 @@ interface CommentPanelProps {
   token: string;
   album: PublicAlbum;
   photoId: string;
+  focusCommentId: string | null;
   draft: DraftDrawing;
   onDraftChange: (d: DraftDrawing) => void;
   shownDrawingId: string | null;
@@ -27,17 +28,23 @@ interface CommentPanelProps {
 }
 
 export function CommentPanel(props: CommentPanelProps) {
-  const { token, album, photoId, draft, onDraftChange, shownDrawingId, onShowDrawing, onNeedName, onClose } = props;
+  const { token, album, photoId, focusCommentId, draft, onDraftChange, shownDrawingId, onShowDrawing, onNeedName, onClose } = props;
   const now = useNow(60_000);
   const qc = useQueryClient();
   const toast = useToast();
   const [body, setBody] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const focusItem = useRef<HTMLLIElement>(null);
 
   const comments = useQuery({
     queryKey: commentsKey(token, photoId),
     queryFn: ({ signal }) => publicApi.comments(token, photoId, signal),
   });
+  const authors = new Map(comments.data?.map((c) => [c.id, c.author.name]));
+  const focused = comments.data?.find((c) => c.id === focusCommentId);
+  useEffect(() => {
+    if (focused) focusItem.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [focused]);
 
   const refresh = () =>
     Promise.all([
@@ -91,6 +98,9 @@ export function CommentPanel(props: CommentPanelProps) {
               onToggleDrawing={() => onShowDrawing(shownDrawingId === c.id ? null : c)}
               onDelete={c.mine && album.selectionOpen ? () => remove.mutate(c.id) : undefined}
               deleting={remove.isPending}
+              replyToName={c.replyToId ? authors.get(c.replyToId) : undefined}
+              highlighted={c.id === focusCommentId}
+              itemRef={c.id === focusCommentId ? focusItem : undefined}
             />
           ))}
         </ul>

@@ -20,17 +20,22 @@ export const drawingSchema = z
   .max(DRAWING_STROKES_MAX);
 export type Drawing = z.infer<typeof drawingSchema>;
 
-export const createCommentRequestSchema = z
-  .object({
-    body: z.string().trim().max(COMMENT_BODY_MAX, `Góp ý tối đa ${COMMENT_BODY_MAX} ký tự`).optional(),
-    tags: z.array(z.string().trim().min(1).max(40)).max(COMMENT_TAGS_MAX).default([]),
-    drawing: drawingSchema.optional(),
-  })
-  .transform((v) => ({ ...v, body: v.body === '' ? undefined : v.body }))
-  .refine((v) => v.body !== undefined || v.drawing !== undefined || v.tags.length > 0, {
-    message: 'Cần nhập góp ý, chọn tag hoặc vẽ ghi chú',
-  });
+const commentInput = z.object({
+  body: z.string().trim().max(COMMENT_BODY_MAX, `Góp ý tối đa ${COMMENT_BODY_MAX} ký tự`)
+    .transform((text) => text === '' ? undefined : text).optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(COMMENT_TAGS_MAX).default([]),
+  drawing: drawingSchema.optional(),
+});
+const hasCommentContent = (comment: z.output<typeof commentInput>) =>
+  comment.body !== undefined || comment.drawing !== undefined || comment.tags.length > 0;
+const missingCommentContent = { message: 'Cần nhập góp ý, chọn tag hoặc vẽ ghi chú' };
+
+export const createCommentRequestSchema = commentInput.refine(hasCommentContent, missingCommentContent);
 export type CreateCommentRequest = z.input<typeof createCommentRequestSchema>;
+
+export const studioCommentRequestSchema = commentInput.extend({ replyToId: z.uuid().optional() })
+  .refine(hasCommentContent, missingCommentContent);
+export type StudioCommentRequest = z.input<typeof studioCommentRequestSchema>;
 
 export const downloadQuerySchema = z.object({
   scope: z.enum(['all', 'picked']).default('all'),
@@ -47,6 +52,7 @@ export const commentSchema = z.object({
   drawing: drawingSchema.nullable(),
   createdAt: z.string(),
   mine: z.boolean(),
+  replyToId: z.string().nullable().optional(),
 });
 export type Comment = z.infer<typeof commentSchema>;
 export const commentListSchema = z.array(commentSchema);
@@ -78,6 +84,7 @@ export const publicAlbumSchema = z.object({
   selectionDeadline: z.string().nullable(),
   storageExpiresAt: z.string().nullable(),
   allowDownload: z.boolean(),
+  emailNotificationsEnabled: z.boolean().optional(),
   coverUrl: z.string().nullable(),
   /** Số ảnh khác nhau đã được ít nhất một người chọn: con số so với quota. */
   pickedCount: z.number(),

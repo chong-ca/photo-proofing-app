@@ -7,3 +7,5 @@ export * from './studio.js';
 export * from './album-dates.js';
 export * from './admin.js';
 export * from './billing.js';
+export * from './notifications.js';
+export * from './album-email.js';

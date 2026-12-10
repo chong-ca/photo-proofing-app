@@ -17,6 +17,12 @@ npm run dev:server
 npm run dev:web           # http://localhost:4101
 ```
 
+## Email thông báo cho khách
+
+Áp dụng migration bằng `npm run db:deploy`. Đặt `RESEND_API_KEY`, `ALBUM_EMAIL_FROM` (địa chỉ thuộc domain gửi đã xác minh) và `ALBUM_EMAIL_ORIGIN` (địa chỉ web khách mở được), rồi khởi động lại server. Lúc đó album khách hiện nút **Nhận thông báo qua email**. [Tài liệu cấu hình tên miền gửi của Resend](https://resend.com/docs/dashboard/domains/introduction)
+
+Khi server đang chạy, app kiểm tra thư chờ mỗi phút. Với môi trường có thể tạm ngủ, tạo lịch bên ngoài gọi `POST /api/album-email/run` mỗi 5 phút. Đặt `ALBUM_EMAIL_CRON_SECRET` riêng trên server và truyền trong header `Authorization: Bearer <secret>` từ lịch. App kiểm tra lại hạn và trạng thái album trước khi gửi. Thư lỗi tạm thời được thử lại trong thời gian còn hiệu lực của thông báo.
+
 ## Deploy thử trên Render Free
 
 Tạo project PostgreSQL trên Neon và bucket Standard riêng tư trên Cloudflare R2. Tạo khóa R2 có quyền đọc và ghi cho bucket.

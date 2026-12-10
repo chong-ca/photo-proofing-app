@@ -5,6 +5,7 @@ import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { overQuotaBy } from './album-cache';
 import { AlbumHeader } from './AlbumHeader';
+import { AlbumEmailSignup } from './AlbumEmailSignup';
 import { FilterBar } from './FilterBar';
 import { Lightbox } from './Lightbox';
 import { NameForm } from './NameForm';
@@ -30,6 +31,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
   const meId = album.me?.id ?? null;
   const visible = useMemo(() => applyPhotoQuery(album.photos, query, meId), [album.photos, query, meId]);
   const openPhotoId = params.get('photo');
+  const focusCommentId = params.get('comment');
   const order = useMemo(() => {
     if (lightboxOrder) return lightboxOrder;
     const ids = visible.map((p) => p.id);
@@ -43,6 +45,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
     setLightboxOrder(visible.map((p) => p.id));
     setParams((p) => {
       p.set('photo', photoId);
+      p.delete('comment');
       return p;
     });
   };
@@ -50,14 +53,17 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
     setParams(
       (p) => {
         p.set('photo', photoId);
+        p.delete('comment');
         return p;
       },
       { replace: true },
     );
   const closePhoto = () => {
     setLightboxOrder(null);
+    if (focusCommentId) welcome.dismiss();
     setParams((p) => {
       p.delete('photo');
+      p.delete('comment');
       return p;
     });
   };
@@ -74,6 +80,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
         overQuota={overQuotaBy(album)}
       />
       <StatusBanner album={album} />
+      {album.emailNotificationsEnabled && <AlbumEmailSignup token={token} chooser={album.me} />}
       <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
       <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
       <StudioFooter studio={album.studio} />
@@ -92,6 +99,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           album={album}
           order={order}
           photoId={openPhotoId}
+          focusCommentId={focusCommentId}
           onNavigate={showPhoto}
           onClose={closePhoto}
           onTogglePick={actions.togglePick}
@@ -99,7 +107,11 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
         />
       )}
 
-      <WelcomeDialog token={token} album={album} state={welcome} />
+      <WelcomeDialog
+        token={token}
+        album={album}
+        state={{ ...welcome, open: welcome.open && !(openPhotoExists && focusCommentId) }}
+      />
 
       <Dialog open={actions.needsName} title="Bạn là ai trong nhà?" onClose={actions.cancelJoin}>
         <p className="mb-3 text-sm text-neutral-600">

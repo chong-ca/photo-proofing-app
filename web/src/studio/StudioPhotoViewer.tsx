@@ -20,6 +20,7 @@ interface ViewerProps {
   comments: Comment[];
   order: string[];
   photoId: string;
+  initiallyShowComments?: boolean;
   onNavigate: (photoId: string) => void;
   onClose: () => void;
 }
@@ -29,7 +30,7 @@ const wideScreen = () => typeof window.matchMedia === 'function' && window.match
 
 export function StudioPhotoViewer(props: ViewerProps) {
   // Giữ trạng thái đóng / mở góp ý khi chuyển ảnh; phần còn lại làm mới theo từng ảnh.
-  const [commentsOpen, setCommentsOpen] = useState(wideScreen);
+  const [commentsOpen, setCommentsOpen] = useState(() => props.initiallyShowComments === true || wideScreen());
   return <ViewerInner key={props.photoId} {...props} commentsOpen={commentsOpen} onCommentsOpenChange={setCommentsOpen} />;
 }
 
@@ -43,6 +44,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
   const toast = useToast();
   const now = useNow(60_000);
   const [reply, setReply] = useState('');
+  const [replyToId, setReplyToId] = useState<string | null>(null);
   const [shown, setShown] = useState<Comment | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [compare, setCompare] = useState(true);
@@ -55,6 +57,8 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
   const nextId = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
+  const authors = new Map(photoComments.map((c) => [c.id, c.author.name]));
+  const replyToName = replyToId ? authors.get(replyToId) : undefined;
   const hasPreview = Boolean(photo?.previewUrl);
   const editedPreview = photo?.edited?.previewUrl;
   const showCompare = Boolean(editedPreview) && compare;
@@ -90,9 +94,13 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
     ]);
 
   const addReply = useMutation({
-    mutationFn: (body: string) => studioApi.addComment(album.id, photoId, { body }),
+    mutationFn: (body: string) => studioApi.addComment(album.id, photoId, {
+      body,
+      ...(replyToId ? { replyToId } : {}),
+    }),
     onSuccess: async () => {
       setReply('');
+      setReplyToId(null);
       await refresh();
     },
     onError: (err) => toast(errorMessage(err), 'error'),
@@ -131,7 +139,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
 
   const pickedNames = photo.pickedBy.map((id) => names.get(id) ?? '?');
   const isCover = album.coverPhotoId === photo.id;
-  const canSend = reply.trim() !== '' && !addReply.isPending;
+  const canSend = reply.trim() !== '' && !addReply.isPending && (!replyToId || Boolean(replyToName));
   const imageMaxH = commentsOpen ? 'max-h-[calc(55dvh-7.5rem)] md:max-h-[calc(100dvh-8rem)]' : 'max-h-[calc(100dvh-8rem)]';
 
   return (
@@ -241,6 +249,9 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
                     setShown(shown?.id === c.id ? null : c);
                   } : undefined}
                   onDelete={c.mine ? () => removeComment.mutate(c.id) : undefined}
+                  onReply={c.author.kind === 'chooser' && !addReply.isPending ? () => setReplyToId(c.id) : undefined}
+                  replying={replyToId === c.id}
+                  replyToName={c.replyToId ? authors.get(c.replyToId) : undefined}
                   deleting={removeComment.isPending}
                 />
               ))}
@@ -253,6 +264,12 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
               if (canSend) addReply.mutate(reply.trim());
             }}
           >
+            {replyToId && (
+              <div className="mb-2 flex items-center justify-between gap-3 text-xs text-neutral-600">
+                <span>{replyToName ? `Đang trả lời ${replyToName}` : 'Góp ý cần trả lời đã bị xoá'}</span>
+                <button type="button" className="underline" disabled={addReply.isPending} onClick={() => setReplyToId(null)}>Huỷ trả lời</button>
+              </div>
+            )}
             <CommentComposer
               label="Trả lời góp ý"
               placeholder="Trả lời khách… (Enter để gửi)"

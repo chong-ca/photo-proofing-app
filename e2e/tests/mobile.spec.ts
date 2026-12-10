@@ -135,5 +135,27 @@ test.describe('khách dùng điện thoại', () => {
       expect(point.x).toBeGreaterThanOrEqual(0);
       expect(point.x).toBeLessThanOrEqual(1);
     }
+
+    await studio.signIn(page.context());
+    await page.goto('/studio');
+    await page.getByRole('button', { name: 'Thông báo (1 chưa đọc)' }).tap();
+    const notifications = page.getByRole('dialog', { name: 'Thông báo' });
+    await notifications.getByRole('link', { name: /Góp ý mới nhất ở IMG_0001.jpg/ }).tap();
+    const studioViewer = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(studioViewer.getByText('Xoá giúp em cái cột điện chỗ này')).toBeVisible();
+    await studioViewer.getByRole('button', { name: 'Trả lời', exact: true }).tap();
+    await studioViewer.getByLabel('Trả lời góp ý').fill('Studio sẽ xoá cột điện nhé.');
+    const savedReply = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/comments'));
+    await studioViewer.getByRole('button', { name: 'Gửi góp ý' }).tap();
+    const reply = (await (await savedReply).json()) as { id: string; photoId: string; replyToId?: string };
+    expect(reply.replyToId).toBeTruthy();
+
+    await page.evaluate(() => localStorage.clear());
+    await page.context().clearCookies();
+    await page.goto(`/a/${album.publicToken}?photo=${reply.photoId}&comment=${reply.id}`);
+    const guestViewer = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(guestViewer.getByRole('heading', { name: 'Góp ý' })).toBeVisible();
+    await expect(guestViewer.getByText('Studio sẽ xoá cột điện nhé.')).toBeVisible();
   });
 });

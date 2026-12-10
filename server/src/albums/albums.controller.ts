@@ -16,7 +16,7 @@ import { z } from 'zod';
 import {
   albumStatusSchema,
   createAlbumRequestSchema,
-  createCommentRequestSchema,
+  studioCommentRequestSchema,
   createFolderRequestSchema,
   finalizeUploadRequestSchema,
   presignUploadRequestSchema,
@@ -128,7 +128,7 @@ export class AlbumsController {
     @CurrentUser() user: SessionUser,
     @Param('albumId', uuid) albumId: string,
     @Param('photoId', uuid) photoId: string,
-    @Body(new ZodValidationPipe(createCommentRequestSchema)) body: z.output<typeof createCommentRequestSchema>,
+    @Body(new ZodValidationPipe(studioCommentRequestSchema)) body: z.output<typeof studioCommentRequestSchema>,
   ): Promise<Comment> {
     return this.comments.create(user.studio.id, user.id, albumId, photoId, body);
   }

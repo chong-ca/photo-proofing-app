@@ -35,15 +35,24 @@ export class CommentsService {
     const me = this.access.requireChooser(ctx);
     assertSelectionOpen(ctx.album, now);
     await this.requirePhoto(ctx.album.id, photoId);
-    const row = await this.prisma.comment.create({
-      data: {
-        photoId,
-        chooserId: me.id,
-        body: input.body ?? null,
-        tags: input.tags,
-        ...(input.drawing ? { drawing: input.drawing } : {}),
-      },
-      include: commentInclude,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const comment = await tx.comment.create({
+        data: {
+          photoId,
+          chooserId: me.id,
+          body: input.body ?? null,
+          tags: input.tags,
+          ...(input.drawing ? { drawing: input.drawing } : {}),
+        },
+        include: commentInclude,
+      });
+      const groupKey = ctx.album.id;
+      await tx.studioNotification.upsert({
+        where: { groupKey },
+        create: { albumId: ctx.album.id, groupKey, kind: 'COMMENT', occurredAt: comment.createdAt, photoId },
+        update: { revision: { increment: 1 }, occurredAt: comment.createdAt, photoId },
+      });
+      return comment;
     });
     return toCommentDto(row, true);
   }
@@ -85,5 +94,6 @@ export function toCommentDto(r: CommentRow, mine: boolean): CommentDto {
     drawing: drawing?.success ? drawing.data : null,
     createdAt: r.createdAt.toISOString(),
     mine,
+    ...(r.replyToId ? { replyToId: r.replyToId } : {}),
   };
 }

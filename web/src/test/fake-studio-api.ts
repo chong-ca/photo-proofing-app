@@ -123,6 +123,9 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       state.loggedIn = false;
       return json(undefined, 204);
     }
+    if (path === '/api/studio/notifications' && method === 'GET') {
+      return json({ items: [], unreadCount: 0, nextCursor: null });
+    }
 
     if (path === '/api/studio') {
       if (method === 'PATCH') {

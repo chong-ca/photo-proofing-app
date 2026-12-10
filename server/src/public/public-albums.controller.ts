@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
+  albumEmailSignupSchema,
   createCommentRequestSchema,
   downloadQuerySchema,
   joinRequestSchema,
@@ -10,6 +11,7 @@ import {
   type Comment,
   type PublicAlbum,
 } from '@trap-anh/shared';
+import { AlbumEmailSubscriptionsService } from '../album-email/album-email-subscriptions.service.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import {
   ACCESS_TTL_SECONDS,
@@ -33,6 +35,7 @@ export class PublicAlbumsController {
     private readonly albums: PublicAlbumsService,
     private readonly comments: CommentsService,
     private readonly downloads: DownloadService,
+    private readonly emailSubscriptions: AlbumEmailSubscriptionsService,
   ) {}
 
   @Get()
@@ -57,6 +60,19 @@ export class PublicAlbumsController {
         publicCookieOptions(this.access.secureCookies, ACCESS_TTL_SECONDS),
       );
     }
+  }
+
+  @Post('email-subscription')
+  @HttpCode(202)
+  async subscribeToEmail(
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(albumEmailSignupSchema)) body: { email: string },
+    @Req() req: Request,
+  ): Promise<void> {
+    const now = new Date();
+    const ctx = await this.ctx(token, req, now);
+    const chooser = this.access.requireChooser(ctx);
+    await this.emailSubscriptions.signup(ctx.album.id, chooser.id, body.email, clientIp(req), now);
   }
 
   @Post('choosers')

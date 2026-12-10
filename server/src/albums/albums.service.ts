@@ -32,6 +32,9 @@ import type { Album, Photo as PhotoRow, Prisma } from '../generated/prisma/clien
 import { isRecordNotFound, isUniqueViolation } from '../common/prisma-errors.js';
 import { hashSecret } from '../auth/password.js';
 import { findDefaultPlan } from '../admin/default-plan.js';
+import { enqueueAlbumEmail } from '../album-email/album-email-events.js';
+import { AlbumEmailTransport } from '../album-email/album-email.transport.js';
+import { closedReason } from '../public/selection-state.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
 import { coverUrl, photoUrls } from './photo-urls.js';
 
@@ -74,6 +77,7 @@ export class AlbumsService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly ingestion: PhotoIngestService,
+    private readonly email: AlbumEmailTransport,
   ) {}
 
   async list(studioId: string, status?: AlbumStatus): Promise<AlbumSummary[]> {
@@ -259,7 +263,21 @@ export class AlbumsService {
     }
     // Album khoá khi chưa ai vào chọn (SENT) thì mở khoá vẫn là SENT; chỉ album đã chốt mới quay về SELECTING.
     const data: Prisma.AlbumUpdateInput = album.status === 'SUBMITTED' ? { status: 'SELECTING', lockedAt: null } : { lockedAt: null };
-    await this.prisma.album.update({ where: { id: album.id }, data });
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.album.updateMany({
+        where: { id: album.id, status: album.status, submittedAt: album.submittedAt, lockedAt: album.lockedAt },
+        data,
+      });
+      if (!count) throw new ConflictException('Trạng thái album đã thay đổi. Hãy tải lại và thử lại.');
+      if (this.email.origin && album.status === 'SUBMITTED' && album.submittedAt) {
+        const reopened = await tx.album.findUniqueOrThrow({ where: { id: album.id } });
+        const now = new Date();
+        if (!closedReason(reopened, now) && (!reopened.storageExpiresAt || reopened.storageExpiresAt > now) &&
+          !reopened.filesPurgeStartedAt) {
+          await enqueueAlbumEmail(tx, reopened, { kind: 'REOPENED', referenceAt: album.submittedAt }, now);
+        }
+      }
+    });
     return this.get(studioId, albumId);
   }
 

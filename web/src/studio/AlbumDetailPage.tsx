@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { AlbumDetail, StudioPhoto } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
 import { ApiError, errorMessage } from '../api/http';
+import { notificationsKey } from '../api/notifications';
 import { FullScreenMessage } from '../NotFoundPage';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MasonryGrid } from '../ui/MasonryGrid';
@@ -107,7 +108,13 @@ export function AlbumDetailPage() {
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState<Action | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [filter, setFilter] = useState<PhotoFilter>('all');
+  const requestedFilter = params.get('filter');
+  const filter = (Object.keys(FILTER_LABEL) as PhotoFilter[]).find((value) => value === requestedFilter) ?? 'all';
+  const setFilter = (value: PhotoFilter) => setParams((p) => {
+    if (value === 'all') p.delete('filter');
+    else p.set('filter', value);
+    return p;
+  }, { replace: true });
 
   const album = useQuery({
     queryKey: albumKey(albumId),
@@ -138,7 +145,10 @@ export function AlbumDetailPage() {
     mutationFn: () => studioApi.deleteAlbum(albumId),
     onSuccess: async () => {
       qc.removeQueries({ queryKey: albumKey(albumId) });
-      await qc.invalidateQueries({ queryKey: albumsKey });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: albumsKey }),
+        qc.invalidateQueries({ queryKey: notificationsKey }),
+      ]);
       toast('Đã xoá album');
       void navigate('/studio', { replace: true });
     },
@@ -172,6 +182,7 @@ export function AlbumDetailPage() {
     setParams((p) => {
       p.set('tab', t);
       p.delete('photo');
+      p.delete('comments');
       return p;
     });
   const openPhotoId = params.get('photo');
@@ -179,7 +190,10 @@ export function AlbumDetailPage() {
     setParams(
       (p) => {
         if (id) p.set('photo', id);
-        else p.delete('photo');
+        else {
+          p.delete('photo');
+          p.delete('comments');
+        }
         return p;
       },
       { replace },
@@ -371,6 +385,7 @@ export function AlbumDetailPage() {
 
       {openPhotoId && data.photos.some((p) => p.id === openPhotoId) && (
         <StudioPhotoViewer
+          initiallyShowComments={params.get('comments') === '1'}
           album={data}
           comments={comments.data ?? []}
           order={(visible.some((p) => p.id === openPhotoId) ? visible : data.photos).map((p) => p.id)}

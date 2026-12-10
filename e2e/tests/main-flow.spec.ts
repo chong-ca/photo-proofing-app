@@ -54,6 +54,22 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
 
     // ---- Studio: thấy album đã chốt, trả lời góp ý, export, sửa ảnh, giao ----
     await page.goto('/studio');
+    await page.getByRole('button', { name: 'Thông báo (2 chưa đọc)' }).click();
+    const notifications = page.getByRole('dialog', { name: 'Thông báo' });
+    await notifications.getByRole('link', { name: /Khách đã chốt 2 ảnh/ }).click();
+    await expect(page.getByRole('button', { name: 'Khách chọn 2', pressed: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Thông báo (1 chưa đọc)' }).click();
+    await notifications.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }).click();
+    await expect(notifications.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' })).toBeHidden();
+    await page.reload();
+    await page.getByRole('button', { name: 'Thông báo', exact: true }).click();
+    await expect(notifications.getByText('Khách đã chốt 2 ảnh')).toBeVisible();
+    await expect(notifications.getByText('Chưa đọc', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(notifications).toBeHidden();
+
+    await page.goto('/studio');
     await page.getByRole('tab', { name: /^Khách đã chốt/ }).click();
     await expect(page.getByRole('list', { name: 'Danh sách album' }).getByText(title)).toBeVisible();
     await page.getByRole('list', { name: 'Danh sách album' }).getByText(title).click();

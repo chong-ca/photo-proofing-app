@@ -18,6 +18,7 @@ export interface FakeOptions {
   /** Album đã giao: ảnh 1 có bản chỉnh sửa, chọn ảnh đã đóng. */
   delivered?: boolean;
   allowDownload?: boolean;
+  emailNotificationsEnabled?: boolean;
   studio?: Partial<PublicAlbum['studio']>;
 }
 
@@ -79,6 +80,7 @@ export function createFakeApi(opts: FakeOptions = {}) {
     selectionDeadline: opts.selectionDeadline ?? null,
     storageExpiresAt: null,
     allowDownload: opts.allowDownload ?? true,
+    emailNotificationsEnabled: opts.emailNotificationsEnabled ?? false,
     coverUrl: null,
     pickedCount: pickedCount(),
     selectionOpen: state.closedReason === null,
@@ -120,6 +122,11 @@ export function createFakeApi(opts: FakeOptions = {}) {
     }
     if (!state.pinOk) return fail(401, 'Album cần PIN để mở', { pinRequired: true });
     if (method === 'GET' && path === '') return json(view());
+
+    if (method === 'POST' && path === '/email-subscription') {
+      if (!state.me) return fail(401, 'Cần nhập tên trước', { needsName: true });
+      return json(undefined, 202);
+    }
 
     if (method === 'POST' && path === '/choosers') {
       const name = String(body.displayName);

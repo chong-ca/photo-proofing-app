@@ -19,6 +19,7 @@ import { PinThrottleService } from './pin-throttle.service.js';
 import { toStudioProfile } from '../studio/studio-profile.js';
 import { PublicAccessService, type PublicContext } from './public-access.service.js';
 import { assertSelectionOpen, closedReason } from './selection-state.js';
+import { AlbumEmailTransport } from '../album-email/album-email.transport.js';
 
 const NAME_SUFFIX_ATTEMPTS = 20;
 
@@ -37,6 +38,7 @@ export class PublicAlbumsService {
     private readonly storage: StorageService,
     private readonly access: PublicAccessService,
     private readonly throttle: PinThrottleService,
+    private readonly email: AlbumEmailTransport,
   ) {}
 
   async view(ctx: PublicContext, now: Date): Promise<PublicAlbum> {
@@ -67,6 +69,7 @@ export class PublicAlbumsService {
       selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
       allowDownload: album.allowDownload,
+      ...(this.email.origin ? { emailNotificationsEnabled: true } : {}),
       coverUrl: await coverUrl(this.storage, album.id, album.coverPhotoId),
       pickedCount: photos.filter((p) => p.picks.length > 0).length,
       selectionOpen: reason === null,
@@ -204,6 +207,9 @@ export class PublicAlbumsService {
       await tx.album.update({
         where: { id: album.id },
         data: { status: 'SUBMITTED', submittedAt: now, lockedAt: now },
+      });
+      await tx.studioNotification.create({
+        data: { albumId: album.id, kind: 'SUBMITTED', occurredAt: now, pickedCount: count },
       });
       return { submittedAt: now.toISOString(), pickedCount: count };
     });

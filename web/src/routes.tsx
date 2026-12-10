@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { App } from './App';
 import { AlbumPage } from './album/AlbumPage';
+import { AlbumEmailPage } from './album/AlbumEmailPage';
 import { NotFoundPage } from './NotFoundPage';
 import { StudioLayout } from './studio/StudioLayout';
 import { LoginPage, RegisterPage } from './studio/AuthPages';
@@ -22,6 +23,7 @@ export const routes: RouteObject[] = [
   { path: '/en', element: <LandingPage lang="en" /> },
   { path: '/health', element: <App /> },
   { path: '/a/:token', element: <AlbumPage /> },
+  { path: '/thong-bao-email', element: <AlbumEmailPage /> },
   { path: '/studio/login', element: <LoginPage /> },
   { path: '/studio/register', element: <RegisterPage /> },
   {

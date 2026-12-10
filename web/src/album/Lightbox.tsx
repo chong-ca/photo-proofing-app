@@ -16,6 +16,7 @@ interface LightboxProps {
   album: PublicAlbum;
   order: string[];
   photoId: string;
+  focusCommentId?: string | null;
   onNavigate: (photoId: string) => void;
   onClose: () => void;
   onTogglePick: (photoId: string) => void;
@@ -31,11 +32,11 @@ export function Lightbox(props: LightboxProps) {
   return <LightboxInner key={props.photoId} {...props} />;
 }
 
-function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTogglePick, onNeedName }: LightboxProps) {
+function LightboxInner({ token, album, order, photoId, focusCommentId = null, onNavigate, onClose, onTogglePick, onNeedName }: LightboxProps) {
   const toast = useToast();
   const [draft, setDraft] = useState<DraftDrawing>(EMPTY_DRAFT);
   const [shown, setShown] = useState<Comment | null>(null);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(() => Boolean(focusCommentId));
   // Ảnh xem lớn tải chậm hơn ảnh nhỏ ở lưới (đã có sẵn trong cache): hiện ảnh nhỏ trước để chuyển ảnh không bị nháy đen.
   const [previewLoaded, setPreviewLoaded] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -266,6 +267,7 @@ function LightboxInner({ token, album, order, photoId, onNavigate, onClose, onTo
       {commentsOpen && (
         <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-xl bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
           <CommentPanel
+            focusCommentId={focusCommentId}
             token={token}
             album={album}
             photoId={photo.id}

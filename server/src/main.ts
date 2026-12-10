@@ -8,6 +8,7 @@ import { API_PREFIX, configureApp } from './configure-app.js';
 import { ENV, type Env } from './config/env.js';
 import { StoragePurgeService } from './storage/storage-purge.service.js';
 import { StorageService } from './storage/storage.service.js';
+import { AlbumEmailWorker } from './album-email/album-email-worker.service.js';
 
 async function bootstrap(): Promise<void> {
   const rootEnv = new URL('../../.env', import.meta.url);
@@ -40,6 +41,7 @@ async function bootstrap(): Promise<void> {
     await app.listen(apiPort);
   }
   app.get(StoragePurgeService).start();
+  app.get(AlbumEmailWorker).start();
 }
 
 void bootstrap();

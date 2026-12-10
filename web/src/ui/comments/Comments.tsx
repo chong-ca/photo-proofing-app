@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import type { Comment } from '@trap-anh/shared';
 import { formatDateTime, timeAgo } from '../../album/deadline';
 import { Avatar } from '../Avatar';
@@ -38,14 +39,22 @@ interface CommentItemProps {
   onToggleDrawing?: (() => void) | undefined;
   /** Bỏ trống thì không có nút Xoá. */
   onDelete?: (() => void) | undefined;
+  onReply?: (() => void) | undefined;
+  replying?: boolean;
+  replyToName?: string | undefined;
+  highlighted?: boolean;
+  itemRef?: Ref<HTMLLIElement> | undefined;
   deleting?: boolean;
 }
 
 /** Kiểu bình luận Facebook: avatar bên trái, tên + nội dung trong bong bóng xám, thao tác nằm dưới bong bóng. */
-export function CommentItem({ comment: c, now, drawingShown, onToggleDrawing, onDelete, deleting = false }: CommentItemProps) {
+export function CommentItem({
+  comment: c, now, drawingShown, onToggleDrawing, onDelete, deleting = false,
+  onReply, replying = false, replyToName, highlighted = false, itemRef,
+}: CommentItemProps) {
   const studio = c.author.kind === 'studio';
   return (
-    <li className="flex gap-2 text-sm">
+    <li ref={itemRef} className={`flex gap-2 text-sm ${highlighted ? 'rounded-xl bg-amber-50 p-2 ring-1 ring-amber-200' : ''}`}>
       <Avatar name={c.author.name} dark={studio} size={32} />
       <div className="min-w-0 flex-1">
         <div className="inline-block max-w-full rounded-xl bg-neutral-100 px-3 py-2">
@@ -55,6 +64,7 @@ export function CommentItem({ comment: c, now, drawingShown, onToggleDrawing, on
               <span className="rounded bg-neutral-900 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-white">Studio</span>
             )}
           </p>
+          {replyToName && <p className="mt-1 text-xs text-neutral-500">Trả lời {replyToName}</p>}
           {c.body && <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug text-neutral-800">{c.body}</p>}
           {c.tags.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
@@ -78,6 +88,11 @@ export function CommentItem({ comment: c, now, drawingShown, onToggleDrawing, on
           {c.drawing && (
             <button type="button" disabled={!onToggleDrawing} className="enabled:hover:text-neutral-900 enabled:hover:underline" aria-pressed={drawingShown} onClick={onToggleDrawing}>
               {drawingShown ? 'Ẩn nét vẽ' : 'Xem nét vẽ'}
+            </button>
+          )}
+          {onReply && (
+            <button type="button" className="min-h-8 hover:text-neutral-900 hover:underline" aria-pressed={replying} onClick={onReply}>
+              Trả lời
             </button>
           )}
           {onDelete && (

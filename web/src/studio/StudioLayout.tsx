@@ -6,6 +6,9 @@ import { FullScreenMessage } from '../NotFoundPage';
 import { btn } from '../ui/button';
 import { useBrandColor } from '../ui/brand';
 import { PRODUCT_NAME } from '../ui/product-brand';
+import { StudioNotifications } from './StudioNotifications';
+
+const notificationButtonClass = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-neutral-100 text-neutral-700 transition hover:bg-neutral-200';
 
 export function StudioLayout() {
   const location = useLocation();
@@ -77,9 +80,12 @@ export function StudioLayout() {
               </NavLink>
             )}
           </nav>
-          <button type="button" className={`${btn.ghost} ml-auto`} onClick={() => logout.mutate()} disabled={logout.isPending}>
-            Đăng xuất
-          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <StudioNotifications buttonClassName={notificationButtonClass} />
+            <button type="button" className={btn.ghost} onClick={() => logout.mutate()} disabled={logout.isPending}>
+              Đăng xuất
+            </button>
+          </div>
         </div>
       </header>
       <Outlet />

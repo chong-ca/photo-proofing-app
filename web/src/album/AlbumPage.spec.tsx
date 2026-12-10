@@ -26,6 +26,32 @@ const pickButton = (n: number) => screen.getByRole('button', { name: new RegExp(
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
 
+describe('email theo album', () => {
+  it('khai tên ngay khi đăng ký email cho album', async () => {
+    const { fake } = setup({ emailNotificationsEnabled: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Nhận thông báo qua email' }));
+    const signup = within(screen.getByRole('dialog', { name: 'Nhận thông báo cho album này' }));
+    fireEvent.change(signup.getByLabelText('Tên hiển thị'), { target: { value: 'Cô dâu' } });
+    fireEvent.change(signup.getByLabelText('Email'), { target: { value: 'Guest@test.vn' } });
+    fireEvent.click(signup.getByRole('button', { name: 'Gửi email xác nhận' }));
+    expect(await signup.findByRole('status')).toHaveTextContent('kiểm tra hộp thư để xác nhận');
+    expect(fake.callsTo('POST', '/choosers')[0]?.body).toEqual({ displayName: 'Cô dâu' });
+    expect(fake.callsTo('POST', '/email-subscription')[0]?.body).toEqual({ email: 'guest@test.vn' });
+  });
+
+  it('mở liên kết xác nhận chưa tự đăng ký cho tới khi khách bấm xác nhận', async () => {
+    const token = `00000000-0000-4000-8000-000000000001.${'x'.repeat(43)}`;
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ albumPath: `/a/${TOKEN}` }))));
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp(`/thong-bao-email#confirm=${token}`);
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận email' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('link', { name: 'Mở album' })).toHaveAttribute('href', `/a/${TOKEN}`);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('mở album', () => {
   it('link sai: báo không tìm thấy album', async () => {
     setup({}, { path: '/a/khong-co' });

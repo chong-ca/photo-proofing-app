@@ -10,6 +10,7 @@ import {
 } from '@trap-anh/shared';
 import { albumKey, albumsKey, nextAlbumCodeKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
+import { notificationsKey } from '../api/notifications';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
@@ -109,7 +110,10 @@ export function EditAlbumForm({ album }: { album: AlbumDetail }) {
     mutationFn: (body: UpdateAlbumRequest) => studioApi.updateAlbum(album.id, body),
     onSuccess: async (saved) => {
       qc.setQueryData(albumKey(album.id), saved);
-      await qc.invalidateQueries({ queryKey: albumsKey });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: albumsKey }),
+        qc.invalidateQueries({ queryKey: notificationsKey }),
+      ]);
       toast('Đã lưu cài đặt album');
     },
   });

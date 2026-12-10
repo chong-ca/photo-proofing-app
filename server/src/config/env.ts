@@ -12,10 +12,17 @@ const envSchema = z.object({
   S3_BUCKET: z.string().min(3),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
+  RESEND_API_KEY: z.string().trim().min(1).optional(),
+  ALBUM_EMAIL_FROM: z.string().trim().min(1).optional(),
+  ALBUM_EMAIL_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),
+  ALBUM_EMAIL_CRON_SECRET: z.string().min(32).optional(),
   // Số proxy tin cậy đứng trước API (load balancer, CDN). 0 = lấy IP kết nối trực tiếp.
   // Đặt sai thì khách có thể giả IP qua X-Forwarded-For để né khoá PIN.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-});
+}).refine((env) => {
+  const fields = [env.RESEND_API_KEY, env.ALBUM_EMAIL_FROM, env.ALBUM_EMAIL_ORIGIN];
+  return fields.every(Boolean) || fields.every((field) => field === undefined);
+}, { path: ['ALBUM_EMAIL_FROM'], message: 'Cần cấu hình cùng RESEND_API_KEY và ALBUM_EMAIL_ORIGIN' });
 
 export type Env = z.infer<typeof envSchema>;
 
