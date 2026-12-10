@@ -4,8 +4,10 @@ import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { HeartIcon, WarningIcon } from '../ui/icons';
 import { overQuotaBy } from './album-cache';
+import { ExtraPhotosPrompt } from './ExtraPhotosPrompt';
 
 interface QuotaBarProps {
+  token: string;
   album: PublicAlbum;
   onSubmit: () => void;
   confirming: boolean;
@@ -14,7 +16,7 @@ interface QuotaBarProps {
   onCancel: () => void;
 }
 
-export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, onCancel }: QuotaBarProps) {
+export function QuotaBar({ token, album, onSubmit, confirming, submitting, onConfirm, onCancel }: QuotaBarProps) {
   const [showMine, setShowMine] = useState(false);
   const { quota, pickedCount } = album;
   const meId = album.me?.id;
@@ -29,6 +31,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
   return (
     <>
       <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 flex flex-col items-end gap-2 sm:right-6">
+        <ExtraPhotosPrompt token={token} album={album} />
         {showMine && (
           <p role="status" className="animate-sheet-in rounded-panel bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
             {meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}

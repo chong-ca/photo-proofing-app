@@ -5,6 +5,7 @@ import {
   albumEmailSignupSchema,
   createCommentRequestSchema,
   downloadQuerySchema,
+  type ExtraPhotoRequest,
   joinRequestSchema,
   unlockRequestSchema,
   type Chooser,
@@ -12,6 +13,7 @@ import {
   type PublicAlbum,
 } from '@trap-anh/shared';
 import { AlbumEmailSubscriptionsService } from '../album-email/album-email-subscriptions.service.js';
+import { ExtraPhotosService } from '../albums/extra-photos.service.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import {
   ACCESS_TTL_SECONDS,
@@ -35,6 +37,7 @@ export class PublicAlbumsController {
     private readonly albums: PublicAlbumsService,
     private readonly comments: CommentsService,
     private readonly downloads: DownloadService,
+    private readonly extraPhotos: ExtraPhotosService,
     private readonly emailSubscriptions: AlbumEmailSubscriptionsService,
   ) {}
 
@@ -118,6 +121,15 @@ export class PublicAlbumsController {
   async unpick(@Param('token') token: string, @Param('photoId', uuid) photoId: string, @Req() req: Request): Promise<void> {
     const now = new Date();
     await this.albums.unpick(await this.ctx(token, req, now), photoId, now);
+  }
+
+  @Post('extra-photo-request')
+  @HttpCode(200)
+  async requestExtraPhotos(@Param('token') token: string, @Req() req: Request): Promise<ExtraPhotoRequest> {
+    const now = new Date();
+    const ctx = await this.ctx(token, req, now);
+    this.access.requireChooser(ctx);
+    return this.extraPhotos.request(ctx.album.id, now);
   }
 
   @Post('submit')

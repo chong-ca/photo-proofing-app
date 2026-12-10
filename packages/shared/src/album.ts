@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_ALBUM_PHOTO_QUOTA, extraPhotoRequestSchema } from './extra-photos.js';
 
 export const albumSelectionDaysSchema = z.number().int().min(1, 'Cần nhập ít nhất 1 ngày').max(365);
 export const albumWelcomeMessageSchema = z.string().trim().max(500, 'Lời chào tối đa 500 ký tự').nullable();
@@ -25,7 +26,7 @@ export type SelectAlbumCover = z.infer<typeof selectAlbumCoverSchema>;
 const albumFields = {
   code: z.string().trim().min(1, 'Cần nhập mã album').max(60),
   title: z.string().trim().min(1, 'Cần nhập tên album').max(160),
-  quota: z.number().int().positive().max(10_000).nullable(),
+  quota: z.number().int().positive().max(MAX_ALBUM_PHOTO_QUOTA).nullable(),
   selectionDeadline: z.iso.datetime({ offset: true }).nullable(),
   storageExpiresAt: z.iso.datetime({ offset: true }).nullable(),
   allowDownload: z.boolean(),
@@ -163,6 +164,7 @@ export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
 
 export const albumDetailSchema = albumSummarySchema.extend({
   welcomeMessage: albumWelcomeMessageSchema.optional(),
+  extraPhotoRequest: extraPhotoRequestSchema.optional(),
   folders: z.array(folderSchema),
   /** Chỉ ảnh gốc; bản chỉnh sửa nằm trong `edited` của ảnh gốc tương ứng. */
   photos: z.array(studioPhotoSchema),

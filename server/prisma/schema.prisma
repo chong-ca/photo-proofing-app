@@ -121,6 +121,7 @@ model Album {
   notifications StudioNotification[]
   notificationReads StudioNotificationRead[]
   driveImports DriveImport[]
+  extraPhotoRequests ExtraPhotoRequest[]
 
   emailSubscriptions AlbumEmailSubscription[]
 
@@ -144,9 +145,33 @@ model AlbumTemplate {
   @@map("album_template")
 }
 
+enum ExtraPhotoRequestStatus {
+  PENDING
+  QUOTED
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+
+model ExtraPhotoRequest {
+  id        String                  @id @default(uuid(7)) @db.Uuid
+  albumId   String                  @map("album_id") @db.Uuid
+  status    ExtraPhotoRequestStatus @default(PENDING)
+  quantity  Int
+  baseQuota Int                     @map("base_quota")
+  amount    Int?
+  createdAt DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([albumId, createdAt])
+  @@map("extra_photo_request")
+}
+
 enum StudioNotificationKind {
   SUBMITTED
   COMMENT
+  EXTRA_PHOTOS
 }
 
 model StudioNotification {
