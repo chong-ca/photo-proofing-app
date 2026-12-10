@@ -8,6 +8,7 @@ import { THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
 import type { Photo as PhotoRow } from '../generated/prisma/client.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { parseExifDateTime } from './exif-time.js';
+import { heicPreview } from './heic-preview.js';
 
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
 const LARGEST_THUMB_WIDTH = Math.max(...THUMB_WIDTHS);
@@ -62,7 +63,7 @@ export class PhotoIngestService {
     const analysed = await analyse(bytes).catch(() => null);
     if (!analysed) {
       await this.discard([input.key]);
-      throw new UnprocessableEntityException('File không phải ảnh JPEG, PNG hoặc WebP hợp lệ');
+      throw new UnprocessableEntityException('File không phải ảnh JPEG, PNG, WebP hoặc HEIC/HEIF hợp lệ');
     }
 
     try {
@@ -161,6 +162,10 @@ interface Analysed {
 
 async function analyse(bytes: Buffer): Promise<Analysed> {
   const meta = await sharp(bytes, { failOn: 'error' }).metadata();
+  if (meta.format === 'heif' && meta.compression === 'hevc') {
+    const preview = await heicPreview(bytes, LARGEST_THUMB_WIDTH);
+    return { ...preview, takenAt: await readTakenAt(bytes) };
+  }
   if (!meta.format || !ACCEPTED_FORMATS.has(meta.format)) throw new Error('unsupported format');
   // Giải mã file gốc đúng một lần. Lần giải mã này vừa là bước kiểm tra thân file (header hợp lệ nhưng
   // thân hỏng thì metadata() vẫn qua), vừa là nguồn cho mọi thumbnail: giải mã ảnh 20MP là phần tốn CPU nhất
@@ -176,14 +181,17 @@ async function analyse(bytes: Buffer): Promise<Analysed> {
   const width = rotated ? meta.height : meta.width;
   const height = rotated ? meta.width : meta.height;
 
-  const exif = (await exifr
-    .parse(bytes, { pick: ['DateTimeOriginal', 'OffsetTimeOriginal'], reviveValues: false })
-    .catch(() => null)) as { DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown } | null;
-
   return {
     width,
     height,
-    takenAt: parseExifDateTime(exif?.DateTimeOriginal, exif?.OffsetTimeOriginal),
+    takenAt: await readTakenAt(bytes),
     preview: { data, raw: { width: info.width, height: info.height, channels: info.channels } },
   };
+}
+
+async function readTakenAt(bytes: Buffer): Promise<Date | null> {
+  const exif = (await exifr
+    .parse(bytes, { pick: ['DateTimeOriginal', 'OffsetTimeOriginal'], reviveValues: false })
+    .catch(() => null)) as { DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown } | null;
+  return parseExifDateTime(exif?.DateTimeOriginal, exif?.OffsetTimeOriginal);
 }

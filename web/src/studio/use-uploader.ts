@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
-import { runUploads, validateFile, xhrPut, type UploadItem, type UploadTransport } from './upload-queue';
+import { normalizeImageFile, runUploads, validateFile, xhrPut, type UploadItem, type UploadTransport } from './upload-queue';
 
 export type UploadKind = 'ORIGINAL' | 'EDITED';
 
@@ -59,7 +59,7 @@ export function useUploader(albumId: string) {
 
   const add = useCallback(
     (files: File[], kind: UploadKind, folderId: string | undefined) => {
-      const added = files.map<UploadItem>((file) => {
+      const added = files.map(normalizeImageFile).map<UploadItem>((file) => {
         const error = validateFile(file);
         return { id: `u${++nextId}`, file, status: error ? 'error' : 'queued', progress: 0, error };
       });

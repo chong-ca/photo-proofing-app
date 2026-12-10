@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
-import { PutError, runUploads, validateFile, type UploadItem, type UploadTransport } from './upload-queue';
+import { normalizeImageFile, PutError, runUploads, validateFile, type UploadItem, type UploadTransport } from './upload-queue';
 
 const file = (name: string, type = 'image/jpeg', size = 10) => {
   const f = new File(['x'], name, { type });
@@ -34,13 +34,28 @@ describe('validateFile', () => {
   it.each([
     [file('a.jpg'), null],
     [file('a.png', 'image/png'), null],
-    [file('a.gif', 'image/gif'), 'Chỉ nhận ảnh JPEG, PNG hoặc WebP'],
-    [file('a.heic', ''), 'Chỉ nhận ảnh JPEG, PNG hoặc WebP'],
+    [file('a.gif', 'image/gif'), 'Chỉ nhận ảnh JPEG, PNG, WebP hoặc HEIC/HEIF'],
+    [file('a.heic', 'image/heic'), null],
+    [file('a.heif', 'image/heif'), null],
     [file('a.jpg', 'image/jpeg', 0), 'File rỗng'],
     [file('a.jpg', 'image/jpeg', MAX_UPLOAD_BYTES), null],
     [file('a.jpg', 'image/jpeg', MAX_UPLOAD_BYTES + 1), 'Ảnh vượt quá 50MB'],
   ])('%s → %s', (f, expected) => {
     expect(validateFile(f)).toBe(expected);
+  });
+});
+
+describe('normalizeImageFile', () => {
+  it.each([
+    ['IMG_0001.HEIC', '', 'image/heic'],
+    ['IMG_0001.heif', 'application/octet-stream', 'image/heif'],
+    ['IMG_0001.JPEG', '', 'image/jpeg'],
+    ['IMG_0001.jpg', 'image/gif', 'image/gif'],
+  ])('giữ tên và nội dung, bổ sung định dạng khi bị thiếu (%s, %s)', async (name, reported, expected) => {
+    const original = new File(['photo'], name, { type: reported, lastModified: 1 });
+    const normalized = normalizeImageFile(original);
+    expect(normalized).toMatchObject({ name, type: expected, size: original.size, lastModified: original.lastModified });
+    expect(await normalized.arrayBuffer()).toEqual(await original.arrayBuffer());
   });
 });
 

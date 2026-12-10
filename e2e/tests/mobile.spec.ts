@@ -1,11 +1,43 @@
+import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
-import { expect, openAsGuest, test } from '../support/fixtures.js';
+import { expect, fixturePath, openAsGuest, test } from '../support/fixtures.js';
 
 interface StudioComment {
   body: string | null;
   drawing: { x: number; y: number }[][] | null;
   author: { name: string };
 }
+
+test('studio tải ảnh HEIC lên từ bộ chọn ảnh trên điện thoại', async ({ page, context, studio }) => {
+  const album = await studio.createAlbum();
+  await studio.signIn(context);
+  await page.goto(`/studio/albums/${album.id}`);
+  await page.getByRole('tab', { name: 'Upload' }).click();
+
+  const choosing = page.waitForEvent('filechooser');
+  await page.getByText('Chọn ảnh từ máy', { exact: true }).tap();
+  const picker = await choosing;
+  expect(await picker.element().getAttribute('accept')).toContain('.heic');
+  const original = readFileSync(fixturePath('IMG_0001.heic'));
+  const finalized = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/albums/${album.id}/photos`
+    && response.request().method() === 'POST');
+  await picker.setFiles({
+    name: 'IMG_0001.HEIC',
+    mimeType: 'application/octet-stream',
+    buffer: original,
+  });
+  await expect(page.getByText('Xong 1/1')).toBeVisible();
+  const { id: photoId } = (await (await finalized).json()) as { id: string };
+  await studio.action(album, 'send');
+  await openAsGuest(page, album);
+  const tile = page.getByRole('button', { name: 'Xem ảnh IMG_0001.HEIC' });
+  await expect(tile).toBeVisible();
+  await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480);
+  const download = await page.request.get(`/api/public/a/${album.publicToken}/photos/${photoId}/download`);
+  expect(download.ok()).toBe(true);
+  expect(download.headers()['content-type']).toBe('image/heic');
+  expect(await download.body()).toEqual(original);
+});
 
 /** Kéo ngang bằng con trỏ, như ngón tay vuốt: Lightbox nghe pointerdown/pointerup. */
 async function swipe(page: Page, target: Locator, dx: number): Promise<void> {

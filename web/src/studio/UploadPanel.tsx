@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ALLOWED_IMAGE_TYPES, type AlbumDetail } from '@trap-anh/shared';
+import type { AlbumDetail } from '@trap-anh/shared';
 import { albumKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { UploadIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
+import { IMAGE_PICKER_ACCEPT } from './upload-queue';
 import { useUploader, type UploadKind } from './use-uploader';
 
 export function UploadPanel({ album }: { album: AlbumDetail }) {
@@ -16,7 +17,6 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
   const [folderId, setFolderId] = useState(album.folders[0]?.id ?? '');
   const [newFolder, setNewFolder] = useState('');
   const [dragging, setDragging] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const createFolder = useMutation({
     mutationFn: (name: string) => studioApi.createFolder(album.id, name),
@@ -115,22 +115,23 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-600" aria-hidden="true">
           <UploadIcon />
         </span>
-        <p className="text-sm text-neutral-600">Kéo thả ảnh vào đây (JPEG, PNG, WebP, tối đa 50MB/ảnh)</p>
-        <button type="button" className={btn.primary} onClick={() => fileInput.current?.click()}>
+        <p className="text-sm text-neutral-600">
+          <span className="hidden sm:inline">Kéo thả ảnh vào đây · </span>
+          JPEG, PNG, WebP, HEIC/HEIF · tối đa 50MB/ảnh
+        </p>
+        <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2`}>
           Chọn ảnh từ máy
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          accept={ALLOWED_IMAGE_TYPES.join(',')}
-          aria-label="Chọn ảnh để upload"
-          onChange={(e) => {
-            addFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
+          <input
+            type="file"
+            multiple
+            className="sr-only"
+            accept={IMAGE_PICKER_ACCEPT}
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+        </label>
       </div>
 
       {uploader.items.length > 0 && (
@@ -152,7 +153,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
               <li key={i.id} className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate">{i.file.name}</span>
                 {i.status === 'error' ? (
-                  <span className="shrink-0 text-xs text-red-600">{i.error}</span>
+                  <span className="max-w-[65%] text-xs text-red-600">{i.error}</span>
                 ) : i.status === 'processing' ? (
                   <span className="shrink-0 text-xs text-neutral-600">Đang xử lý ảnh…</span>
                 ) : i.status === 'done' ? (

@@ -41,7 +41,13 @@ type PresignInput = z.output<typeof presignUploadRequestSchema>;
 type FinalizeInput = z.output<typeof finalizeUploadRequestSchema>;
 
 export const DEFAULT_FOLDER_NAME = 'Ảnh';
-const EXT_BY_TYPE: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const EXT_BY_TYPE: Record<PresignInput['files'][number]['contentType'], string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+};
 
 const ALBUM_NOT_FOUND = 'Không tìm thấy album';
 
@@ -297,7 +303,7 @@ export class AlbumsService {
     const prefix = input.kind === 'EDITED' ? editedPrefix(album.id) : originalsPrefix(album.id);
     const uploads = await Promise.all(
       input.files.map(async (f) => {
-        const key = `${prefix}${randomUUID()}${EXT_BY_TYPE[f.contentType] ?? ''}`;
+        const key = `${prefix}${randomUUID()}${EXT_BY_TYPE[f.contentType]}`;
         return { fileName: f.fileName, key, url: await this.storage.presignPut(key, f.contentType) };
       }),
     );

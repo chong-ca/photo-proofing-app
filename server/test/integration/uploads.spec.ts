@@ -62,7 +62,7 @@ describe('presign', () => {
   });
 
   it.each([
-    ['HEIC', { fileName: 'a.heic', contentType: 'image/heic', sizeBytes: 1000 }],
+    ['GIF', { fileName: 'a.gif', contentType: 'image/gif', sizeBytes: 1000 }],
     ['quá 50MB 1 byte', { fileName: 'a.jpg', contentType: 'image/jpeg', sizeBytes: MAX_UPLOAD_BYTES + 1 }],
     ['file 0 byte', { fileName: 'a.jpg', contentType: 'image/jpeg', sizeBytes: 0 }],
     ['tên file có dấu /', { fileName: '../a.jpg', contentType: 'image/jpeg', sizeBytes: 10 }],

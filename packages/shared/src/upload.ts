@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const MAX_FILES_PER_PRESIGN = 100;
-export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'] as const;
+export const ALLOWED_IMAGE_TYPES_MESSAGE = 'Chỉ nhận ảnh JPEG, PNG, WebP hoặc HEIC/HEIF';
 
 // Tên file đi thẳng vào danh sách xuất cho Lightroom: chặn ký tự đường dẫn và ký tự điều khiển.
 const fileName = z
@@ -29,7 +30,7 @@ export const presignUploadRequestSchema = z
       .array(
         z.object({
           fileName,
-          contentType: z.enum(ALLOWED_IMAGE_TYPES, 'Chỉ nhận ảnh JPEG, PNG hoặc WebP'),
+          contentType: z.enum(ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE),
           sizeBytes: z.number().int().positive('File rỗng').max(MAX_UPLOAD_BYTES, 'Ảnh vượt quá 50MB'),
         }),
       )

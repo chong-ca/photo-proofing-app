@@ -1,4 +1,4 @@
-import { ALLOWED_IMAGE_TYPES, MAX_FILES_PER_PRESIGN, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
+import { ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE, MAX_FILES_PER_PRESIGN, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
 
 export type UploadStatus = 'queued' | 'uploading' | 'processing' | 'done' | 'error';
@@ -31,13 +31,30 @@ export class PutError extends Error {
 }
 
 const ALLOWED = new Set<string>(ALLOWED_IMAGE_TYPES);
+const TYPE_BY_EXTENSION = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+  ['heic', 'image/heic'],
+  ['heif', 'image/heif'],
+]);
+export const IMAGE_PICKER_ACCEPT = [...ALLOWED_IMAGE_TYPES, ...Array.from(TYPE_BY_EXTENSION.keys(), (ext) => `.${ext}`)].join(',');
 const PRESIGN_BATCH_SIZE = Math.min(12, MAX_FILES_PER_PRESIGN);
 // Link trên server có hạn 15 phút. Chừa thời gian cho ảnh lớn và mạng chậm.
 const PRESIGN_REUSE_MS = 12 * 60 * 1000;
 
+/** Một số bộ chọn file trên điện thoại chỉ trả tên file. Server vẫn kiểm tra nội dung ảnh. */
+export function normalizeImageFile(file: File): File {
+  if (file.type && file.type !== 'application/octet-stream') return file;
+  const extension = /\.([^.]+)$/.exec(file.name.toLowerCase())?.[1];
+  const type = extension && TYPE_BY_EXTENSION.get(extension);
+  return type ? new File([file], file.name, { type, lastModified: file.lastModified }) : file;
+}
+
 /** Kiểm trước ở máy: khỏi tốn một lượt presign + upload 50MB chỉ để server từ chối. */
 export function validateFile(file: File): string | null {
-  if (!ALLOWED.has(file.type)) return 'Chỉ nhận ảnh JPEG, PNG hoặc WebP';
+  if (!ALLOWED.has(file.type)) return ALLOWED_IMAGE_TYPES_MESSAGE;
   if (file.size === 0) return 'File rỗng';
   if (file.size > MAX_UPLOAD_BYTES) return 'Ảnh vượt quá 50MB';
   return null;
