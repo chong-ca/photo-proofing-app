@@ -10,6 +10,7 @@ import {
 import type { Chooser as ChooserDto, PublicAlbum } from '@trap-anh/shared';
 import type { Chooser } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { thumbKey } from '../storage/storage-keys.js';
 import { StorageService } from '../storage/storage.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { verifySecret } from '../auth/password.js';
@@ -51,15 +52,15 @@ export class PublicAlbumsService {
         include: {
           picks: { select: { chooserId: true } },
           _count: { select: { comments: true } },
-          pairedBy: { select: { id: true, fileName: true } },
+          pairedBy: { select: { id: true, fileName: true, proofReviewState: true, proofReviewNote: true } },
         },
       }),
       this.prisma.chooser.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'asc' } }),
       this.prisma.tagPreset.findMany({ where: { studioId: album.studioId }, orderBy: { sortOrder: 'asc' } }),
     ]);
     const reason = closedReason(album, now);
-    // Bản chỉnh sửa chỉ lộ ra khi studio bấm "Đã giao", để khách không thấy bản đang sửa dở.
     const delivered = album.status === 'DELIVERED';
+    const reviewing = album.status === 'EDITING' && album.proofReviewEnabled;
 
     return {
       title: album.title,
@@ -88,6 +89,14 @@ export class PublicAlbumsService {
           ...(await photoUrls(this.storage, album.id, p.id)),
           pickedBy: p.picks.map((x) => x.chooserId),
           commentCount: p._count.comments,
+          ...(reviewing && p.pairedBy?.proofReviewState ? {
+            proofReview: {
+              editedPhotoId: p.pairedBy.id,
+              state: p.pairedBy.proofReviewState,
+              note: p.pairedBy.proofReviewNote,
+              previewUrl: await this.storage.presignGet(thumbKey(album.id, p.pairedBy.id, 1600)),
+            },
+          } : {}),
           edited:
             delivered && p.pairedBy
               ? { fileName: p.pairedBy.fileName, ...(await photoUrls(this.storage, album.id, p.pairedBy.id)) }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { proofReviewSchema } from './proof-review.js';
 
 export const ALBUM_STATUSES = ['DRAFT', 'SENT', 'SELECTING', 'SUBMITTED', 'EDITING', 'DELIVERED'] as const;
 export const albumStatusSchema = z.enum(ALBUM_STATUSES);
@@ -147,11 +148,17 @@ export const studioPhotoSchema = photoSchema.extend({
   previewUrl: z.string().nullable(),
   pickedBy: z.array(z.string()),
   commentCount: z.number(),
-  edited: editedVersionSchema.extend({ thumbUrl: z.string().nullable(), previewUrl: z.string().nullable() }).nullable(),
+  edited: editedVersionSchema.extend({
+    thumbUrl: z.string().nullable(),
+    previewUrl: z.string().nullable(),
+    proofReview: proofReviewSchema.nullable().optional(),
+  }).nullable(),
 });
 export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
 
 export const albumDetailSchema = albumSummarySchema.extend({
+  proofReviewEnabled: z.boolean().optional(),
+  proofReviewStarted: z.boolean().optional(),
   folders: z.array(folderSchema),
   /** Chỉ ảnh gốc; bản chỉnh sửa nằm trong `edited` của ảnh gốc tương ứng. */
   photos: z.array(studioPhotoSchema),

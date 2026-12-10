@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { proofReviewPreviewSchema } from './proof-review.js';
 import { albumStatusSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
 
 export const COMMENT_BODY_MAX = 1000;
@@ -63,6 +64,7 @@ export type SubmitResponse = z.infer<typeof submitResponseSchema>;
 export const publicPhotoSchema = photoSchema.omit({ sizeBytes: true }).extend({
   pickedBy: z.array(z.string()),
   commentCount: z.number(),
+  proofReview: proofReviewPreviewSchema.optional(),
   /** Chỉ có khi album đã giao (DELIVERED) và ảnh này có bản chỉnh sửa. */
   edited: z.object({ fileName: z.string(), thumbUrl: z.string(), previewUrl: z.string() }).nullable(),
 });

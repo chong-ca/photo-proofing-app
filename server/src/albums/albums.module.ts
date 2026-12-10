@@ -7,12 +7,14 @@ import { DriveImportController } from './drive-import.controller.js';
 import { DriveImportService } from './drive-import.service.js';
 import { GoogleDrive } from './google-drive.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
+import { ProofReviewService } from './proof-review.service.js';
+import { StudioProofReviewController } from './studio-proof-review.controller.js';
 import { StudioCommentsService } from './studio-comments.service.js';
 
 @Module({
   imports: [AuthModule, AlbumEmailModule],
-  controllers: [AlbumsController, DriveImportController],
-  providers: [AlbumsService, DriveImportService, GoogleDrive, PhotoIngestService, StudioCommentsService],
-  exports: [PhotoIngestService],
+  controllers: [AlbumsController, DriveImportController, StudioProofReviewController],
+  providers: [AlbumsService, DriveImportService, GoogleDrive, PhotoIngestService, StudioCommentsService, ProofReviewService],
+  exports: [PhotoIngestService, ProofReviewService],
 })
 export class AlbumsModule {}
