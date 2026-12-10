@@ -491,6 +491,39 @@ describe('xem ảnh trong studio', () => {
     expect(within(list).getByRole('button', { name: 'Xoá' })).toBeInTheDocument();
   });
 
+  it('xử lý từng góp ý, giữ ảnh trong bộ lọc tới khi xử lý hết và mở lại được', async () => {
+    setup(
+      {
+        albums: [album('a1', { status: 'EDITING', photos: [picked(1), picked(2)] })],
+        comments: [
+          guestComment,
+          { ...guestComment, id: 'g2', body: 'Làm sáng mặt' },
+        ],
+      },
+      '/studio/albums/a1',
+    );
+    await screen.findByText('2 góp ý cần xử lý');
+    fireEvent.click(screen.getByRole('button', { name: /Còn góp ý cần xử lý/ }));
+    expect(screen.queryByRole('button', { name: 'Xem ảnh IMG_0002.jpg' })).not.toBeInTheDocument();
+
+    const viewer = await openViewer();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Góp ý (2)' }));
+    const first = within(viewer).getByText('Làm mịn da giúp em').closest('li')!;
+    const second = within(viewer).getByText('Làm sáng mặt').closest('li')!;
+    fireEvent.click(within(first).getByRole('button', { name: 'Đánh dấu đã xử lý' }));
+    await within(first).findByRole('button', { name: 'Mở lại' });
+    expect(screen.getByText('1 góp ý cần xử lý')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeInTheDocument();
+
+    fireEvent.click(within(second).getByRole('button', { name: 'Đánh dấu đã xử lý' }));
+    await within(second).findByRole('button', { name: 'Mở lại' });
+    expect(screen.queryByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(first).getByRole('button', { name: 'Mở lại' }));
+    await screen.findByText('1 góp ý cần xử lý');
+    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeInTheDocument();
+  });
+
   it('trả lời: Enter gửi, Shift+Enter không gửi, ô trống không gửi được', async () => {
     const { fake } = setup({ albums: [album('a1', { photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
     const viewer = await openViewer();

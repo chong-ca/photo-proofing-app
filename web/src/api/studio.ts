@@ -2,7 +2,7 @@ import {
   albumCoverSchema,
   albumDetailSchema,
   albumSummarySchema,
-  commentListSchema,
+  studioCommentListSchema,
   commentSchema,
   folderSchema,
   nextAlbumCodeSchema,
@@ -14,6 +14,7 @@ import {
   tagPresetsSchema,
   type CreateAlbumRequest,
   type StudioCommentRequest,
+  type UpdateCommentResolution,
   type FinalizeUploadRequest,
   type LoginRequest,
   type PresignLogoRequest,
@@ -59,9 +60,11 @@ export const studioApi = {
   finalize: (id: string, body: FinalizeUploadRequest) => api(`${a(id)}/photos`, { method: 'POST', body, schema: photoSchema }),
   removePhoto: (id: string, photoId: string) => api(`${a(id)}/photos/${photoId}`, { method: 'DELETE' }),
 
-  comments: (id: string, signal?: AbortSignal) => api(`${a(id)}/comments`, { schema: commentListSchema, signal }),
+  comments: (id: string, signal?: AbortSignal) => api(`${a(id)}/comments`, { schema: studioCommentListSchema, signal }),
   addComment: (id: string, photoId: string, body: StudioCommentRequest) =>
     api(`${a(id)}/photos/${photoId}/comments`, { method: 'POST', body, schema: commentSchema }),
+  setCommentResolution: (id: string, commentId: string, body: UpdateCommentResolution) =>
+    api(`${a(id)}/comments/${commentId}/resolution`, { method: 'PATCH', body }),
   deleteComment: (id: string, commentId: string) => api(`${a(id)}/comments/${commentId}`, { method: 'DELETE' }),
 
   settings: (signal?: AbortSignal) => api('/api/studio', { schema: studioSettingsSchema, signal }),

@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { Comment } from '@trap-anh/shared';
 import { formatDateTime, timeAgo } from '../../album/deadline';
 import { Avatar } from '../Avatar';
@@ -45,12 +45,13 @@ interface CommentItemProps {
   highlighted?: boolean;
   itemRef?: Ref<HTMLLIElement> | undefined;
   deleting?: boolean;
+  extraActions?: ReactNode;
 }
 
 /** Kiểu bình luận Facebook: avatar bên trái, tên + nội dung trong bong bóng xám, thao tác nằm dưới bong bóng. */
 export function CommentItem({
   comment: c, now, drawingShown, onToggleDrawing, onDelete, deleting = false,
-  onReply, replying = false, replyToName, highlighted = false, itemRef,
+  onReply, replying = false, replyToName, highlighted = false, itemRef, extraActions,
 }: CommentItemProps) {
   const studio = c.author.kind === 'studio';
   return (
@@ -81,7 +82,7 @@ export function CommentItem({
             </p>
           )}
         </div>
-        <div className="mt-1 flex items-center gap-3 pl-3 text-xs font-semibold text-neutral-500">
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 pl-3 text-xs font-semibold text-neutral-500">
           <time dateTime={c.createdAt} title={formatDateTime(c.createdAt)}>
             {timeAgo(c.createdAt, now)}
           </time>
@@ -100,6 +101,7 @@ export function CommentItem({
               Xoá
             </button>
           )}
+          {extraActions}
         </div>
       </div>
     </li>

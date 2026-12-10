@@ -22,11 +22,14 @@ import {
   presignUploadRequestSchema,
   selectAlbumCoverSchema,
   updateAlbumRequestSchema,
+  updateCommentResolutionSchema,
   type AlbumCover,
   type SelectAlbumCover,
   type AlbumDetail,
   type AlbumSummary,
   type Comment,
+  type StudioComment,
+  type UpdateCommentResolution,
   type Folder,
   type NextAlbumCode,
   type Photo,
@@ -131,7 +134,7 @@ export class AlbumsController {
   }
 
   @Get(':albumId/comments')
-  listComments(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<Comment[]> {
+  listComments(@CurrentUser() user: SessionUser, @Param('albumId', uuid) albumId: string): Promise<StudioComment[]> {
     return this.comments.list(user.studio.id, albumId);
   }
 
@@ -143,6 +146,17 @@ export class AlbumsController {
     @Body(new ZodValidationPipe(studioCommentRequestSchema)) body: z.output<typeof studioCommentRequestSchema>,
   ): Promise<Comment> {
     return this.comments.create(user.studio.id, user.id, albumId, photoId, body);
+  }
+
+  @Patch(':albumId/comments/:commentId/resolution')
+  @HttpCode(204)
+  setCommentResolution(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Param('commentId', uuid) commentId: string,
+    @Body(new ZodValidationPipe(updateCommentResolutionSchema)) body: UpdateCommentResolution,
+  ): Promise<void> {
+    return this.comments.setResolution(user.studio.id, albumId, commentId, body.resolved);
   }
 
   @Delete(':albumId/comments/:commentId')

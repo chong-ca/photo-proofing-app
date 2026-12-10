@@ -81,7 +81,7 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
   const state = {
     loggedIn: opts.loggedIn ?? true,
     albums: new Map((opts.albums ?? []).map((a) => [a.id, structuredClone(a)])),
-    comments: [...(opts.comments ?? [])],
+    comments: (opts.comments ?? []).map((comment) => ({ ...comment, resolved: false })),
     settings,
     nextCode: '261205-001',
     logoUploads: new Map<string, string>(),
@@ -218,6 +218,14 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
     }
     if (rest === '/drive-imports' && method === 'GET') return json({ enabled: false, job: null });
     if (rest === '/comments' && method === 'GET') return json(state.comments.filter((c) => a.photos.some((p) => p.id === c.photoId)));
+    const resolution = /^\/comments\/([^/]+)\/resolution$/.exec(rest);
+    if (resolution && method === 'PATCH') {
+      const comment = state.comments.find((c) =>
+        c.id === resolution[1] && c.author.kind === 'chooser' && a.photos.some((photo) => photo.id === c.photoId));
+      if (!comment) return fail(404, 'Không tìm thấy góp ý của khách');
+      comment.resolved = body.resolved === true;
+      return json(undefined, 204);
+    }
     const reply = /^\/photos\/([^/]+)\/comments$/.exec(rest);
     if (reply && method === 'POST') {
       const c: Comment = {
@@ -230,7 +238,7 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
         createdAt: '2026-12-03T03:00:00.000Z',
         mine: true,
       };
-      state.comments.push(c);
+      state.comments.push({ ...c, resolved: false });
       const photo = a.photos.find((p) => p.id === c.photoId);
       if (photo) photo.commentCount++;
       return json(c, 201);

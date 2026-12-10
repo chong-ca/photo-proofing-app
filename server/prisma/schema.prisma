@@ -304,6 +304,7 @@ model Comment {
   tags      String[] @default([])
   // Danh sách nét vẽ, toạ độ chuẩn hoá 0..1 theo kích thước ảnh. Validate ở API (M3).
   drawing   Json?
+  resolved  Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   photo   Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)

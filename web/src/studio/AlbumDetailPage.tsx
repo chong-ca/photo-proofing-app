@@ -31,12 +31,13 @@ interface ActionCopy {
   detail: string;
   done: string;
 }
-type PhotoFilter = 'all' | 'picked' | 'commented' | 'edited' | 'missing-edit';
+type PhotoFilter = 'all' | 'picked' | 'commented' | 'unresolved' | 'edited' | 'missing-edit';
 
 const FILTER_LABEL: Record<PhotoFilter, string> = {
   all: 'Tất cả',
   picked: 'Khách chọn',
   commented: 'Có góp ý',
+  unresolved: 'Còn góp ý cần xử lý',
   edited: 'Đã có bản sửa',
   'missing-edit': 'Chọn mà chưa sửa',
 };
@@ -183,7 +184,15 @@ export function AlbumDetailPage() {
   });
 
   const data = album.data;
-  const visible = useMemo(() => (data ? data.photos.filter((p) => matches(p, filter)) : []), [data, filter]);
+  const unresolved = useMemo(
+    () => comments.data?.filter((comment) => comment.author.kind === 'chooser' && !comment.resolved),
+    [comments.data],
+  );
+  const unresolvedPhotoIds = useMemo(() => new Set(unresolved?.map((comment) => comment.photoId)), [unresolved]);
+  const visible = useMemo(
+    () => data?.photos.filter((photo) => matches(photo, filter, unresolvedPhotoIds)) ?? [],
+    [data, filter, unresolvedPhotoIds],
+  );
 
   if (album.error instanceof ApiError && album.error.status === 404) {
     return <FullScreenMessage title="Không tìm thấy album" action={<Link to={listPath} className={btn.secondary}>Về danh sách album</Link>} />;
@@ -409,11 +418,20 @@ export function AlbumDetailPage() {
                   onClick={() => setFilter(f)}
                   className={chip(filter === f)}
                 >
-                  {FILTER_LABEL[f]} <span className="text-xs opacity-60">{data.photos.filter((p) => matches(p, f)).length}</span>
+                  {FILTER_LABEL[f]} {f !== 'unresolved' || unresolved ? (
+                    <span className="text-xs opacity-60">{data.photos.filter((photo) => matches(photo, f, unresolvedPhotoIds)).length}</span>
+                  ) : null}
                 </button>
               ))}
             </div>
-            {visible.length === 0 ? (
+            {unresolved && unresolved.length > 0 && (
+              <p className="mb-4 text-sm text-neutral-600" role="status">{unresolved.length} góp ý cần xử lý</p>
+            )}
+            {filter === 'unresolved' && !unresolved ? (
+              <p className="py-16 text-center text-sm text-neutral-500" role="status">
+                {comments.isError ? 'Không tải được góp ý.' : 'Đang tải góp ý…'}
+              </p>
+            ) : visible.length === 0 ? (
               <p className="py-16 text-center text-sm text-neutral-400">
                 {data.photoCount === 0
                   ? storageLocked ? 'Album không có ảnh.' : 'Album chưa có ảnh. Vào tab Upload để thêm ảnh.'
@@ -528,7 +546,7 @@ export function AlbumDetailPage() {
   );
 }
 
-function matches(p: StudioPhoto, f: PhotoFilter): boolean {
+function matches(p: StudioPhoto, f: PhotoFilter, unresolvedPhotoIds: ReadonlySet<string>): boolean {
   switch (f) {
     case 'all':
       return true;
@@ -536,6 +554,8 @@ function matches(p: StudioPhoto, f: PhotoFilter): boolean {
       return p.pickedBy.length > 0;
     case 'commented':
       return p.commentCount > 0;
+    case 'unresolved':
+      return unresolvedPhotoIds.has(p.id);
     case 'edited':
       return p.edited !== null;
     case 'missing-edit':
