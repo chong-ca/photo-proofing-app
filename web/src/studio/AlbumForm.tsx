@@ -31,7 +31,7 @@ interface FormState {
   welcomeMessage: string;
   folderNames: string;
   selectionDays: number | undefined;
-  quota: string;
+  quota: string | undefined;
   selectionDeadline: string | null;
   storageExpiresAt: string | null;
   allowDownload: boolean;
@@ -46,7 +46,7 @@ function initialState(album?: AlbumDetail, suggestedCode = ''): FormState {
     welcomeMessage: album?.welcomeMessage ?? '',
     folderNames: '',
     selectionDays: undefined,
-    quota: album?.quota?.toString() ?? '',
+    quota: album ? undefined : '',
     selectionDeadline: album ? album.selectionDeadline : null,
     // Album mới: điền sẵn hạn lưu trữ mặc định để studio thấy và sửa được, thay vì để server tự đặt ngầm.
     storageExpiresAt: album ? album.storageExpiresAt : defaultStorageExpiry(new Date()).toISOString(),
@@ -62,7 +62,7 @@ function toBody(f: FormState) {
     title: f.title,
     welcomeMessage: f.welcomeMessage.trim() || null,
     // Ô quota trống = không giới hạn; để số lẻ/âm cho schema báo lỗi thay vì tự làm tròn.
-    quota: f.quota.trim() === '' ? null : Number(f.quota),
+    ...(f.quota === undefined ? {} : { quota: f.quota.trim() === '' ? null : Number(f.quota) }),
     selectionDeadline: f.selectionDeadline,
     storageExpiresAt: f.storageExpiresAt,
     allowDownload: f.allowDownload,
@@ -211,7 +211,7 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
               type="number"
               inputMode="numeric"
               min={1}
-              value={form.quota}
+              value={form.quota ?? album?.quota?.toString() ?? ''}
               onChange={(e) => set('quota')(e.target.value)}
             />
           </Field>

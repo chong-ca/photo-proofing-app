@@ -965,6 +965,19 @@ describe('dọn ảnh hết hạn', () => {
     expect(await within(viewer).findByText('Giữ ảnh này')).toBeInTheDocument();
   });
 
+  it('giữ hạn mức đã tăng nếu form đang mở chỉ sửa tên album', async () => {
+    const { fake } = setup({ albums: [album('a1', { quota: 30 })] }, '/studio/albums/a1?tab=settings');
+    expect(await screen.findByLabelText(/^Số ảnh được chọn/)).toHaveValue(30);
+
+    fake.state.albums.set('a1', album('a1', { quota: 36 }));
+    type('Tên album (khách thấy)', 'Tên album mới');
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await screen.findByRole('heading', { name: /Tên album mới/ });
+    expect(fake.callsTo('PATCH', '/api/albums/a1')[0]?.body).not.toHaveProperty('quota');
+    expect(screen.getByLabelText(/^Số ảnh được chọn/)).toHaveValue(36);
+  });
+
   it('khóa riêng hạn lưu trữ khi đang dọn', async () => {
     const { fake } = setup({ albums: [album('a1', {
       storageCleanup: { state: 'in-progress' },

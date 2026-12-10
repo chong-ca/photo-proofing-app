@@ -53,7 +53,8 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: 'npm run dev -w @trap-anh/web',
+      // Vite 8 khoá theo dự án dù dev và E2E dùng hai cổng khác nhau.
+      command: 'npm run dev -w @trap-anh/web -- --bypass-lock',
       cwd: root,
       env: { API_PORT: String(API_PORT), WEB_PORT: String(WEB_PORT) },
       url: BASE_URL,
