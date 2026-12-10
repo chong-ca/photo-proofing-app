@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { extraPhotoRequestSchema } from './extra-photos.js';
 import { albumStatusSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
 
 export const COMMENT_BODY_MAX = 1000;
@@ -69,6 +70,7 @@ export const publicPhotoSchema = photoSchema.omit({ sizeBytes: true }).extend({
 export type PublicPhoto = z.infer<typeof publicPhotoSchema>;
 
 export const publicAlbumSchema = z.object({
+  extraPhotoRequest: extraPhotoRequestSchema.optional(),
   title: z.string(),
   studio: z.object({
     name: z.string(),

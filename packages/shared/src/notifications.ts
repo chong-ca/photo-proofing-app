@@ -12,6 +12,7 @@ const item = z.object({
 
 export const studioNotificationSchema = z.discriminatedUnion('kind', [
   item.extend({ kind: z.literal('SUBMITTED'), pickedCount: z.int().positive() }),
+  item.extend({ kind: z.literal('EXTRA_PHOTOS'), pickedCount: z.int().positive() }),
   item.extend({ kind: z.literal('COMMENT'), photoId: z.string().nullable(), fileName: z.string().nullable() }),
   item.extend({ kind: z.literal('STORAGE'), eligibleAt: z.iso.datetime() }),
 ]);

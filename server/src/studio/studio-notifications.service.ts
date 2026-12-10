@@ -21,7 +21,7 @@ type InboxRow = {
   occurredAt: Date;
   unread: boolean;
 } & (
-  | { kind: 'SUBMITTED'; pickedCount: number }
+  | { kind: 'SUBMITTED' | 'EXTRA_PHOTOS'; pickedCount: number }
   | { kind: 'COMMENT'; photoId: string | null; fileName: string | null }
   | { kind: 'STORAGE'; eligibleAt: Date }
 );
@@ -118,6 +118,7 @@ function toItem(row: InboxRow): StudioNotification {
   };
   switch (row.kind) {
     case 'STORAGE': return { ...item, kind: row.kind, eligibleAt: row.eligibleAt.toISOString() };
+    case 'EXTRA_PHOTOS':
     case 'SUBMITTED': return { ...item, kind: row.kind, pickedCount: row.pickedCount };
     case 'COMMENT': return { ...item, kind: row.kind, photoId: row.photoId, fileName: row.fileName };
   }

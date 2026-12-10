@@ -85,6 +85,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
       <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
       <StudioFooter studio={album.studio} />
       <QuotaBar
+        token={token}
         album={album}
         onSubmit={actions.requestSubmit}
         confirming={actions.confirmSubmit}

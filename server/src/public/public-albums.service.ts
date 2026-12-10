@@ -13,6 +13,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { verifySecret } from '../auth/password.js';
+import { latestExtraPhotoRequest } from '../albums/extra-photos.service.js';
+import { countPicked, lockSelectionAlbum } from '../albums/selection-lock.js';
 import { coverPosition, coverUrl, photoUrls } from '../albums/photo-urls.js';
 import { hashDeviceToken, newDeviceToken } from './album-access.js';
 import { PinThrottleService } from './pin-throttle.service.js';
@@ -22,14 +24,6 @@ import { assertSelectionOpen, closedReason } from './selection-state.js';
 import { AlbumEmailTransport } from '../album-email/album-email.transport.js';
 
 const NAME_SUFFIX_ATTEMPTS = 20;
-
-interface LockedAlbumRow {
-  id: string;
-  status: 'DRAFT' | 'SENT' | 'SELECTING' | 'SUBMITTED' | 'EDITING' | 'DELIVERED';
-  quota: number | null;
-  locked_at: Date | null;
-  selection_deadline: Date | null;
-}
 
 @Injectable()
 export class PublicAlbumsService {
@@ -43,7 +37,7 @@ export class PublicAlbumsService {
 
   async view(ctx: PublicContext, now: Date): Promise<PublicAlbum> {
     const { album, chooser } = ctx;
-    const [folders, photos, choosers, tagPresets] = await Promise.all([
+    const [folders, photos, choosers, tagPresets, extraRequests] = await Promise.all([
       this.prisma.folder.findMany({ where: { albumId: album.id }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
       this.prisma.photo.findMany({
         where: { albumId: album.id, kind: 'ORIGINAL' },
@@ -56,6 +50,7 @@ export class PublicAlbumsService {
       }),
       this.prisma.chooser.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'asc' } }),
       this.prisma.tagPreset.findMany({ where: { studioId: album.studioId }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.extraPhotoRequest.findMany({ ...latestExtraPhotoRequest, where: { albumId: album.id } }),
     ]);
     const reason = closedReason(album, now);
     // Bản chỉnh sửa chỉ lộ ra khi studio bấm "Đã giao", để khách không thấy bản đang sửa dở.
@@ -66,6 +61,7 @@ export class PublicAlbumsService {
       studio: await toStudioProfile(this.storage, album.studio),
       status: album.status,
       quota: album.quota,
+      ...(chooser && extraRequests[0] ? { extraPhotoRequest: extraRequests[0] } : {}),
       selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
       allowDownload: album.allowDownload,
@@ -152,11 +148,8 @@ export class PublicAlbumsService {
     await this.prisma.$transaction(async (tx) => {
       // Khoá dòng album: các lượt chọn và lệnh chốt của cả nhà xếp hàng qua đây, nên hai người
       // cùng bấm ở slot cuối không thể cùng lọt quota.
-      const album = await lockAlbum(tx, ctx.album.id);
-      assertSelectionOpen(
-        { status: album.status, lockedAt: album.locked_at, selectionDeadline: album.selection_deadline },
-        now,
-      );
+      const album = await lockSelectionAlbum(tx, ctx.album.id);
+      assertSelectionOpen(album, now);
 
       const photo = await tx.photo.findFirst({
         where: { id: photoId, albumId: album.id, kind: 'ORIGINAL' },
@@ -174,11 +167,8 @@ export class PublicAlbumsService {
   async unpick(ctx: PublicContext, photoId: string, now: Date): Promise<void> {
     const me = this.access.requireChooser(ctx);
     await this.prisma.$transaction(async (tx) => {
-      const album = await lockAlbum(tx, ctx.album.id);
-      assertSelectionOpen(
-        { status: album.status, lockedAt: album.locked_at, selectionDeadline: album.selection_deadline },
-        now,
-      );
+      const album = await lockSelectionAlbum(tx, ctx.album.id);
+      assertSelectionOpen(album, now);
       await tx.pick.deleteMany({ where: { chooserId: me.id, photoId } });
     });
   }
@@ -187,17 +177,14 @@ export class PublicAlbumsService {
   async submit(ctx: PublicContext, now: Date): Promise<{ submittedAt: string; pickedCount: number }> {
     this.access.requireChooser(ctx);
     return this.prisma.$transaction(async (tx) => {
-      const album = await lockAlbum(tx, ctx.album.id);
+      const album = await lockSelectionAlbum(tx, ctx.album.id);
       const count = await countPicked(tx, album.id);
 
       if (album.status === 'SUBMITTED') {
         const row = await tx.album.findUniqueOrThrow({ where: { id: album.id }, select: { submittedAt: true } });
         return { submittedAt: (row.submittedAt ?? now).toISOString(), pickedCount: count };
       }
-      assertSelectionOpen(
-        { status: album.status, lockedAt: album.locked_at, selectionDeadline: album.selection_deadline },
-        now,
-      );
+      assertSelectionOpen(album, now);
       if (count === 0) throw new UnprocessableEntityException('Chưa chọn ảnh nào để chốt');
       if (album.quota !== null && count > album.quota) {
         throw new UnprocessableEntityException(
@@ -208,6 +195,10 @@ export class PublicAlbumsService {
       await tx.album.update({
         where: { id: album.id },
         data: { status: 'SUBMITTED', submittedAt: now, lockedAt: now },
+      });
+      await tx.extraPhotoRequest.updateMany({
+        where: { albumId: album.id, status: { in: ['PENDING', 'QUOTED'] } },
+        data: { status: 'CANCELLED' },
       });
       await tx.studioNotification.create({
         data: { albumId: album.id, kind: 'SUBMITTED', occurredAt: now, pickedCount: count },
@@ -228,25 +219,6 @@ export class PublicAlbumsService {
     }
     throw new ConflictException('Tên này đã có nhiều người dùng, vui lòng chọn tên khác');
   }
-}
-
-type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-async function lockAlbum(tx: Tx, albumId: string): Promise<LockedAlbumRow> {
-  const [row] = await tx.$queryRaw<LockedAlbumRow[]>`
-    SELECT id, status::text AS status, quota, locked_at, selection_deadline
-    FROM album WHERE id = ${albumId}::uuid FOR UPDATE`;
-  if (!row) throw new NotFoundException('Không tìm thấy album');
-  return row;
-}
-
-/** Số ảnh khác nhau mà ít nhất một người trong album đã chọn. */
-async function countPicked(tx: Tx, albumId: string): Promise<number> {
-  const [row] = await tx.$queryRaw<{ count: number }[]>`
-    SELECT count(DISTINCT p.photo_id)::int AS count
-    FROM pick p JOIN chooser c ON c.id = p.chooser_id
-    WHERE c.album_id = ${albumId}::uuid`;
-  return row?.count ?? 0;
 }
 
 function toChooserDto(c: Chooser): ChooserDto {

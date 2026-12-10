@@ -139,10 +139,13 @@ function notificationPath(item: StudioNotification): string {
     params.set('tab', 'settings');
   } else {
     params.set('tab', 'photos');
-    params.set('filter', item.kind === 'SUBMITTED' ? 'picked' : 'commented');
-    if (item.kind === 'COMMENT' && item.photoId) {
-      params.set('photo', item.photoId);
-      params.set('comments', '1');
+    if (item.kind === 'SUBMITTED') params.set('filter', 'picked');
+    if (item.kind === 'COMMENT') {
+      params.set('filter', 'commented');
+      if (item.photoId) {
+        params.set('photo', item.photoId);
+        params.set('comments', '1');
+      }
     }
   }
   return `/studio/albums/${item.albumId}?${params}`;
@@ -150,6 +153,7 @@ function notificationPath(item: StudioNotification): string {
 
 function notificationText(item: StudioNotification): string {
   switch (item.kind) {
+    case 'EXTRA_PHOTOS': return `Khách yêu cầu mua thêm ${item.pickedCount} ảnh`;
     case 'SUBMITTED': return `Khách đã chốt ${item.pickedCount} ảnh`;
     case 'COMMENT': return item.fileName ? `Góp ý mới nhất ở ${item.fileName}` : 'Khách đã góp ý trong album';
     case 'STORAGE': return `${STORAGE_CLEANUP_LABEL.scheduled} từ ${formatDateTime(item.eligibleAt)}`;

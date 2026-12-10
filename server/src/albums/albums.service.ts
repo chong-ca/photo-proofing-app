@@ -37,6 +37,7 @@ import { findDefaultPlan } from '../admin/default-plan.js';
 import { enqueueAlbumEmail } from '../album-email/album-email-events.js';
 import { AlbumEmailTransport } from '../album-email/album-email.transport.js';
 import { closedReason } from '../public/selection-state.js';
+import { latestExtraPhotoRequest } from './extra-photos.service.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
 import { coverPosition, coverUrl, photoUrls } from './photo-urls.js';
 
@@ -97,6 +98,7 @@ export class AlbumsService {
       include: {
         folders: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
         choosers: { orderBy: { createdAt: 'asc' } },
+        extraPhotoRequests: latestExtraPhotoRequest,
       },
     });
     if (!album) throw new NotFoundException(ALBUM_NOT_FOUND);
@@ -113,6 +115,7 @@ export class AlbumsService {
     };
     return {
       ...(await this.toSummary(album, stats)),
+      ...(album.extraPhotoRequests[0] ? { extraPhotoRequest: album.extraPhotoRequests[0] } : {}),
       folders: album.folders.map(toFolder),
       photos: await Promise.all(photos.map((p) => this.toStudioPhoto(p, album.filesPurgeStartedAt !== null))),
       choosers: album.choosers.map((c) => ({ id: c.id, displayName: c.displayName })),

@@ -18,6 +18,8 @@ import {
   createAlbumRequestSchema,
   studioCommentRequestSchema,
   createFolderRequestSchema,
+  extraPhotoDecisionSchema,
+  type ExtraPhotoDecision,
   finalizeUploadRequestSchema,
   presignUploadRequestSchema,
   selectAlbumCoverSchema,
@@ -36,6 +38,7 @@ import {
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { CurrentUser, SessionGuard } from '../auth/session.guard.js';
 import { AlbumsService } from './albums.service.js';
+import { ExtraPhotosService } from './extra-photos.service.js';
 import { StudioCommentsService } from './studio-comments.service.js';
 
 const uuid = new ZodValidationPipe(z.uuid('Id không hợp lệ'));
@@ -46,6 +49,7 @@ const statusFilter = new ZodValidationPipe(albumStatusSchema.optional());
 export class AlbumsController {
   constructor(
     private readonly albums: AlbumsService,
+    private readonly extraPhotos: ExtraPhotosService,
     private readonly comments: StudioCommentsService,
   ) {}
 
@@ -83,6 +87,16 @@ export class AlbumsController {
     @Body(new ZodValidationPipe(updateAlbumRequestSchema)) body: z.output<typeof updateAlbumRequestSchema>,
   ): Promise<AlbumDetail> {
     return this.albums.update(user.studio.id, albumId, body);
+  }
+
+  @Patch(':albumId/extra-photo-requests/:requestId')
+  decideExtraPhotos(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Param('requestId', uuid) requestId: string,
+    @Body(new ZodValidationPipe(extraPhotoDecisionSchema)) decision: ExtraPhotoDecision,
+  ) {
+    return this.extraPhotos.decide(user.studio.id, albumId, requestId, decision, new Date());
   }
 
   @Patch(':albumId/cover')

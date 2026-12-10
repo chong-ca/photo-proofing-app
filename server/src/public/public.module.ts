@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
+import { AlbumsModule } from '../albums/albums.module.js';
 import { AlbumEmailModule } from '../album-email/album-email.module.js';
 import { ENV, type Env } from '../config/env.js';
 import { ACCESS_TTL_SECONDS } from './album-access.js';
@@ -13,6 +14,7 @@ import { PublicAlbumsService } from './public-albums.service.js';
 @Module({
   imports: [
     AlbumEmailModule,
+    AlbumsModule,
     JwtModule.registerAsync({
       inject: [ENV],
       useFactory: (env: Env) => ({
