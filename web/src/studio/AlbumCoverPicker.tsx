@@ -1,7 +1,7 @@
 import type { StudioPhoto } from '@trap-anh/shared';
 import { btn } from '../ui/button';
 import { Dialog } from '../ui/Dialog';
-import { CheckIcon } from '../ui/icons';
+import { CheckIcon, CloseIcon } from '../ui/icons';
 
 interface AlbumCoverPickerProps {
   photos: StudioPhoto[];
@@ -19,7 +19,7 @@ export function AlbumCoverPicker({ photos, coverPhotoId, onSelect, onClose }: Al
         <p className="text-sm text-neutral-600">
           {available.length > 0 ? 'Chọn một ảnh gốc trong album.' : 'Thêm ảnh gốc vào album để chọn ảnh bìa.'}
         </p>
-        <button type="button" className={btn.secondary} onClick={onClose}>Đóng</button>
+        <button type="button" className={btn.secondary} onClick={onClose}><CloseIcon width={16} height={16} /> Đóng</button>
       </div>
       {available.length > 0 && (
         <ul className="grid max-h-[55dvh] grid-cols-2 gap-2 overflow-y-auto p-1 sm:grid-cols-3">

@@ -14,7 +14,6 @@ import { QuotaBar } from './QuotaBar';
 import { StatusBanner } from './StatusBanner';
 import { StudioFooter } from './StudioFooter';
 import { useBrandColor } from '../ui/brand';
-import { WelcomeDialog, useWelcome } from './WelcomeDialog';
 import { applyPhotoQuery, DEFAULT_QUERY, type PhotoQuery } from './photo-filters';
 import { useAlbumActions } from './use-album-actions';
 
@@ -25,7 +24,6 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
   // Thứ tự ảnh khi mở lightbox được giữ cố định: lọc "Chưa chọn" rồi bấm chọn thì ảnh không biến mất giữa chừng.
   const [lightboxOrder, setLightboxOrder] = useState<string[] | null>(null);
   const actions = useAlbumActions(token, album);
-  const welcome = useWelcome(token, album);
   useBrandColor(album.studio.primaryColor);
 
   const meId = album.me?.id ?? null;
@@ -60,7 +58,6 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
     );
   const closePhoto = () => {
     setLightboxOrder(null);
-    if (focusCommentId) welcome.dismiss();
     setParams((p) => {
       p.delete('photo');
       p.delete('comment');
@@ -68,48 +65,33 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
     });
   };
 
-  const proofs = album.photos.filter((photo) => photo.proofReview);
-  const pendingProofs = proofs.filter((photo) => photo.proofReview?.state === 'PENDING');
-  const openProofs = (id: string) => {
-    setLightboxOrder(proofs.map((photo) => photo.id));
-    showPhoto(id);
-  };
-  const firstProof = pendingProofs[0] ?? proofs[0];
   const openPhotoExists = openPhotoId !== null && album.photos.some((p) => p.id === openPhotoId);
 
   return (
-    <div className="min-h-dvh bg-white pb-28">
-      <AlbumHeader
-        token={token}
-        album={album}
-        onRename={() => setRenaming(true)}
-        onSubmit={actions.requestSubmit}
-        overQuota={overQuotaBy(album)}
-      />
-      <StatusBanner album={album} />
-      {firstProof && (
-        <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center justify-between gap-2 rounded-panel bg-neutral-100 px-4 py-3">
-          <p className="text-sm font-medium">
-            {pendingProofs.length > 0 ? `${pendingProofs.length} bản chỉnh đang chờ duyệt` : 'Đã phản hồi các bản chỉnh'}
-          </p>
-          <button type="button" className={btn.primary} onClick={() => openProofs(firstProof.id)}>
-            Xem bản chỉnh
-          </button>
-        </div>
-      )}
-      {album.emailNotificationsEnabled && <AlbumEmailSignup token={token} chooser={album.me} />}
-      <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
-      <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
+    <div className="min-h-dvh bg-white">
+      <main className="mx-auto max-w-7xl">
+        <AlbumHeader
+          token={token}
+          album={album}
+          onRename={() => setRenaming(true)}
+          onSubmit={actions.requestSubmit}
+          overQuota={overQuotaBy(album)}
+        />
+        <StatusBanner album={album} />
+        {album.emailNotificationsEnabled && <AlbumEmailSignup token={token} chooser={album.me} />}
+        <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
+        <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
+        <QuotaBar
+          token={token}
+          album={album}
+          onSubmit={actions.requestSubmit}
+          confirming={actions.confirmSubmit}
+          submitting={actions.submitting}
+          onConfirm={actions.submit}
+          onCancel={actions.cancelSubmit}
+        />
+      </main>
       <StudioFooter studio={album.studio} />
-      <QuotaBar
-        token={token}
-        album={album}
-        onSubmit={actions.requestSubmit}
-        confirming={actions.confirmSubmit}
-        submitting={actions.submitting}
-        onConfirm={actions.submit}
-        onCancel={actions.cancelSubmit}
-      />
 
       {openPhotoExists && (
         <Lightbox
@@ -125,12 +107,6 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
         />
       )}
 
-      <WelcomeDialog
-        token={token}
-        album={album}
-        state={{ ...welcome, open: welcome.open && !(openPhotoExists && focusCommentId) }}
-      />
-
       <Dialog open={actions.needsName} title="Bạn là ai trong nhà?" onClose={actions.cancelJoin}>
         <p className="mb-3 text-sm text-neutral-600">
           Nhập tên để cả nhà biết ai đã chọn ảnh nào. Tên chỉ hiện trong album này.
@@ -139,10 +115,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           token={token}
           mode="join"
           submitLabel="Tiếp tục"
-          onDone={() => {
-            welcome.dismiss();
-            actions.resumeAfterJoin();
-          }}
+          onDone={actions.resumeAfterJoin}
           secondary={
             <button type="button" className={btn.secondary} onClick={actions.cancelJoin}>
               Để sau

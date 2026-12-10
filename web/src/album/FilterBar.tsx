@@ -2,6 +2,7 @@ import type { PublicAlbum } from '@trap-anh/shared';
 import type { ComponentType, SVGProps } from 'react';
 import { chip } from '../ui/button';
 import { Dropdown } from '../ui/Dropdown';
+import { showAlbumFolders } from '../album-folders';
 import { ChatIcon, FolderIcon, GridIcon, HeartIcon, SortIcon, UserIcon } from '../ui/icons';
 import type { PhotoQuery, PickFilter, SortOrder } from './photo-filters';
 
@@ -54,7 +55,7 @@ export function FilterBar({
   return (
     // Dính ngay dưới thanh trên cùng (h-14).
     <div className="sticky top-14 z-20 bg-white/80 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-2.5 md:flex-row md:items-center md:px-4 md:py-3">
+      <div className="flex flex-col gap-2 px-4 py-2.5 md:flex-row md:items-center md:py-3">
         <div
           role="group"
           aria-label="Lọc ảnh"
@@ -77,7 +78,7 @@ export function FilterBar({
           })}
         </div>
         <div className="flex min-w-0 items-center gap-1.5 md:shrink-0 md:gap-2">
-          {album.folders.length > 1 && (
+          {showAlbumFolders && album.folders.length > 1 && (
             <Dropdown
               label="Thư mục"
               compact

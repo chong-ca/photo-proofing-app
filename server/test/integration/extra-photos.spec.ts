@@ -7,8 +7,8 @@ beforeAll(async () => { app = await createTestApp(); });
 beforeEach(async () => { await app.reset(); });
 afterAll(async () => { await app?.close(); });
 
-describe('yêu cầu mua thêm ảnh', () => {
-  it('gộp hai yêu cầu đồng thời, báo giá và chỉ tăng gói một lần khi xác nhận trùng', async () => {
+describe('yêu cầu thêm ảnh', () => {
+  it('gộp hai yêu cầu đồng thời và chỉ tăng gói một lần khi chấp nhận trùng', async () => {
     const { cookie } = await registerStudio(app);
     const otherStudio = await registerStudio(app);
     const album = await createSentAlbum(app, cookie, { photoCount: 2, body: { quota: 1 } });
@@ -26,34 +26,53 @@ describe('yêu cầu mua thêm ảnh', () => {
       second.agent.post(path).expect(200),
     ]);
     expect(a.body).toEqual(b.body);
-    expect(a.body).toMatchObject({ quantity: 1, status: 'PENDING', amount: null });
     const { id } = a.body as { id: string };
+    expect(typeof id).toBe('string');
+    expect(a.body).toEqual({ id, quantity: 1, status: 'PENDING' });
     const studioPath = `/api/albums/${album.id}/extra-photo-requests/${id}`;
     await first.submit().expect(422);
     await request(app.http()).patch(studioPath).set('Cookie', otherStudio.cookie)
-      .send({ action: 'quote', amount: 150_000 }).expect(404);
-    await request(app.http()).patch(studioPath).set('Cookie', cookie)
-      .send({ action: 'approve', amount: 150_000 }).expect(409);
+      .send({ action: 'approve' }).expect(404);
     await request(app.http()).get('/api/studio/notifications').set('Cookie', cookie).expect(200)
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({
           items: [{ kind: 'EXTRA_PHOTOS', albumId: album.id, pickedCount: 1 }],
         });
       });
-    await request(app.http()).patch(studioPath).set('Cookie', cookie)
-      .send({ action: 'quote', amount: 150_000 }).expect(200);
-    expect((await first.view().expect(200)).body).toMatchObject({
-      quota: 1, extraPhotoRequest: { status: 'QUOTED', amount: 150_000 },
-    });
-    await request(app.http()).patch(studioPath).set('Cookie', cookie)
-      .send({ action: 'approve', amount: 100_000 }).expect(409);
     const approve = () => request(app.http()).patch(studioPath).set('Cookie', cookie)
-      .send({ action: 'approve', amount: 150_000 }).expect(200);
+      .send({ action: 'approve' }).expect(200);
     const approvals = await Promise.all([approve(), approve()]);
     for (const result of approvals) {
       expect(result.body).toMatchObject({ quota: 2, request: { status: 'APPROVED', quantity: 1 } });
     }
     await first.submit().expect(200);
+  });
+
+  it('xử lý yêu cầu từng báo giá như yêu cầu đang chờ và cho gửi lại sau khi từ chối', async () => {
+    const { cookie } = await registerStudio(app);
+    const album = await createSentAlbum(app, cookie, { photoCount: 2, body: { quota: 1 } });
+    const customer = guest(app, album.publicToken);
+    await customer.join('Linh').expect(201);
+    for (const photoId of album.photoIds) await customer.pick(photoId).expect(204);
+
+    const previous = await app.prisma.extraPhotoRequest.create({
+      data: { albumId: album.id, status: 'QUOTED', quantity: 1, baseQuota: 1, amount: 150_000 },
+    });
+    const requestPath = `/api/public/a/${album.publicToken}/extra-photo-request`;
+    const pending = { id: previous.id, status: 'PENDING', quantity: 1 };
+    const view = (await customer.view().expect(200)).body as { extraPhotoRequest: unknown };
+    expect(view.extraPhotoRequest).toEqual(pending);
+    expect((await customer.agent.post(requestPath).expect(200)).body).toEqual(pending);
+    const studioView = (await request(app.http()).get(`/api/albums/${album.id}`)
+      .set('Cookie', cookie).expect(200)).body as { extraPhotoRequest: unknown };
+    expect(studioView.extraPhotoRequest).toEqual(pending);
+
+    const decided = await request(app.http()).patch(`/api/albums/${album.id}/extra-photo-requests/${previous.id}`)
+      .set('Cookie', cookie).send({ action: 'decline' }).expect(200);
+    expect(decided.body).toEqual({ quota: 1, request: { ...pending, status: 'DECLINED' } });
+    const retry = (await customer.agent.post(requestPath).expect(200)).body as { id: string; status: string };
+    expect(retry.status).toBe('PENDING');
+    expect(retry.id).not.toBe(previous.id);
   });
 
   it('khách vẫn chốt được khi giảm về đúng gói và yêu cầu đang chờ được hủy', async () => {
@@ -71,6 +90,6 @@ describe('yêu cầu mua thêm ảnh', () => {
       quota: 1, status: 'SUBMITTED', extraPhotoRequest: { id, status: 'CANCELLED' },
     });
     await request(app.http()).patch(`/api/albums/${album.id}/extra-photo-requests/${id}`)
-      .set('Cookie', cookie).send({ action: 'approve', amount: 0 }).expect(409);
+      .set('Cookie', cookie).send({ action: 'approve' }).expect(409);
   });
 });

@@ -4,7 +4,7 @@ import {
   type ExtraPhotoDecision,
   type ExtraPhotoRequest,
 } from '@trap-anh/shared';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { ExtraPhotoRequest as ExtraPhotoRequestRow, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertSelectionOpen } from '../public/selection-state.js';
 import { countPicked, lockSelectionAlbum } from './selection-lock.js';
@@ -12,7 +12,7 @@ import { countPicked, lockSelectionAlbum } from './selection-lock.js';
 const activeStatuses = ['PENDING', 'QUOTED'] as const;
 
 export const latestExtraPhotoRequest = {
-  select: { id: true, status: true, quantity: true, amount: true },
+  select: { id: true, status: true, quantity: true },
   orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   take: 1,
 } satisfies Prisma.Album$extraPhotoRequestsArgs;
@@ -36,7 +36,7 @@ export class ExtraPhotosService {
       const active = await tx.extraPhotoRequest.findFirst({
         where: { albumId, status: { in: [...activeStatuses] } },
       });
-      if (active) return toRequest(active);
+      if (active) return toExtraPhotoRequest(active);
 
       const request = await tx.extraPhotoRequest.create({
         data: { albumId, quantity, baseQuota: album.quota },
@@ -44,7 +44,7 @@ export class ExtraPhotosService {
       await tx.studioNotification.create({
         data: { albumId, kind: 'EXTRA_PHOTOS', occurredAt: now, pickedCount: quantity },
       });
-      return toRequest(request);
+      return toExtraPhotoRequest(request);
     });
   }
 
@@ -58,22 +58,18 @@ export class ExtraPhotosService {
     return this.prisma.$transaction(async (tx) => {
       const album = await lockSelectionAlbum(tx, albumId, studioId);
       const request = await tx.extraPhotoRequest.findFirst({ where: { id: requestId, albumId } });
-      if (!request) throw new NotFoundException('Không tìm thấy yêu cầu mua thêm ảnh');
+      if (!request) throw new NotFoundException('Không tìm thấy yêu cầu thêm ảnh');
 
-      if (decision.action === 'approve' && (request.status === 'QUOTED' || request.status === 'APPROVED') &&
-          request.amount !== decision.amount) {
-        throw new ConflictException('Báo giá đã thay đổi. Kiểm tra lại trước khi xác nhận.');
-      }
       if ((decision.action === 'approve' && request.status === 'APPROVED') ||
           (decision.action === 'decline' && request.status === 'DECLINED')) {
-        return { request: toRequest(request), quota: album.quota };
+        return { request: toExtraPhotoRequest(request), quota: album.quota };
       }
       if (request.status !== 'PENDING' && request.status !== 'QUOTED') {
         throw new ConflictException('Yêu cầu này đã kết thúc');
       }
       if (decision.action === 'decline') {
         const saved = await tx.extraPhotoRequest.update({ where: { id: request.id }, data: { status: 'DECLINED' } });
-        return { request: toRequest(saved), quota: album.quota };
+        return { request: toExtraPhotoRequest(saved), quota: album.quota };
       }
 
       assertAlbumAcceptsRequest(album, now);
@@ -81,19 +77,10 @@ export class ExtraPhotosService {
         throw new ConflictException('Số ảnh trong gói đã thay đổi. Hãy từ chối yêu cầu này để khách gửi lại nếu cần.');
       }
 
-      if (decision.action === 'quote') {
-        const saved = await tx.extraPhotoRequest.update({
-          where: { id: request.id },
-          data: { status: 'QUOTED', amount: decision.amount },
-        });
-        return { request: toRequest(saved), quota: album.quota };
-      }
-      if (request.status !== 'QUOTED') throw new ConflictException('Cần gửi báo giá trước khi xác nhận');
-
       const quota = request.baseQuota + request.quantity;
       const saved = await tx.extraPhotoRequest.update({ where: { id: request.id }, data: { status: 'APPROVED' } });
       await tx.album.update({ where: { id: album.id }, data: { quota } });
-      return { request: toRequest(saved), quota };
+      return { request: toExtraPhotoRequest(saved), quota };
     });
   }
 }
@@ -105,6 +92,6 @@ function assertAlbumAcceptsRequest(album: Awaited<ReturnType<typeof lockSelectio
   assertSelectionOpen(album, now);
 }
 
-function toRequest({ id, status, quantity, amount }: ExtraPhotoRequest): ExtraPhotoRequest {
-  return { id, status, quantity, amount };
+export function toExtraPhotoRequest({ id, status, quantity }: Pick<ExtraPhotoRequestRow, 'id' | 'status' | 'quantity'>): ExtraPhotoRequest {
+  return { id, status: status === 'QUOTED' ? 'PENDING' : status, quantity };
 }

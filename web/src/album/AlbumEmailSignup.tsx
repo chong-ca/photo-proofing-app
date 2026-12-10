@@ -32,7 +32,7 @@ export function AlbumEmailSignup({ token, chooser }: { token: string; chooser: C
   });
 
   return (
-    <div className="mx-auto flex max-w-[1600px] justify-end px-3 pt-2 sm:px-4">
+    <div className="flex justify-end px-4 pt-2">
       <button type="button" className={btn.ghost} onClick={() => setOpen(true)}>
         <BellIcon width={17} height={17} /> Nhận thông báo qua email
       </button>

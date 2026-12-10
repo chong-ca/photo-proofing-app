@@ -111,18 +111,16 @@ export { expect };
 
 // ---- Phía khách ----
 
-/** Mở link album; lần đầu thì khai tên ở hộp chào mừng. */
+/** Mở album, có thể chuẩn bị trước phiên khách đã khai tên cho bài kiểm thử. */
 export async function openAsGuest(page: Page, album: CreatedAlbum, name?: string): Promise<void> {
-  await page.goto(`/a/${album.publicToken}`);
-  const welcome = page.getByRole('dialog', { name: /Chào mừng/ });
-  await expect(welcome).toBeVisible();
   if (name) {
-    await welcome.getByLabel('Tên của bạn').fill(name);
-    await welcome.getByRole('button', { name: 'Bắt đầu chọn ảnh' }).click();
-  } else {
-    await welcome.getByRole('button', { name: 'Xem trước đã' }).click();
+    const joined = await page.request.post(`/api/public/a/${album.publicToken}/choosers`, {
+      data: { displayName: name },
+    });
+    expect(joined.ok(), await joined.text()).toBe(true);
   }
-  await expect(welcome).toBeHidden();
+  await page.goto(`/a/${album.publicToken}`);
+  await expect(page.getByRole('heading', { name: album.title, exact: true })).toBeVisible();
 }
 
 export const pickButton = (page: Page, fileName: string) =>

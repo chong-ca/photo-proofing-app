@@ -52,7 +52,7 @@ const TONES = {
 
 function Banner({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-[1600px] px-3 pt-4 sm:px-4">
+    <div className="px-4 pt-4">
       <div role="status" className={`rounded-panel px-4 py-3 text-center text-sm ${TONES[tone]}`}>
         {children}
       </div>

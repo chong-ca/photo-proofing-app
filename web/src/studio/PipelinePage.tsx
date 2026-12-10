@@ -6,7 +6,7 @@ import { albumsKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { formatDateTime } from '../album/deadline';
-import { CheckIcon, ChevronDownIcon, CloseIcon, HeartIcon, ImageIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon } from '../ui/icons';
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, HeartIcon, ImageIcon, LockIcon, PencilIcon, PlusIcon, SearchIcon, SortIcon } from '../ui/icons';
 import { useNow } from '../ui/use-now';
 import { useResponsiveDialog } from '../ui/useResponsiveDialog';
 import { isManuallyLocked, STATUS_DOT, STATUS_LABEL, STATUS_ORDER, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
@@ -15,7 +15,8 @@ type StatusTab = AlbumStatus | 'all';
 const STATUS_TABS = ['all', ...STATUS_ORDER] as const;
 
 function statusLabel(status: StatusTab) {
-  return status === 'all' ? 'Tất cả' : STATUS_LABEL[status];
+  if (status === 'all') return 'Tất cả';
+  return status === 'EDITING' ? 'Đang sửa' : STATUS_LABEL[status];
 }
 
 export function PipelinePage() {
@@ -53,7 +54,7 @@ export function PipelinePage() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8">
-      <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 lg:grid-cols-[minmax(0,1fr)_20rem_auto]">
+      <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-neutral-200/80 pb-5 lg:grid-cols-[minmax(0,1fr)_20rem_auto]">
         <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Album</h1>
         <Link to="/studio/albums/new" className={`${btn.primary} whitespace-nowrap lg:col-start-3 lg:row-start-1`}>
           <PlusIcon width={16} height={16} /> Tạo album
@@ -79,6 +80,7 @@ export function PipelinePage() {
                 tab === 'all' ? 'border-neutral-200 bg-white text-neutral-700' : 'border-transparent bg-neutral-900 text-white'
               }`}
             >
+              <SortIcon width={15} height={15} className="shrink-0" />
               <span className="truncate">{tab === 'all' ? 'Trạng thái' : statusLabel(tab)}</span>
               <ChevronDownIcon width={14} height={14} className="shrink-0" />
             </button>
@@ -115,7 +117,7 @@ export function PipelinePage() {
         <div className="rounded-panel border-2 border-dashed border-neutral-200 bg-white p-14 text-center">
           <p className="mb-4 text-neutral-500">Chưa có album nào.</p>
           <Link to="/studio/albums/new" className={btn.primary}>
-            Tạo album đầu tiên
+            <PlusIcon width={16} height={16} /> Tạo album đầu tiên
           </Link>
         </div>
       )}
@@ -146,9 +148,9 @@ export function PipelinePage() {
               {search.trim() ? 'Không có album nào khớp tìm kiếm.' : 'Chưa có album nào ở trạng thái này.'}
             </p>
           ) : (
-            <ul aria-label="Danh sách album" className="grid auto-rows-fr grid-cols-1 gap-3 sm:block sm:divide-y sm:divide-neutral-100 sm:overflow-hidden sm:rounded-panel sm:bg-white sm:shadow-sm sm:ring-1 sm:ring-neutral-900/5">
+            <ul aria-label="Danh sách album" className="grid auto-rows-fr grid-cols-1 gap-4 sm:block sm:divide-y sm:divide-neutral-100 sm:rounded-panel sm:bg-white sm:shadow-sm sm:ring-1 sm:ring-neutral-900/5">
               {rows.map((a) => (
-                <li key={a.id}>
+                <li key={a.id} className="group/list-item">
                   <AlbumRow album={a} now={now} listState={listState} />
                 </li>
               ))}
@@ -223,12 +225,12 @@ function AlbumRow({ album, now, listState }: {
     <Link
       to={`/studio/albums/${album.id}`}
       state={listState}
-      className="group relative isolate flex h-full min-h-28 flex-col gap-3 overflow-hidden rounded-panel bg-primary-soft px-4 py-4 ring-1 ring-neutral-900/5 transition sm:h-auto sm:min-h-0 sm:flex-row sm:items-center sm:gap-4 sm:overflow-visible sm:rounded-none sm:bg-transparent sm:py-3 sm:ring-0 sm:hover:bg-neutral-50"
+      className="group relative isolate flex h-full min-h-28 flex-col gap-3 overflow-hidden rounded-panel bg-white px-4 py-4 shadow-sm ring-1 ring-neutral-300/90 transition-colors hover:bg-primary-soft focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:h-auto sm:min-h-0 sm:flex-row sm:items-center sm:gap-4 sm:rounded-none sm:bg-transparent sm:py-3 sm:shadow-none sm:ring-0 sm:hover:bg-neutral-100/70 sm:group-first/list-item:rounded-t-panel sm:group-last/list-item:rounded-b-panel"
     >
       <div className="pointer-events-none absolute inset-0 -z-10 sm:pointer-events-auto sm:static sm:z-auto sm:h-14 sm:w-20 sm:shrink-0 sm:overflow-hidden sm:rounded-photo sm:bg-neutral-100">
         {album.coverUrl ? (
           <>
-            <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" />
             <span aria-hidden="true" className="absolute inset-0 bg-linear-to-r from-white/95 via-white/80 to-white/55 sm:hidden" />
           </>
         ) : (
@@ -238,7 +240,7 @@ function AlbumRow({ album, now, listState }: {
 
       <div className="min-w-0 flex-1">
         <p className="flex flex-col gap-x-2 gap-y-1 sm:flex-row sm:items-center">
-          <span title={album.title} className="truncate font-semibold tracking-tight text-neutral-900">{album.title}</span>
+          <span title={album.title} className="truncate font-semibold tracking-tight text-neutral-900 transition-colors group-hover:text-primary">{album.title}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:shrink-0 sm:flex-nowrap">
             <span className={`shrink-0 rounded-sm px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[album.status]}`}>{STATUS_LABEL[album.status]}</span>
             {isManuallyLocked(album) && (
@@ -267,7 +269,7 @@ function AlbumRow({ album, now, listState }: {
         )}
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-900/10 pt-2.5 text-xs tabular-nums text-neutral-800 sm:flex-nowrap sm:gap-4 sm:border-0 sm:pt-0 sm:text-sm sm:text-neutral-600">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-900/10 pt-2.5 text-xs tabular-nums text-neutral-800 sm:flex-nowrap sm:gap-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 sm:text-sm sm:text-neutral-600">
         <span className="flex items-center gap-1.5" title="Số ảnh">
           <ImageIcon width={15} height={15} className="text-neutral-600 sm:text-neutral-400" />
           {album.photoCount}
@@ -281,6 +283,7 @@ function AlbumRow({ album, now, listState }: {
           <PencilIcon width={15} height={15} className="text-neutral-600 sm:text-neutral-400" />
           {album.editedCount}
         </span>
+        <ChevronRightIcon width={15} height={15} className="ml-auto shrink-0 text-neutral-400 transition-colors group-hover:text-primary" />
       </div>
     </Link>
   );

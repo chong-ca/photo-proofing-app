@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CopyIcon, DownloadIcon } from '../ui/icons';
 import type { AlbumDetail, Comment } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
@@ -63,7 +64,7 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
 
         <div className="flex flex-wrap gap-2">
           <button type="button" className={btn.primary} disabled={rows.length === 0} onClick={() => void copy(filter, 'chuỗi lọc')}>
-            Copy chuỗi lọc
+            <CopyIcon width={16} height={16} /> Copy chuỗi lọc
           </button>
           <button
             type="button"
@@ -71,7 +72,7 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
             disabled={rows.length === 0}
             onClick={() => downloadText(`${base}.txt`, plainList(rows, withExtension) + '\n', 'text/plain;charset=utf-8')}
           >
-            Tải .txt (mỗi dòng 1 file)
+            <DownloadIcon width={16} height={16} /> Tải .txt (mỗi dòng 1 file)
           </button>
           <button
             type="button"
@@ -79,7 +80,7 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
             disabled={rows.length === 0}
             onClick={() => downloadText(`${base}.csv`, toCsv(rows), 'text/csv;charset=utf-8')}
           >
-            Tải CSV chi tiết
+            <DownloadIcon width={16} height={16} /> Tải CSV chi tiết
           </button>
         </div>
         {rows.length === 0 && <p className="text-neutral-500">Chưa có ảnh nào để xuất.</p>}

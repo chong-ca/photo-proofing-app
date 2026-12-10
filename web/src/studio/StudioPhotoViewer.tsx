@@ -7,7 +7,7 @@ import { BeforeAfter } from '../ui/BeforeAfter';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CommentComposer, CommentHeader, CommentItem, CommentsEmpty } from '../ui/comments/Comments';
 import { useEscapeLayer } from '../ui/escape-stack';
-import { ChatIcon, CheckIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon } from '../ui/icons';
+import { ChatIcon, CheckIcon, CloseIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon, UndoIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
@@ -263,9 +263,10 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
                       <button
                         type="button"
                         disabled={resolveComment.isPending}
-                        className="min-h-8 enabled:hover:text-neutral-900 enabled:hover:underline disabled:opacity-50"
+                        className="inline-flex min-h-8 items-center gap-1 enabled:hover:text-neutral-900 enabled:hover:underline disabled:opacity-50"
                         onClick={() => resolveComment.mutate(c)}
                       >
+                        {c.resolved ? <UndoIcon width={14} height={14} /> : <CheckIcon width={14} height={14} />}
                         {c.resolved ? 'Mở lại' : 'Đánh dấu đã xử lý'}
                       </button>
                     </>
@@ -284,7 +285,7 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
             {replyToId && (
               <div className="mb-2 flex items-center justify-between gap-3 text-xs text-neutral-600">
                 <span>{replyToName ? `Đang trả lời ${replyToName}` : 'Góp ý cần trả lời đã bị xoá'}</span>
-                <button type="button" className="underline" disabled={addReply.isPending} onClick={() => setReplyToId(null)}>Huỷ trả lời</button>
+                <button type="button" className="inline-flex items-center gap-1 underline" disabled={addReply.isPending} onClick={() => setReplyToId(null)}><CloseIcon width={14} height={14} /> Huỷ trả lời</button>
               </div>
             )}
             <CommentComposer
@@ -304,6 +305,7 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
         open={confirmDelete}
         title={`Xoá ảnh ${photo.fileName}?`}
         confirmLabel="Xoá ảnh"
+        confirmIcon={<TrashIcon width={16} height={16} />}
         danger
         busy={removePhoto.isPending}
         onConfirm={() => removePhoto.mutate()}

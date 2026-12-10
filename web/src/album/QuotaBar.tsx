@@ -4,7 +4,7 @@ import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { HeartIcon, WarningIcon } from '../ui/icons';
 import { overQuotaBy } from './album-cache';
-import { ExtraPhotosPrompt } from './ExtraPhotosPrompt';
+import { ExtraPhotosPrompt, QuotaNotice, extraPhotosNotice } from './ExtraPhotosPrompt';
 
 interface QuotaBarProps {
   token: string;
@@ -17,7 +17,9 @@ interface QuotaBarProps {
 }
 
 export function QuotaBar({ token, album, onSubmit, confirming, submitting, onConfirm, onCancel }: QuotaBarProps) {
-  const [showMine, setShowMine] = useState(false);
+  const [mineTrigger, setMineTrigger] = useState<'hover' | 'click' | null>(null);
+  const requestNotice = extraPhotosNotice(album);
+  const showMine = mineTrigger === 'click' || (mineTrigger === 'hover' && !requestNotice);
   const { quota, pickedCount } = album;
   const meId = album.me?.id;
   const mine = meId ? album.photos.filter((p) => p.pickedBy.includes(meId)).length : 0;
@@ -30,13 +32,9 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
 
   return (
     <>
-      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 flex flex-col items-end gap-2 sm:right-6">
-        <ExtraPhotosPrompt token={token} album={album} />
-        {showMine && (
-          <p role="status" className="animate-sheet-in rounded-panel bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
-            {meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}
-          </p>
-        )}
+      <div className="pointer-events-none sticky bottom-0 z-30 ml-auto mr-4 flex w-fit max-w-[calc(100%-2rem)] flex-col items-end gap-2 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] *:pointer-events-auto">
+        <ExtraPhotosPrompt token={token} album={album} notice={requestNotice} />
+        {showMine && <QuotaNotice>{meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}</QuotaNotice>}
         <div
           className={`flex items-center gap-1 rounded-panel p-1 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl ${
             over > 0 ? 'bg-amber-50/95 ring-amber-300' : 'bg-white/90 ring-black/5'
@@ -46,10 +44,12 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
             type="button"
             aria-label={`Đã chọn ${pickedCount}${quota !== null ? `/${quota}` : ''} ảnh. Xem số ảnh bạn đã chọn`}
             aria-expanded={showMine}
-            onClick={() => setShowMine((v) => !v)}
-            onMouseEnter={() => setShowMine(true)}
-            onMouseLeave={() => setShowMine(false)}
-            onBlur={() => setShowMine(false)}
+            onClick={() => setMineTrigger(showMine ? null : 'click')}
+            onMouseEnter={() => {
+              if (!requestNotice) setMineTrigger('hover');
+            }}
+            onMouseLeave={() => setMineTrigger(null)}
+            onBlur={() => setMineTrigger(null)}
             className="flex items-center gap-2 rounded-button py-1 pl-1 pr-3 text-sm text-neutral-900"
           >
             <span className="relative flex h-8 w-8 items-center justify-center">
@@ -57,11 +57,7 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
                 <svg
                   viewBox="0 0 36 36"
                   className="absolute inset-0 -rotate-90"
-                  role="progressbar"
-                  aria-label="Số ảnh đã chọn so với giới hạn"
-                  aria-valuemin={0}
-                  aria-valuemax={quota}
-                  aria-valuenow={pickedCount}
+                  aria-hidden="true"
                 >
                   <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3" className="stroke-neutral-200" />
                   <circle

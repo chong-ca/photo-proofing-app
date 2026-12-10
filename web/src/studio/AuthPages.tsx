@@ -6,6 +6,7 @@ import { meKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
+import { LogoutIcon, UserIcon } from '../ui/icons';
 import { PRODUCT_MARK_URL, PRODUCT_NAME } from '../ui/product-brand';
 
 function useAfterAuth() {
@@ -54,7 +55,7 @@ export function LoginPage() {
           </p>
         )}
         <button type="submit" className={btn.primary} disabled={login.isPending}>
-          {login.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
+          <LogoutIcon width={16} height={16} /> {login.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
     </AuthShell>
@@ -95,7 +96,7 @@ export function RegisterPage() {
           </p>
         )}
         <button type="submit" className={btn.primary} disabled={register.isPending}>
-          {register.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
+          <UserIcon width={16} height={16} /> {register.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
         </button>
       </form>
     </AuthShell>

@@ -28,7 +28,7 @@ export function PhotoGrid({ token, album, photos, onOpen, onTogglePick }: PhotoG
       getKey={(p) => p.id}
       columns={galleryColumns}
       gap={12}
-      className="mx-auto max-w-[1600px] px-2 sm:px-4"
+      className="px-4"
       itemClassName="[content-visibility:auto]"
       renderItem={(p) => (
         <Tile

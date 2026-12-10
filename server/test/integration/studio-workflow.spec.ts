@@ -293,6 +293,27 @@ describe('khách và bản chỉnh sửa', () => {
     expect(view.photos[1]?.edited).toBeNull();
   });
 
+  it('album còn trạng thái duyệt cũ vẫn giao và thay bản chỉnh được', async () => {
+    const a = await deliveredAlbum();
+    await t.prisma.album.update({
+      where: { id: a.id },
+      data: { proofReviewEnabled: true, proofReviewStartedAt: new Date() },
+    });
+    await t.prisma.photo.updateMany({
+      where: { albumId: a.id, kind: 'EDITED' },
+      data: { proofReviewState: 'PENDING' },
+    });
+
+    const g = guest(t, a.publicToken);
+    const before = (await g.view().expect(200)).body as PublicAlbum;
+    expect(before.photos[0]?.edited).toBeNull();
+    expect(before.photos[0]).not.toHaveProperty('proofReview');
+    await studio().post(`/albums/${a.id}/deliver`).expect(200);
+    await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', await plainPng())).req().expect(201);
+    const after = (await g.view().expect(200)).body as PublicAlbum;
+    expect(after.photos[0]?.edited?.fileName).toBe('IMG_0001.png');
+  });
+
   it('id bản sửa không dùng để chọn hay góp ý được (404)', async () => {
     const a = await createSentAlbum(t, cookie);
     const edited = (await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', await plainPng())).req().expect(201)).body as { id: string };

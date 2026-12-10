@@ -54,9 +54,16 @@ describe('đăng nhập', () => {
     expect(fake.callsTo('POST', '/api/auth/register')).toHaveLength(0);
   });
 
-  it('đăng xuất: về trang đăng nhập, quay lại /studio vẫn bị chặn', async () => {
-    const { router } = setup({ albums: [] });
-    fireEvent.click(await screen.findByRole('button', { name: 'Đăng xuất' }));
+  it('chỉ đăng xuất sau khi xác nhận và chặn truy cập lại Studio', async () => {
+    const { fake, router } = setup({ albums: [] });
+    const signOut = await screen.findByRole('button', { name: 'Đăng xuất' });
+    expect(signOut).not.toHaveTextContent('Đăng xuất');
+    fireEvent.click(signOut);
+    await confirmIn(/Đăng xuất khỏi Studio/, 'Huỷ');
+    expect(fake.callsTo('POST', '/api/auth/logout')).toHaveLength(0);
+    expect(router.state.location.pathname).toBe('/studio');
+    fireEvent.click(signOut);
+    await confirmIn(/Đăng xuất khỏi Studio/, 'Đăng xuất');
     expect(await screen.findByRole('heading', { name: 'Đăng nhập studio' })).toBeInTheDocument();
     await router.navigate('/studio');
     await waitFor(() => expect(router.state.location.pathname).toBe('/studio/login'));
@@ -91,6 +98,8 @@ describe('danh sách album', () => {
     fireEvent.click(nav.getByRole('link', { name: 'Cài đặt' }));
     await waitFor(() => expect(nav.getByRole('link', { name: 'Cài đặt' })).toHaveAttribute('aria-current', 'page'));
     expect(albumLink()).not.toHaveAttribute('aria-current');
+    fireEvent.click(screen.getByRole('link', { name: 'Logo Studio, mở trang Album' }));
+    await waitFor(() => expect(albumLink()).toHaveAttribute('aria-current', 'page'));
   });
 
   it('mỗi album một dòng, tab trạng thái có số đếm, tab nằm trên URL', async () => {
@@ -259,8 +268,13 @@ describe('tạo album: giá trị điền sẵn', () => {
     const picker = screen.getByRole('dialog', { name: 'Chọn hạn chọn ảnh' });
     const now = new Date();
     const nextYear = now.getFullYear() + 1;
-    fireEvent.change(within(picker).getByRole('combobox', { name: 'Năm' }), { target: { value: String(nextYear) } });
-    fireEvent.change(within(picker).getByRole('combobox', { name: 'Tháng' }), { target: { value: '1' } });
+    fireEvent.click(within(picker).getByRole('combobox', { name: 'Năm' }));
+    fireEvent.click(within(picker).getByRole('option', { name: String(nextYear) }));
+    const month = within(picker).getByRole('combobox', { name: 'Tháng' });
+    fireEvent.keyDown(month, { key: 'Home' });
+    expect(month).toHaveAttribute('aria-activedescendant', within(picker).getByRole('option', { name: /^Tháng 1$/ }).id);
+    fireEvent.keyDown(month, { key: 'Enter' });
+    expect(month).toHaveTextContent(/^Tháng 1$/);
     fireEvent.click(within(picker).getByRole('button', { name: `Ngày 20 tháng 1 năm ${nextYear}` }));
     expect(screen.queryByRole('dialog', { name: 'Chọn hạn chọn ảnh' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hạn chọn ảnh' })).toHaveTextContent(`20/01/${nextYear}`);
@@ -277,7 +291,7 @@ describe('tạo album: giá trị điền sẵn', () => {
     });
   });
 
-  it('lịch: ngày đã qua không chọn được; Esc đóng lịch', async () => {
+  it('lịch: ngày đã qua không chọn được; Esc đóng lần lượt dropdown và lịch', async () => {
     setup({ albums: [] }, '/studio/albums/new');
     await openNewAlbumForm();
     fireEvent.click(screen.getByRole('button', { name: 'Hạn chọn ảnh' }));
@@ -285,6 +299,12 @@ describe('tạo album: giá trị điền sẵn', () => {
     fireEvent.click(within(picker).getByRole('button', { name: 'Tháng trước' }));
     const pastDays = within(picker).getAllByRole('button', { name: /^Ngày / });
     expect(pastDays.every((b) => b.hasAttribute('disabled'))).toBe(true);
+    const month = within(picker).getByRole('combobox', { name: 'Tháng' });
+    fireEvent.keyDown(month, { key: 'ArrowDown' });
+    expect(within(picker).getByRole('listbox', { name: 'Tháng' })).toBeInTheDocument();
+    fireEvent.keyDown(month, { key: 'Escape' });
+    expect(within(picker).queryByRole('listbox')).not.toBeInTheDocument();
+    expect(month).toHaveFocus();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Chọn hạn chọn ảnh' })).not.toBeInTheDocument();
   });
@@ -296,8 +316,11 @@ describe('tạo album: giá trị điền sẵn', () => {
     const nextYear = new Date().getFullYear() + 1;
     fireEvent.click(screen.getByRole('button', { name: 'Hạn chọn ảnh' }));
     let picker = screen.getByRole('dialog', { name: 'Chọn hạn chọn ảnh' });
-    fireEvent.change(within(picker).getByRole('combobox', { name: 'Năm' }), { target: { value: String(nextYear + 1) } });
-    fireEvent.click(within(picker).getByRole('button', { name: `Ngày 1 tháng ${Number(within(picker).getByRole<HTMLSelectElement>('combobox', { name: 'Tháng' }).value)} năm ${nextYear + 1}` }));
+    fireEvent.click(within(picker).getByRole('combobox', { name: 'Năm' }));
+    fireEvent.click(within(picker).getByRole('option', { name: String(nextYear + 1) }));
+    fireEvent.click(within(picker).getByRole('combobox', { name: 'Tháng' }));
+    fireEvent.click(within(picker).getByRole('option', { name: /^Tháng 1$/ }));
+    fireEvent.click(within(picker).getByRole('button', { name: `Ngày 1 tháng 1 năm ${nextYear + 1}` }));
     fireEvent.click(screen.getByRole('button', { name: 'Hạn lưu trữ' }));
     picker = screen.getByRole('dialog', { name: 'Chọn hạn lưu trữ' });
     expect(picker).toBeInTheDocument();
@@ -439,10 +462,10 @@ describe('chi tiết album: lọc ảnh', () => {
       '/studio/albums/a1',
     );
     await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' });
-    fireEvent.click(screen.getByRole('button', { name: /Chọn mà chưa sửa/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Chờ sửa/ }));
     const tiles = screen.getAllByRole('button', { name: /^Xem ảnh/ });
     expect(tiles.map((b) => b.getAttribute('aria-label'))).toEqual(['Xem ảnh IMG_0001.jpg']);
-    fireEvent.click(screen.getByRole('button', { name: /Đã có bản sửa/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Đã sửa/ }));
     expect(screen.getAllByRole('button', { name: /^Xem ảnh/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Xem ảnh IMG_0002.jpg']);
   });
 });
@@ -502,8 +525,8 @@ describe('xem ảnh trong studio', () => {
       },
       '/studio/albums/a1',
     );
-    await screen.findByText('2 góp ý cần xử lý');
-    fireEvent.click(screen.getByRole('button', { name: /Còn góp ý cần xử lý/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cần xử lý 1' }));
+    expect(screen.queryByText(/góp ý cần xử lý/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Xem ảnh IMG_0002.jpg' })).not.toBeInTheDocument();
 
     const viewer = await openViewer();
@@ -512,7 +535,6 @@ describe('xem ảnh trong studio', () => {
     const second = within(viewer).getByText('Làm sáng mặt').closest('li')!;
     fireEvent.click(within(first).getByRole('button', { name: 'Đánh dấu đã xử lý' }));
     await within(first).findByRole('button', { name: 'Mở lại' });
-    expect(screen.getByText('1 góp ý cần xử lý')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeInTheDocument();
 
     fireEvent.click(within(second).getByRole('button', { name: 'Đánh dấu đã xử lý' }));
@@ -520,8 +542,7 @@ describe('xem ảnh trong studio', () => {
     expect(screen.queryByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).not.toBeInTheDocument();
 
     fireEvent.click(within(first).getByRole('button', { name: 'Mở lại' }));
-    await screen.findByText('1 góp ý cần xử lý');
-    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeInTheDocument();
   });
 
   it('trả lời: Enter gửi, Shift+Enter không gửi, ô trống không gửi được', async () => {

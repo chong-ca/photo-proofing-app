@@ -9,7 +9,6 @@ import { DownloadService } from './download.service.js';
 import { PinThrottleService } from './pin-throttle.service.js';
 import { PublicAccessService } from './public-access.service.js';
 import { PublicAlbumsController } from './public-albums.controller.js';
-import { PublicProofReviewController } from './public-proof-review.controller.js';
 import { PublicAlbumsService } from './public-albums.service.js';
 
 @Module({
@@ -24,7 +23,7 @@ import { PublicAlbumsService } from './public-albums.service.js';
       }),
     }),
   ],
-  controllers: [PublicAlbumsController, PublicProofReviewController],
+  controllers: [PublicAlbumsController],
   providers: [PublicAccessService, PublicAlbumsService, PinThrottleService, CommentsService, DownloadService],
 })
 export class PublicModule {}

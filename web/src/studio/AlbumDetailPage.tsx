@@ -11,7 +11,7 @@ import { MasonryGrid } from '../ui/MasonryGrid';
 import { columnCount } from '../ui/masonry';
 import { btn, chip } from '../ui/button';
 import { CoverHero } from '../ui/CoverHero';
-import { ChevronLeftIcon, ImageIcon, LinkIcon, LockIcon, UnlockIcon } from '../ui/icons';
+import { CalendarIcon, ChatIcon, CheckIcon, ChevronLeftIcon, CloseIcon, DownloadIcon, GridIcon, HeartIcon, ImageIcon, LinkIcon, LockIcon, MoveIcon, PencilIcon, SendIcon, SettingsIcon, TrashIcon, UnlockIcon, UploadIcon, WarningIcon } from '../ui/icons';
 import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
@@ -20,7 +20,6 @@ import { CoverPositionEditor } from './CoverPositionEditor';
 import { EditAlbumForm } from './AlbumForm';
 import { ExportDialog } from './ExportDialog';
 import { ExtraPhotosPanel } from './ExtraPhotosPanel';
-import { ProofReviewPanel } from './ProofReviewPanel';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
 import { UploadPanel } from './UploadPanel';
 import { albumListPath, isManuallyLocked, isStorageLocked, STATUS_LABEL, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
@@ -39,9 +38,18 @@ const FILTER_LABEL: Record<PhotoFilter, string> = {
   all: 'Tất cả',
   picked: 'Khách chọn',
   commented: 'Có góp ý',
-  unresolved: 'Còn góp ý cần xử lý',
-  edited: 'Đã có bản sửa',
-  'missing-edit': 'Chọn mà chưa sửa',
+  unresolved: 'Cần xử lý',
+  edited: 'Đã sửa',
+  'missing-edit': 'Chờ sửa',
+};
+
+const FILTER_ICON = {
+  all: GridIcon, picked: HeartIcon, commented: ChatIcon,
+  unresolved: WarningIcon, edited: CheckIcon, 'missing-edit': PencilIcon,
+};
+
+const ACTION_ICON = {
+  send: SendIcon, lock: LockIcon, unlock: UnlockIcon, 'start-editing': PencilIcon, deliver: CheckIcon,
 };
 
 const ACTION_COPY: Record<Action, ActionCopy> = {
@@ -197,7 +205,7 @@ export function AlbumDetailPage() {
   );
 
   if (album.error instanceof ApiError && album.error.status === 404) {
-    return <FullScreenMessage title="Không tìm thấy album" action={<Link to={listPath} className={btn.secondary}>Về danh sách album</Link>} />;
+    return <FullScreenMessage title="Không tìm thấy album" action={<Link to={listPath} className={btn.secondary}><ChevronLeftIcon width={16} height={16} /> Về danh sách album</Link>} />;
   }
   if (!data) {
     return album.isError ? (
@@ -247,6 +255,7 @@ export function AlbumDetailPage() {
   const pendingAction = confirm && confirm !== 'delete' ? confirm : null;
   const pendingCopy = pendingAction ? copyFor(pendingAction, data) : null;
   const coverPhotoId = data.coverPhotoId ?? data.photos[0]?.id;
+  const coverLabel = data.coverUrl ? 'Đổi ảnh bìa' : 'Chọn ảnh bìa';
   const editingPhoto = !storageLocked && coverDraft?.albumId === albumId
     ? data.photos.find((photo) => photo.id === coverDraft.photoId) : undefined;
   const editingCover = editingPhoto?.previewUrl ? coverDraft : null;
@@ -278,14 +287,14 @@ export function AlbumDetailPage() {
           <div className="flex flex-wrap justify-end gap-2">
             {editingCover ? (
               <>
-                <button type="button" className={btn.secondary} disabled={savingCover} onClick={() => setCoverDraft(null)}>Huỷ</button>
+                <button type="button" className={btn.secondary} disabled={savingCover} onClick={() => setCoverDraft(null)}><CloseIcon width={16} height={16} /> Huỷ</button>
                 <button
                   type="button"
                   className={btn.primary}
                   disabled={savingCover}
                   onClick={() => void saveCover(editingCover.photoId, editingCover.position)}
                 >
-                  {savingCover ? 'Đang lưu…' : 'Lưu ảnh bìa'}
+                  <CheckIcon width={16} height={16} /> {savingCover ? 'Đang lưu…' : 'Lưu ảnh bìa'}
                 </button>
               </>
             ) : (
@@ -293,24 +302,26 @@ export function AlbumDetailPage() {
                 {data.coverUrl && coverPhotoId && (
                   <button
                     type="button"
-                    className={`${btn.secondary} px-3 shadow-sm`}
+                    className={`${btn.secondary} size-11 shadow-sm max-sm:px-0 sm:w-auto sm:px-3`}
+                    aria-label="Căn ảnh bìa"
                     title="Kéo để chỉnh vùng ảnh khách nhìn thấy"
                     disabled={savingCover}
                     onClick={() => previewCover(coverPhotoId)}
                   >
-                    Căn ảnh bìa
+                    <MoveIcon className="size-5 sm:size-4" /> <span className="hidden sm:inline">Căn ảnh bìa</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  className={`${btn.secondary} bg-white px-3 text-neutral-950 shadow-sm`}
+                  className={`${btn.secondary} size-11 bg-white text-neutral-950 shadow-sm max-sm:px-0 sm:w-auto sm:px-3`}
+                  aria-label={coverLabel}
                   aria-haspopup="dialog"
                   title="Chọn ảnh gốc trong album làm bìa"
                   disabled={savingCover}
                   onClick={() => setCoverPickerAlbumId(albumId)}
                 >
-                  <ImageIcon width={16} height={16} />
-                  {data.coverUrl ? 'Đổi ảnh bìa' : 'Chọn ảnh bìa'}
+                  <ImageIcon className="size-5 sm:size-4" />
+                  <span className="hidden sm:inline">{coverLabel}</span>
                 </button>
               </>
             )}
@@ -347,7 +358,7 @@ export function AlbumDetailPage() {
             <div className="mt-1 flex flex-wrap items-center gap-x-3">
               <p>Có thể bắt đầu xoá ảnh từ {formatDateTime(cleanup.eligibleAt)}. Hãy gia hạn lưu trữ để giữ ảnh.</p>
               {tab !== 'settings' && (
-                <button type="button" className="font-semibold underline" onClick={() => setTab('settings')}>Đổi hạn lưu trữ</button>
+                <button type="button" className="inline-flex items-center gap-1.5 font-semibold underline" onClick={() => setTab('settings')}><CalendarIcon width={16} height={16} /> Đổi hạn lưu trữ</button>
               )}
             </div>
           ) : (
@@ -367,46 +378,47 @@ export function AlbumDetailPage() {
           )}
           {data.photoCount > 0 && (
             <button type="button" className={btn.secondary} onClick={() => setExporting(true)}>
-              Xuất danh sách
+              <DownloadIcon width={16} height={16} /> Xuất danh sách
             </button>
           )}
-          {!storageLocked && actionsFor(data).map((action, i) => (
-            <button
-              key={action}
-              type="button"
-              className={i === 0 ? btn.primary : btn.secondary}
-              disabled={action === 'send' && data.photoCount === 0}
-              title={action === 'send' && data.photoCount === 0 ? 'Upload ảnh trước khi gửi' : undefined}
-              onClick={() => setConfirm(action)}
-            >
-              {action === 'lock' && <LockIcon width={16} height={16} />}
-              {action === 'unlock' && isManuallyLocked(data) && <UnlockIcon width={16} height={16} />}
-              {copyFor(action, data).label}
-            </button>
-          ))}
+          {!storageLocked && actionsFor(data).map((action, i) => {
+            const Icon = ACTION_ICON[action];
+            return (
+              <button
+                key={action}
+                type="button"
+                className={i === 0 ? btn.primary : btn.secondary}
+                disabled={action === 'send' && data.photoCount === 0}
+                title={action === 'send' && data.photoCount === 0 ? 'Upload ảnh trước khi gửi' : undefined}
+                onClick={() => setConfirm(action)}
+              >
+                <Icon width={16} height={16} />
+                {copyFor(action, data).label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <ExtraPhotosPanel album={data} />
-      {!storageLocked && <ProofReviewPanel album={data} onOpenPhoto={(id) => setPhoto(id)} />}
 
       <div role="tablist" className="mt-6 inline-flex gap-0.5 rounded-panel bg-neutral-200/60 p-1">
         {(
           [
-            ['photos', `Ảnh (${data.photoCount})`],
-            ['upload', 'Upload'],
-            ['settings', 'Cài đặt'],
+            ['photos', 'Ảnh', ImageIcon],
+            ['upload', 'Upload', UploadIcon],
+            ['settings', 'Cài đặt', SettingsIcon],
           ] as const
-        ).filter(([value]) => value !== 'upload' || !storageLocked).map(([value, label]) => (
+        ).filter(([value]) => value !== 'upload' || !storageLocked).map(([value, label, Icon]) => (
           <button
             key={value}
             type="button"
             role="tab"
             aria-selected={tab === value}
             onClick={() => setTab(value)}
-            className={`rounded-button px-4 py-1.5 text-sm font-medium transition ${tab === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm sm:px-4 font-medium transition ${tab === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
-            {label}
+            <Icon width={16} height={16} /> {label}
           </button>
         ))}
       </div>
@@ -415,23 +427,23 @@ export function AlbumDetailPage() {
         {tab === 'photos' && (
           <>
             <div role="group" aria-label="Lọc ảnh" className="mb-4 flex flex-wrap gap-1.5">
-              {(Object.keys(FILTER_LABEL) as PhotoFilter[]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={filter === f}
-                  onClick={() => setFilter(f)}
-                  className={chip(filter === f)}
-                >
-                  {FILTER_LABEL[f]} {f !== 'unresolved' || unresolved ? (
-                    <span className="text-xs opacity-60">{data.photos.filter((photo) => matches(photo, f, unresolvedPhotoIds)).length}</span>
-                  ) : null}
-                </button>
-              ))}
+              {(Object.keys(FILTER_LABEL) as PhotoFilter[]).map((f) => {
+                const Icon = FILTER_ICON[f];
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={filter === f}
+                    onClick={() => setFilter(f)}
+                    className={`${chip(filter === f)} px-2.5 sm:px-3.5`}
+                  >
+                    <Icon width={14} height={14} /> {FILTER_LABEL[f]} {f !== 'unresolved' || unresolved ? (
+                      <span className="text-xs opacity-60">{data.photos.filter((photo) => matches(photo, f, unresolvedPhotoIds)).length}</span>
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
-            {unresolved && unresolved.length > 0 && (
-              <p className="mb-4 text-sm text-neutral-600" role="status">{unresolved.length} góp ý cần xử lý</p>
-            )}
             {filter === 'unresolved' && !unresolved ? (
               <p className="py-16 text-center text-sm text-neutral-500" role="status">
                 {comments.isError ? 'Không tải được góp ý.' : 'Đang tải góp ý…'}
@@ -491,7 +503,7 @@ export function AlbumDetailPage() {
               <h2 className="font-semibold text-red-700">Xoá album</h2>
               <p className="mb-4 mt-1 text-sm text-neutral-600">Xoá toàn bộ ảnh, lượt chọn và góp ý. Link khách sẽ không mở được nữa.</p>
               <button type="button" className={`${btn.secondary} bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50`} onClick={() => setConfirm('delete')}>
-                Xoá album
+                <TrashIcon width={16} height={16} /> Xoá album
               </button>
             </section>
           </div>
@@ -530,6 +542,7 @@ export function AlbumDetailPage() {
         open={pendingAction !== null}
         title={pendingCopy?.confirm ?? ''}
         confirmLabel={pendingCopy?.label ?? ''}
+        confirmIcon={<CheckIcon width={16} height={16} />}
         busy={transition.isPending}
         onConfirm={() => pendingAction && pendingCopy && transition.mutate({ action: pendingAction, copy: pendingCopy })}
         onCancel={() => setConfirm(null)}
@@ -540,6 +553,7 @@ export function AlbumDetailPage() {
         open={confirm === 'delete'}
         title={`Xoá album “${data.title}”?`}
         confirmLabel="Xoá vĩnh viễn"
+        confirmIcon={<TrashIcon width={16} height={16} />}
         danger
         busy={remove.isPending}
         onConfirm={() => remove.mutate()}

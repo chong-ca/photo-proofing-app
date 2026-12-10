@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { MAX_ALBUM_PHOTO_QUOTA, extraPhotoRequestSchema } from './extra-photos.js';
-import { proofReviewSchema } from './proof-review.js';
 
 export const albumSelectionDaysSchema = z.number().int().min(1, 'Cần nhập ít nhất 1 ngày').max(365);
 export const albumWelcomeMessageSchema = z.string().trim().max(500, 'Lời chào tối đa 500 ký tự').nullable();
@@ -159,19 +158,13 @@ export const studioPhotoSchema = photoSchema.extend({
   previewUrl: z.string().nullable(),
   pickedBy: z.array(z.string()),
   commentCount: z.number(),
-  edited: editedVersionSchema.extend({
-    thumbUrl: z.string().nullable(),
-    previewUrl: z.string().nullable(),
-    proofReview: proofReviewSchema.nullable().optional(),
-  }).nullable(),
+  edited: editedVersionSchema.extend({ thumbUrl: z.string().nullable(), previewUrl: z.string().nullable() }).nullable(),
 });
 export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
 
 export const albumDetailSchema = albumSummarySchema.extend({
   welcomeMessage: albumWelcomeMessageSchema.optional(),
   extraPhotoRequest: extraPhotoRequestSchema.optional(),
-  proofReviewEnabled: z.boolean().optional(),
-  proofReviewStarted: z.boolean().optional(),
   folders: z.array(folderSchema),
   /** Chỉ ảnh gốc; bản chỉnh sửa nằm trong `edited` của ảnh gốc tương ứng. */
   photos: z.array(studioPhotoSchema),

@@ -69,20 +69,11 @@ export class PhotoIngestService {
     try {
       const saved = await this.prisma.$transaction(async (tx) => {
         // Giữ khoá chia sẻ đến khi ghi thumbnail xong để job không đánh dấu giữa lúc finalize.
-        const [album] = await tx.$queryRaw<{
-          files_purge_started_at: Date | null;
-          proof_review_enabled: boolean;
-          status: string;
-        }[]>`
-          SELECT files_purge_started_at, proof_review_enabled, status
-          FROM album WHERE id = ${input.albumId}::uuid FOR SHARE`;
+        const [album] = await tx.$queryRaw<{ files_purge_started_at: Date | null }[]>`
+          SELECT files_purge_started_at FROM album WHERE id = ${input.albumId}::uuid FOR SHARE`;
         if (!album) throw new NotFoundException('Không tìm thấy album');
         if (album.files_purge_started_at) {
           throw new ConflictException('Album đã bắt đầu dọn ảnh, không thể hoàn tất upload');
-        }
-
-        if (input.kind === 'EDITED' && album.proof_review_enabled && album.status === 'DELIVERED') {
-          throw new ConflictException('Album đã bàn giao, không thể thay bản chỉnh đã duyệt');
         }
 
         const signal = AbortSignal.timeout(45_000);

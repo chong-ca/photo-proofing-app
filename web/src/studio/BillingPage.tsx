@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CardIcon, CopyIcon, UndoIcon } from '../ui/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PublicPlan, TransferOrder } from '@trap-anh/shared';
 import { billingApi, studioBillingKey } from '../api/billing';
@@ -39,7 +40,7 @@ export function BillingPage() {
       {billing.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700">
           {errorMessage(billing.error)}
-          <button type="button" className={btn.secondary} onClick={() => void billing.refetch()}>Thử lại</button>
+          <button type="button" className={btn.secondary} onClick={() => void billing.refetch()}><UndoIcon width={16} height={16} /> Thử lại</button>
         </div>
       )}
       {data && (
@@ -78,7 +79,7 @@ export function BillingPage() {
                       disabled={Boolean(pending) || !data.transferAvailable || create.isPending}
                       onClick={() => setSelection({ plan, requestId: crypto.randomUUID() })}
                     >
-                      {data.currentPlan?.code === plan.code && data.planExpiresAt ? 'Gia hạn' : 'Chọn gói'} {plan.name}
+                      <CardIcon width={16} height={16} /> {data.currentPlan?.code === plan.code && data.planExpiresAt ? 'Gia hạn' : 'Chọn gói'} {plan.name}
                     </button>
                   </li>
                 ))}
@@ -110,6 +111,7 @@ export function BillingPage() {
         open={selection !== null}
         title={`Chọn gói ${selection?.plan.name ?? ''}`}
         confirmLabel="Tạo đơn chuyển khoản"
+        confirmIcon={<CardIcon width={16} height={16} />}
         busy={create.isPending}
         onCancel={() => setSelection(null)}
         onConfirm={() => selection && create.mutate({ requestId: selection.requestId, planCode: selection.plan.code, priceVnd: selection.plan.priceVnd })}
@@ -154,7 +156,7 @@ function TransferInstructions({ order }: { order: TransferOrder }) {
         <div><dt className="text-neutral-600">Số tiền</dt><dd className="font-semibold">{formatVnd(order.amountVnd)}</dd></div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 pt-3 sm:col-span-2">
           <div><dt className="text-neutral-600">Nội dung chuyển khoản</dt><dd className="select-all font-mono font-semibold">{order.reference}</dd></div>
-          <button type="button" className={btn.secondary} onClick={() => void copyReference()}>Sao chép nội dung</button>
+          <button type="button" className={btn.secondary} onClick={() => void copyReference()}><CopyIcon width={16} height={16} /> Sao chép nội dung</button>
         </div>
       </dl>
     </section>

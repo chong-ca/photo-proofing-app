@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import {
@@ -13,14 +13,15 @@ import {
 import { albumKey, albumsKey, nextAlbumCodeKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { notificationsKey } from '../api/notifications';
+import { showAlbumFolders } from '../album-folders';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
-import { ChevronLeftIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
+import { CheckIcon, ChevronLeftIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
 import { DatePicker } from '../ui/DatePicker';
 import { Field } from './AuthPages';
 import { isStorageLocked } from './status';
-import { AlbumTemplates } from './AlbumTemplates';
+import { AlbumPackagePicker } from './AlbumTemplates';
 import { folderNamesFromText } from './album-template-fields';
 
 type PinMode = 'keep' | 'set' | 'remove';
@@ -28,7 +29,6 @@ type PinMode = 'keep' | 'set' | 'remove';
 interface FormState {
   code: string;
   title: string;
-  welcomeMessage: string;
   folderNames: string;
   selectionDays: number | undefined;
   quota: string | undefined;
@@ -43,7 +43,6 @@ function initialState(album?: AlbumDetail, suggestedCode = ''): FormState {
   return {
     code: album?.code ?? suggestedCode,
     title: album?.title ?? '',
-    welcomeMessage: album?.welcomeMessage ?? '',
     folderNames: '',
     selectionDays: undefined,
     quota: album ? undefined : '',
@@ -60,7 +59,6 @@ function toBody(f: FormState) {
   return {
     code: f.code,
     title: f.title,
-    welcomeMessage: f.welcomeMessage.trim() || null,
     // Ô quota trống = không giới hạn; để số lẻ/âm cho schema báo lỗi thay vì tự làm tròn.
     ...(f.quota === undefined ? {} : { quota: f.quota.trim() === '' ? null : Number(f.quota) }),
     selectionDeadline: f.selectionDeadline,
@@ -164,6 +162,15 @@ interface FieldsProps {
 function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverError, onSubmit }: FieldsProps) {
   const [form, setForm] = useState(() => initialState(album, suggestedCode));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const titleInput = useRef<HTMLInputElement>(null);
+  const [titleFocusRequest, setTitleFocusRequest] = useState(0);
+  const isNewAlbum = !album;
+
+  useEffect(() => {
+    // Focus after the package dialog has closed and restored its previous focus.
+    if (isNewAlbum) titleInput.current?.focus();
+  }, [isNewAlbum, titleFocusRequest]);
+
   const storageLocked = album && isStorageLocked(album);
   const set =
     <K extends keyof FormState>(key: K) =>
@@ -176,15 +183,15 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
       quota: template.quota?.toString() ?? '',
       selectionDeadline: templateSelectionDeadline(new Date(), template.selectionDays),
       selectionDays: template.selectionDays ?? undefined,
-      welcomeMessage: template.welcomeMessage ?? '',
       folderNames: template.folderNames.join('\n'),
     }));
     setErrors({});
+    setTitleFocusRequest((request) => request + 1);
   }
 
   return (
     <>
-      {!album && <AlbumTemplates onApply={applyTemplate} />}
+      {!album && <AlbumPackagePicker onApply={applyTemplate} />}
       <form
         noValidate
         className="flex flex-col gap-5"
@@ -200,7 +207,7 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
           </Field>
           <div className="sm:col-span-2">
             <Field label="Tên album (khách thấy)" error={errors.title}>
-              <input className={input} value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Cưới Trang & Tín" />
+              <input ref={titleInput} className={input} value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Cưới Trang & Tín" />
             </Field>
           </div>
         </div>
@@ -235,16 +242,7 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
           />
         </div>
 
-        <Field label="Lời chào của studio" error={errors.welcomeMessage} hint="Hiện trong màn hình chào khách khi mở album">
-          <textarea
-            className={input}
-            rows={3}
-            maxLength={500}
-            value={form.welcomeMessage}
-            onChange={(e) => set('welcomeMessage')(e.target.value)}
-          />
-        </Field>
-        {!album && (
+        {!album && showAlbumFolders && (
           <Field label="Thư mục ảnh" error={errors.folderNames} hint="Mỗi tên một dòng. Để trống sẽ tạo thư mục Ảnh.">
             <textarea className={input} rows={2} value={form.folderNames} onChange={(e) => set('folderNames')(e.target.value)} />
           </Field>
@@ -298,7 +296,7 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
         )}
         <div>
           <button type="submit" className={btn.primary} disabled={pending}>
-            {pending ? 'Đang lưu…' : submitLabel}
+            <CheckIcon width={16} height={16} /> {pending ? 'Đang lưu…' : submitLabel}
           </button>
         </div>
       </form>

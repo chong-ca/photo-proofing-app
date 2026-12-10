@@ -14,7 +14,8 @@ test.describe('PIN', () => {
 
     await pin.fill('2468');
     await page.getByRole('button', { name: 'Mở album' }).click();
-    await expect(page.getByRole('dialog', { name: /Chào mừng/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // Cookie truy cập được nhớ: tải lại không phải nhập PIN nữa.
     await page.reload();

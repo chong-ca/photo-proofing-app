@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from 'react';
+import { DownloadIcon, SearchIcon, UndoIcon } from '../ui/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { driveImportJobSchema, driveImportStatusSchema, type AlbumDetail, type DriveImportJob } from '@trap-anh/shared';
 import { ApiError, api, errorMessage } from '../api/http';
 import { albumKey, albumsKey } from '../api/studio';
 import { btn, input } from '../ui/button';
+import { showAlbumFolders } from '../album-folders';
 
 const importKey = (albumId: string) => ['drive-import', albumId];
 const importPath = (albumId: string) => `/api/albums/${albumId}/drive-imports`;
@@ -70,7 +72,7 @@ export function DriveImportPanel({ album, folderId, status }: DriveImportPanelPr
         <p role="status" className="text-sm text-neutral-700">{message}</p>
         {!status.isPending && (
           <button type="button" className={`${btn.secondary} self-start`} disabled={status.isFetching} onClick={() => void status.refetch()}>
-            Kiểm tra lại
+            <UndoIcon width={16} height={16} /> Kiểm tra lại
           </button>
         )}
       </section>
@@ -83,8 +85,8 @@ export function DriveImportPanel({ album, folderId, status }: DriveImportPanelPr
   const imported = job?.items.filter((item) => item.status === 'IMPORTED').length ?? 0;
   const skipped = job?.items.filter((item) => item.status === 'SKIPPED').length ?? 0;
   const failed = job?.items.filter((item) => item.status === 'FAILED').length ?? 0;
-  const target = album.folders.find((folder) => folder.id === job?.folderId);
-  const targetChanged = isPreview && folderId !== job.folderId;
+  const target = showAlbumFolders ? album.folders.find((folder) => folder.id === job?.folderId) : undefined;
+  const targetChanged = showAlbumFolders && isPreview && folderId !== job.folderId;
   const linkChanged = isPreview && url.trim() !== checkedUrl;
   const error = preview.error ?? confirm.error;
 
@@ -113,7 +115,7 @@ export function DriveImportPanel({ album, folderId, status }: DriveImportPanelPr
               }}
             />
             <button type="submit" className={btn.secondary} disabled={busy || !folderId || !url.trim()}>
-              {preview.isPending ? 'Đang kiểm tra…' : 'Kiểm tra link'}
+              <SearchIcon width={16} height={16} /> {preview.isPending ? 'Đang kiểm tra…' : 'Kiểm tra link'}
             </button>
           </div>
           <p className="text-xs text-neutral-600">Bật “Bất kỳ ai có đường liên kết” và cho phép tải xuống trên Drive.</p>
@@ -150,7 +152,7 @@ export function DriveImportPanel({ album, folderId, status }: DriveImportPanelPr
               preview.reset();
               confirm.mutate(job.id);
             }}>
-              {confirm.isPending ? 'Đang bắt đầu…' : `Nhập ${pending} ảnh`}
+              <DownloadIcon width={16} height={16} /> {confirm.isPending ? 'Đang bắt đầu…' : `Nhập ${pending} ảnh`}
             </button>
           )}
         </div>

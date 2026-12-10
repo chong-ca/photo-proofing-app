@@ -9,6 +9,7 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
 
   try {
     // ---- Studio: đăng ký, tạo album, upload, gửi ----
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/studio');
     await expect(page).toHaveURL(/\/studio\/login$/);
     await page.getByRole('link', { name: 'Đăng ký' }).click();
@@ -29,16 +30,48 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     await page.locator('input[type=file]').setInputFiles(['IMG_0001.jpg', 'IMG_0002.jpg', 'IMG_0003.jpg'].map(fixturePath));
     await expect(page.getByText('Xong 3/3')).toBeVisible();
 
+    const studioCover = page.locator('main img[draggable="false"]');
+    await expect.poll(() => studioCover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Căn ảnh bìa' }).click();
+    const editor = page.getByRole('group', { name: 'Kéo để căn ảnh bìa' });
+    const arrow = await studioCover.evaluate((img: HTMLImageElement) =>
+      img.naturalWidth / img.naturalHeight > img.clientWidth / img.clientHeight ? 'ArrowLeft' : 'ArrowUp',
+    );
+    await editor.press(arrow);
+    await page.getByRole('button', { name: 'Lưu ảnh bìa' }).click();
+    await expect(editor).toBeHidden();
+    const studioFrame = await studioCover.evaluate((img) => {
+      const { left, right, width, height } = img.getBoundingClientRect();
+      return { left, right, width, height, position: getComputedStyle(img).objectPosition };
+    });
+    expect(studioFrame.height).toBe(320);
+    expect(studioFrame.position).not.toBe('50% 50%');
+
     await page.getByRole('button', { name: 'Gửi cho khách' }).click();
     await page.getByRole('dialog', { name: 'Gửi album cho khách?' }).getByRole('button', { name: 'Gửi cho khách' }).click();
     await expect(page.getByText('Đã gửi', { exact: true })).toBeVisible();
     const { publicToken } = (await (await page.request.get(`/api/albums/${albumId}`)).json()) as { publicToken: string };
 
     // ---- Khách (thiết bị khác): khai tên, chọn 2 ảnh, góp ý, chốt ----
-    const guestContext = await browser.newContext();
+    const guestContext = await browser.newContext({ viewport: page.viewportSize() });
     const guest = await guestContext.newPage();
     await openAsGuest(guest, { id: albumId, publicToken, folderId: '', title }, 'Cô dâu');
     await expect(guest.getByRole('heading', { name: title })).toBeVisible();
+    const cover = guest.locator('header img[draggable="false"]');
+    await expect(guest.locator('header img')).toHaveCount(1);
+    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const guestFrame = await cover.evaluate((img) => {
+      const { left, right, width, height } = img.getBoundingClientRect();
+      return { left, right, width, height, position: getComputedStyle(img).objectPosition };
+    });
+    expect(guestFrame).toEqual(studioFrame);
+    const galleryEdges = await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).evaluate((tile) => {
+      const { left, right } = tile.closest('ul')!.getBoundingClientRect();
+      return { left, right };
+    });
+    expect(galleryEdges).toEqual({ left: guestFrame.left, right: guestFrame.right });
+    expect(await guest.getByRole('group', { name: 'Lọc ảnh' }).evaluate((filters) => filters.getBoundingClientRect().left)).toBe(guestFrame.left);
+    expect(await guest.getByRole('combobox', { name: 'Sắp xếp' }).evaluate((sort) => sort.getBoundingClientRect().right)).toBe(guestFrame.right);
     await pick(guest, 'IMG_0001.jpg');
     await pick(guest, 'IMG_0003.jpg');
 

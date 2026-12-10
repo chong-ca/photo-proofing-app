@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AlbumDetail } from '@trap-anh/shared';
+import { showAlbumFolders } from '../album-folders';
 import { albumKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
-import { UploadIcon } from '../ui/icons';
+import { Dropdown } from '../ui/Dropdown';
+import { DownloadIcon, EyeOffIcon, ImageIcon, PencilIcon, PlusIcon, UploadIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { IMAGE_PICKER_ACCEPT } from './upload-queue';
 import { useUploader, type UploadKind } from './use-uploader';
@@ -14,10 +16,9 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
   const qc = useQueryClient();
   const toast = useToast();
   const uploader = useUploader(album.id);
-  const [selectedKind, setKind] = useState<UploadKind>('ORIGINAL');
-  const editsLocked = album.proofReviewEnabled && album.status === 'DELIVERED';
-  const kind = editsLocked ? 'ORIGINAL' : selectedKind;
-  const [folderId, setFolderId] = useState(album.folders[0]?.id ?? '');
+  const [kind, setKind] = useState<UploadKind>('ORIGINAL');
+  const [selectedFolderId, setFolderId] = useState<string>();
+  const folderId = (showAlbumFolders ? selectedFolderId : undefined) ?? album.folders[0]?.id ?? '';
   const [newFolder, setNewFolder] = useState('');
   const [dragging, setDragging] = useState(false);
   const [driveExpanded, setDriveExpanded] = useState<boolean | null>(null);
@@ -49,37 +50,34 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
       <div role="radiogroup" aria-label="Loại ảnh upload" className="inline-flex w-fit gap-0.5 rounded-panel bg-neutral-200/60 p-1">
         {(
           [
-            ['ORIGINAL', 'Ảnh gốc cho khách chọn'],
-            ['EDITED', 'Bản chỉnh sửa'],
+            ['ORIGINAL', 'Ảnh gốc', ImageIcon],
+            ['EDITED', 'Bản chỉnh sửa', PencilIcon],
           ] as const
-        ).map(([value, label]) => (
+        ).map(([value, label, Icon]) => (
           <button
             key={value}
             type="button"
             role="radio"
             aria-checked={kind === value}
-            disabled={value === 'EDITED' && editsLocked}
-            title={value === 'EDITED' && editsLocked ? 'Album đã bàn giao bản chỉnh đã duyệt' : undefined}
             onClick={() => setKind(value)}
-            className={`rounded-button px-4 py-1.5 text-sm font-medium transition disabled:opacity-45 ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`inline-flex items-center gap-1.5 rounded-button px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
-            {label}
+            <Icon width={16} height={16} /> {label}
           </button>
         ))}
       </div>
 
-      {kind === 'ORIGINAL' ? (
+      {kind === 'ORIGINAL' && showAlbumFolders && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
-            Thư mục
-            <select className={`${input} py-2`} value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-              {album.folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Dropdown
+            label="Thư mục"
+            showLabel
+            className="w-52 max-w-full"
+            value={folderId}
+            options={album.folders.map((folder) => ({ value: folder.id, label: folder.name }))}
+            onChange={setFolderId}
+            placeholder={album.folders.length === 0 ? 'Chưa có thư mục' : 'Chọn thư mục'}
+          />
           <form
             className="flex gap-2"
             onSubmit={(e) => {
@@ -95,16 +93,15 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
               onChange={(e) => setNewFolder(e.target.value)}
             />
             <button type="submit" className={btn.secondary} disabled={!newFolder.trim() || createFolder.isPending}>
-              Thêm
+              <PlusIcon width={16} height={16} /> Thêm
             </button>
           </form>
         </div>
-      ) : (
+      )}
+      {kind === 'EDITED' && (
         <p className="rounded-panel bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Bản sửa tự ghép với ảnh gốc cùng tên (khác đuôi file vẫn được, vd IMG_0001.jpg ↔ IMG_0001.png). Upload lại cùng tên sẽ
-          thay bản cũ. {album.proofReviewEnabled
-            ? 'Sau khi upload, bấm “Gửi duyệt” để khách xem bản chỉnh trên link album.'
-            : 'Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.'}
+          thay bản cũ. Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.
         </p>
       )}
 
@@ -132,7 +129,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2`}>
-            Chọn ảnh từ máy
+            <UploadIcon width={16} height={16} /> Chọn ảnh từ máy
             <input
               type="file"
               multiple
@@ -147,7 +144,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           {kind === 'ORIGINAL' && (
             <button type="button" className={btn.secondary} aria-expanded={driveOpen} aria-controls={drivePanelId}
               onClick={() => setDriveExpanded(!driveOpen)}>
-              Nhập từ Google Drive
+              <DownloadIcon width={16} height={16} /> Nhập từ Google Drive
             </button>
           )}
         </div>
@@ -169,7 +166,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
             </span>
             {done > 0 && (
               <button type="button" className={`${btn.ghost} ml-auto`} onClick={uploader.clearFinished}>
-                Ẩn ảnh đã xong
+                <EyeOffIcon width={16} height={16} /> Ẩn ảnh đã xong
               </button>
             )}
           </div>

@@ -10,11 +10,10 @@ import {
 import type { Chooser as ChooserDto, PublicAlbum } from '@trap-anh/shared';
 import type { Chooser } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { thumbKey } from '../storage/storage-keys.js';
 import { StorageService } from '../storage/storage.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { verifySecret } from '../auth/password.js';
-import { latestExtraPhotoRequest } from '../albums/extra-photos.service.js';
+import { latestExtraPhotoRequest, toExtraPhotoRequest } from '../albums/extra-photos.service.js';
 import { countPicked, lockSelectionAlbum } from '../albums/selection-lock.js';
 import { coverPosition, coverUrl, photoUrls } from '../albums/photo-urls.js';
 import { hashDeviceToken, newDeviceToken } from './album-access.js';
@@ -46,7 +45,7 @@ export class PublicAlbumsService {
         include: {
           picks: { select: { chooserId: true } },
           _count: { select: { comments: true } },
-          pairedBy: { select: { id: true, fileName: true, proofReviewState: true, proofReviewNote: true } },
+          pairedBy: { select: { id: true, fileName: true } },
         },
       }),
       this.prisma.chooser.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'asc' } }),
@@ -55,7 +54,6 @@ export class PublicAlbumsService {
     ]);
     const reason = closedReason(album, now);
     const delivered = album.status === 'DELIVERED';
-    const reviewing = album.status === 'EDITING' && album.proofReviewEnabled;
 
     return {
       title: album.title,
@@ -63,7 +61,7 @@ export class PublicAlbumsService {
       studio: await toStudioProfile(this.storage, album.studio),
       status: album.status,
       quota: album.quota,
-      ...(chooser && extraRequests[0] ? { extraPhotoRequest: extraRequests[0] } : {}),
+      ...(chooser && extraRequests[0] ? { extraPhotoRequest: toExtraPhotoRequest(extraRequests[0]) } : {}),
       selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
       allowDownload: album.allowDownload,
@@ -86,14 +84,6 @@ export class PublicAlbumsService {
           ...(await photoUrls(this.storage, album.id, p.id)),
           pickedBy: p.picks.map((x) => x.chooserId),
           commentCount: p._count.comments,
-          ...(reviewing && p.pairedBy?.proofReviewState ? {
-            proofReview: {
-              editedPhotoId: p.pairedBy.id,
-              state: p.pairedBy.proofReviewState,
-              note: p.pairedBy.proofReviewNote,
-              previewUrl: await this.storage.presignGet(thumbKey(album.id, p.pairedBy.id, 1600)),
-            },
-          } : {}),
           edited:
             delivered && p.pairedBy
               ? { fileName: p.pairedBy.fileName, ...(await photoUrls(this.storage, album.id, p.pairedBy.id)) }

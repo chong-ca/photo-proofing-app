@@ -8,6 +8,104 @@ interface StudioComment {
   author: { name: string };
 }
 
+test('menu Studio trên điện thoại yêu cầu xác nhận đăng xuất', async ({ page, context, studio }) => {
+  await studio.signIn(context);
+  await page.goto('/studio');
+  const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Đăng xuất khỏi Studio?' });
+  await expect(page.getByRole('button', { name: 'Menu Studio' })).toBeVisible();
+  await expect(logout).toBeHidden();
+
+  const openConfirmation = async () => {
+    await page.getByRole('button', { name: 'Menu Studio' }).tap();
+    const menu = page.getByRole('dialog', { name: 'Menu Studio' });
+    const menuLogout = menu.getByRole('button', { name: 'Đăng xuất', exact: true });
+    await expect(menuLogout).toHaveText('Đăng xuất');
+    await menuLogout.tap();
+    await expect(confirmation).toBeVisible();
+  };
+
+  await openConfirmation();
+  await confirmation.getByRole('button', { name: 'Huỷ' }).tap();
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Album', exact: true })).toBeVisible();
+  await openConfirmation();
+  await confirmation.getByRole('button', { name: 'Đăng xuất' }).tap();
+  await expect(page.getByRole('heading', { name: 'Đăng nhập studio' })).toBeVisible();
+});
+
+test('thanh Chốt bám đáy khi xem ảnh và dừng trước footer liên hệ', async ({ page, studio }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  const email = 'a'.repeat(55) + '@example.test';
+  const settings = await studio.api.patch('/api/studio', { data: { phone: '0901234567', email } });
+  expect(settings.ok()).toBe(true);
+  const album = await studio.sentAlbum({ quota: 1 });
+  await openAsGuest(page, album, 'Khách thử');
+  await pick(page, 'IMG_0001.jpg');
+
+  const submit = page.getByRole('button', { name: 'Chốt', exact: true });
+  const footer = page.getByRole('contentinfo');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => submit.evaluate((button) => window.innerHeight - button.getBoundingClientRect().bottom)).toBeLessThanOrEqual(24);
+  await expect(submit).toBeInViewport();
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => footer.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThan(0);
+  await expect.poll(async () => {
+    const [contact, action] = await Promise.all([footer.boundingBox(), submit.boundingBox()]);
+    return contact && action ? contact.y - (action.y + action.height) : 0;
+  }).toBeGreaterThan(0);
+  await expect.poll(() => footer.evaluate((element) => window.innerHeight - element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
+  await expect(footer.getByRole('link', { name: '0901234567' })).toBeInViewport();
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(footer.getByRole('link', { name: email })).toBeVisible();
+  const contactItems = footer.getByRole('listitem');
+  const mobileItems = await contactItems.evaluateAll((items) => items.map((item) => ({
+    top: item.getBoundingClientRect().top,
+    bottom: item.getBoundingClientRect().bottom,
+    separator: getComputedStyle(item, '::before').display,
+  })));
+  expect(mobileItems.map(({ separator }) => separator)).toEqual(['none', 'none']);
+  expect(mobileItems[1]?.top).toBeGreaterThan(mobileItems[0]?.bottom ?? 0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await submit.tap();
+  await expect(page.getByRole('dialog', { name: 'Chốt 1 ảnh?' })).toBeVisible();
+
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await expect.poll(() => contactItems.evaluateAll((items) => items.map((item) => getComputedStyle(item, '::before').display)))
+    .toEqual(['none', 'block']);
+});
+
+test('lịch chọn hạn trong Studio nằm gọn trong khung nhìn khi đổi kích thước', async ({ page, context, studio }) => {
+  await studio.signIn(context);
+  await page.setViewportSize({ width: 640, height: 844 });
+  await page.goto('/studio/albums/new');
+
+  const fitsViewport = (calendar: Locator) => calendar.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth;
+  });
+
+  await page.getByRole('button', { name: 'Hạn lưu trữ' }).click();
+  const storage = page.getByRole('dialog', { name: 'Chọn hạn lưu trữ' });
+  await expect.poll(() => fitsViewport(storage)).toBe(true);
+
+  await page.setViewportSize({ width: 236, height: 844 });
+  await expect.poll(() => fitsViewport(storage)).toBe(true);
+  await storage.getByRole('button', { name: 'Tháng sau' }).tap();
+  await storage.getByRole('combobox', { name: 'Năm' }).tap();
+  await expect(storage.getByRole('option', { selected: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Hạn chọn ảnh' }).tap();
+  const selection = page.getByRole('dialog', { name: 'Chọn hạn chọn ảnh' });
+  await expect.poll(() => fitsViewport(selection)).toBe(true);
+  await selection.getByRole('button', { name: 'Hôm nay' }).tap();
+  await expect(selection).toBeHidden();
+});
+
 test('studio tải ảnh HEIC lên từ bộ chọn ảnh trên điện thoại', async ({ page, context, studio }) => {
   const album = await studio.createAlbum();
   await studio.signIn(context);
@@ -53,7 +151,7 @@ async function swipe(page: Page, target: Locator, dx: number): Promise<void> {
 }
 
 test.describe('khách dùng điện thoại', () => {
-  test('chạm được mọi bộ lọc và chọn thư mục trên album ở khung 320px', async ({ page, studio }) => {
+  test('chạm được bộ lọc và xem ảnh từ nhiều thư mục ở khung 320px', async ({ page, studio }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const album = await studio.createAlbum();
     const folderName = 'Ảnh hậu trường và khoảnh khắc cùng gia đình';
@@ -74,7 +172,7 @@ test.describe('khách dùng điện thoại', () => {
     for (const filter of await filters.getByRole('button').all()) {
       await expect(filter).toBeInViewport({ ratio: 1 });
     }
-    await expect(folder).toBeInViewport({ ratio: 1 });
+    await expect(folder).toBeHidden();
     await expect(sort).toBeInViewport({ ratio: 1 });
 
     await filters.getByRole('button', { name: /^Chưa chọn/ }).tap();
@@ -83,12 +181,7 @@ test.describe('khách dùng điện thoại', () => {
     await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0003.jpg' })).toBeVisible();
     await filters.getByRole('button', { name: /^Tất cả/ }).tap();
-    await folder.tap();
-    const folderMenu = page.getByRole('listbox', { name: 'Thư mục' });
-    await expect(folderMenu).toBeInViewport({ ratio: 1 });
-    await folderMenu.getByRole('option', { name: folderName }).tap();
-    await expect(folder).toHaveText(folderName);
-    await expect(folderMenu).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(3);
 
     await sort.tap();
     const sortMenu = page.getByRole('listbox', { name: 'Sắp xếp' });
@@ -96,7 +189,7 @@ test.describe('khách dùng điện thoại', () => {
     await sortMenu.getByRole('option', { name: 'Tên file' }).tap();
     await expect(sort).toHaveText('Tên file');
     await expect(sortMenu).toBeHidden();
-    await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(3);
     await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0003.jpg' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });

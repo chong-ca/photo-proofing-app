@@ -6,8 +6,11 @@ import { album } from '../test/fake-studio-api';
 import { ToastProvider } from '../ui/toast';
 import { UploadPanel } from './UploadPanel';
 
-const folderId = '46a7cf7d-dab5-41dc-8f1d-aebe0aeed2c8';
-const detail = album('a1', { folders: [{ id: folderId, name: 'Ảnh gốc', sortOrder: 0 }] });
+const folderId = '46a7cf7d-dab5-41dc-8f1d-aebe0aeed2c7';
+const detail = album('a1', { folders: [
+  { id: folderId, name: 'Ảnh chính', sortOrder: 0 },
+  { id: '46a7cf7d-dab5-41dc-8f1d-aebe0aeed2c8', name: 'Ảnh gốc', sortOrder: 1 },
+] });
 const path = '/api/albums/a1/drive-imports';
 const link = 'https://drive.google.com/drive/folders/shared_album';
 const job: DriveImportJob = {
@@ -47,12 +50,14 @@ describe('Nhập từ Google Drive', () => {
     vi.stubGlobal('fetch', mock);
 
     const view = renderPanel();
+    expect(screen.queryByRole('combobox', { name: 'Thư mục' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Tên thư mục mới')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Nhập từ Google Drive' }));
     const field = await screen.findByLabelText('Link ảnh hoặc thư mục Google Drive');
     fireEvent.change(field, { target: { value: link } });
     fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra link' }));
     const start = await screen.findByRole('button', { name: 'Nhập 1 ảnh' });
-    expect(screen.getByText('Folder Drive → Ảnh gốc')).toBeInTheDocument();
+    expect(screen.getByText('Folder Drive', { exact: true })).toBeInTheDocument();
     fireEvent.change(field, { target: { value: `${link}2` } });
     expect(start).toBeDisabled();
     fireEvent.change(field, { target: { value: link } });

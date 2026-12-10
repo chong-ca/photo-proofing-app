@@ -56,7 +56,7 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
   };
 
   return (
-    <header className="mx-auto max-w-7xl px-4">
+    <header className="px-4">
       <div
         className={`fixed inset-x-0 top-0 z-30 h-14 transition-colors duration-200 ${
           solid ? 'bg-white/90 shadow-[0_1px_0_rgba(0,0,0,0.06)] backdrop-blur-xl' : 'bg-transparent'

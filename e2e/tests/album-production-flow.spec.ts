@@ -2,26 +2,41 @@ import { readFileSync } from 'node:fs';
 import { devices } from '@playwright/test';
 import { expect, fixturePath, pick, submitPicks, test } from '../support/fixtures.js';
 
-test('tạo album theo mẫu, mua thêm ảnh, xử lý góp ý, duyệt lại và tải ảnh đã giao', async ({
+test('tạo album theo mẫu, yêu cầu thêm ảnh, xử lý góp ý và tải ảnh đã giao', async ({
   page, context, browser, studio,
 }) => {
   test.setTimeout(90_000);
   await studio.signIn(context);
-  await page.goto('/studio');
-  await page.getByRole('link', { name: 'Tạo album đầu tiên' }).click();
-  await page.getByRole('button', { name: 'Mẫu album', exact: true }).click();
-  await page.getByRole('button', { name: 'Tạo mẫu', exact: true }).click();
+  await page.goto('/studio/settings');
+  const packages = page.getByRole('region', { name: 'Gói chụp của studio' });
+  await packages.getByRole('button', { name: 'Tạo gói chụp' }).click();
 
-  const templateForm = page.getByRole('dialog', { name: 'Tạo mẫu album' });
-  await templateForm.getByLabel('Tên mẫu').fill('Gói kỷ niệm');
-  await templateForm.getByLabel('Số ảnh trong gói').fill('1');
-  await templateForm.getByLabel('Số ngày chọn ảnh').fill('7');
-  await templateForm.getByLabel('Lời chào của studio').fill('Chúc hai bạn có buổi chọn ảnh thật vui!');
-  await templateForm.getByLabel('Thư mục ảnh').fill('Ảnh chính\nHậu trường');
-  await templateForm.getByRole('button', { name: 'Lưu mẫu' }).click();
-  await page.getByRole('button', { name: 'Dùng mẫu Gói kỷ niệm' }).click();
+  const packageForm = page.getByRole('dialog', { name: 'Tạo gói chụp' });
+  await packageForm.getByLabel('Tên gói').fill('Gói kỷ niệm');
+  await packageForm.getByLabel('Số ảnh trong gói').fill('2');
+  await packageForm.getByLabel('Số ngày chọn ảnh').fill('7');
+  await expect(packageForm.getByLabel('Lời chào của studio')).toHaveCount(0);
+  await expect(packageForm.getByLabel('Thư mục ảnh')).toBeHidden();
+  await packageForm.getByRole('button', { name: 'Lưu gói' }).click();
+
+  await packages.getByRole('button', { name: 'Sửa gói Gói kỷ niệm' }).click();
+  const editPackage = page.getByRole('dialog', { name: 'Sửa gói chụp' });
+  await editPackage.getByLabel('Số ảnh trong gói').fill('1');
+  await editPackage.getByRole('button', { name: 'Lưu gói' }).click();
+  await expect(editPackage).toBeHidden();
+
+  await page.goto('/studio/albums/new');
+  const albumTitle = page.getByLabel(/^Tên album/);
+  await expect(albumTitle).toBeFocused();
+  await expect(page.getByLabel('Lời chào của studio')).toHaveCount(0);
+  await expect(page.getByLabel('Thư mục ảnh')).toBeHidden();
+  await page.getByRole('button', { name: 'Chọn gói chụp' }).click();
+  const picker = page.getByRole('dialog', { name: 'Chọn gói chụp' });
+  await expect(picker.getByRole('link', { name: 'Quản lý gói chụp' })).toHaveAttribute('href', '/studio/settings');
+  await picker.getByRole('button', { name: 'Dùng gói Gói kỷ niệm' }).click();
   await expect(page.getByLabel('Số ảnh được chọn')).toHaveValue('1');
-  await page.getByLabel(/^Tên album/).fill('Kỷ niệm ngày cưới');
+  await expect(albumTitle).toBeFocused();
+  await albumTitle.fill('Kỷ niệm ngày cưới');
 
   const created = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/albums' && response.request().method() === 'POST');
@@ -35,9 +50,13 @@ test('tạo album theo mẫu, mua thêm ảnh, xử lý góp ý, duyệt lại v
     selectionDeadline: string | null;
   };
   studio.albumIds.push(album.id);
-  expect(album.folders.map((folder) => folder.name)).toEqual(['Ảnh chính', 'Hậu trường']);
+  const legacyWelcome = 'Chúc hai bạn có buổi chọn ảnh thật vui!';
+  const savedWelcome = await studio.api.patch(`/api/albums/${album.id}`, { data: { welcomeMessage: legacyWelcome } });
+  expect(savedWelcome.ok()).toBe(true);
+  expect(album.folders.map((folder) => folder.name)).toEqual(['Ảnh']);
   expect(album.selectionDeadline).toMatch(/T16:59:59\.999Z$/);
   await expect(page.getByRole('tab', { name: 'Upload', selected: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Thư mục' })).toBeHidden();
   await page.locator('input[type=file]').setInputFiles(['IMG_0001.jpg', 'IMG_0002.jpg'].map(fixturePath));
   await expect(page.getByText('Xong 2/2')).toBeVisible();
   await page.getByRole('button', { name: 'Gửi cho khách' }).click();
@@ -46,28 +65,65 @@ test('tạo album theo mẫu, mua thêm ảnh, xử lý góp ý, duyệt lại v
 
   const phone = await browser.newContext({ ...devices['Pixel 7'], locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' });
   try {
-    const guest = await phone.newPage();
+    let guest = await phone.newPage();
     const publicPath = `/api/public/a/${album.publicToken}`;
     await guest.goto(`/a/${album.publicToken}`);
-    const welcome = guest.getByRole('dialog', { name: /Chào mừng/ });
-    await expect(welcome.getByText('Chúc hai bạn có buổi chọn ảnh thật vui!')).toBeVisible();
-    await welcome.getByLabel('Tên của bạn').fill('Cô dâu');
-    await welcome.getByRole('button', { name: 'Bắt đầu chọn ảnh' }).click();
-    await pick(guest, 'IMG_0001.jpg');
+    await expect(guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeVisible();
+    await expect(guest.getByRole('dialog')).toHaveCount(0);
+    await expect(guest.getByText(legacyWelcome)).toHaveCount(0);
+    await guest.getByRole('button', { name: 'Chọn IMG_0001.jpg', exact: true }).click();
+    const nameDialog = guest.getByRole('dialog', { name: 'Bạn là ai trong nhà?' });
+    await nameDialog.getByLabel('Tên của bạn').fill('Cô dâu');
+    const firstPick = guest.waitForResponse((response) =>
+      new URL(response.url()).pathname.startsWith(`${publicPath}/picks/`) && response.request().method() === 'PUT',
+    );
+    await nameDialog.getByRole('button', { name: 'Tiếp tục' }).click();
+    expect((await firstPick).ok()).toBe(true);
+    await expect(guest.getByRole('button', { name: 'Bỏ chọn IMG_0001.jpg', exact: true })).toBeVisible();
+
+    await guest.reload();
+    await expect(guest.locator('header').getByText('Cô dâu', { exact: true })).toBeVisible();
+    await expect(guest.getByRole('dialog')).toHaveCount(0);
+    await guest.close();
+    guest = await phone.newPage();
+    await guest.goto(`/a/${album.publicToken}`);
+    await expect(guest.locator('header').getByText('Cô dâu', { exact: true })).toBeVisible();
+    await expect(guest.getByRole('button', { name: 'Bỏ chọn IMG_0001.jpg', exact: true })).toBeVisible();
+    await expect(guest.getByRole('dialog')).toHaveCount(0);
     await pick(guest, 'IMG_0002.jpg');
+    const pendingMessage = guest.getByText('Đã yêu cầu thêm 1 ảnh. Đang chờ studio phản hồi.');
     await guest.getByRole('button', { name: 'Yêu cầu thêm 1 ảnh' }).click();
+    await expect(pendingMessage).toBeVisible();
+    await guest.getByRole('button', { name: /^Đã chọn 2\/1 ảnh/ }).hover();
+    await expect(guest.getByText('Bạn đã chọn 2 ảnh', { exact: true })).toHaveCount(0);
 
     await page.reload();
-    await page.getByLabel('Tổng tiền báo khách (₫)').fill('150000');
-    await page.getByRole('button', { name: 'Gửi báo giá' }).click();
-    await expect(page.getByRole('button', { name: 'Cập nhật báo giá' })).toBeVisible();
-    await page.getByRole('button', { name: 'Xác nhận mua thêm' }).click();
-    await page.getByRole('button', { name: 'Tăng số ảnh trong gói' }).click();
+    const requestPanel = page.getByRole('region', { name: 'Yêu cầu thêm ảnh' });
+    await requestPanel.getByRole('button', { name: 'Từ chối', exact: true }).click();
+    await expect(requestPanel.getByText('Đã từ chối yêu cầu.')).toBeVisible();
+    await requestPanel.getByRole('button', { name: 'Ẩn kết quả yêu cầu' }).click();
+    await expect(requestPanel).toBeHidden();
+    await guest.reload();
+    const declinedNotice = guest.getByRole('status').filter({ hasText: 'Studio đã từ chối.' });
+    await expect(declinedNotice).toHaveText('Studio đã từ chối. Gửi lại yêu cầu');
+    await declinedNotice.getByRole('button', { name: 'Gửi lại yêu cầu' }).click();
+    await expect(pendingMessage).toBeVisible();
+    await page.reload();
+    await requestPanel.getByRole('button', { name: 'Chấp nhận', exact: true }).click();
+    await expect(requestPanel.getByText('Đã chấp nhận và tăng số ảnh trong gói.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /Kỷ niệm ngày cưới/, level: 1 })).toBeVisible();
+    await expect(requestPanel).toBeHidden();
     await expect.poll(async () => {
       const data = (await (await guest.request.get(publicPath)).json()) as { quota: number };
       return data.quota;
     }).toBe(2);
     await guest.reload();
+    const quotaCounter = guest.getByRole('button', { name: /^Đã chọn 2\/2 ảnh/ });
+    await quotaCounter.hover();
+    await expect(guest.getByText('Bạn đã chọn 2 ảnh', { exact: true })).toBeVisible();
+    await expect(guest.getByText(/Studio đã thêm/)).toHaveCount(0);
+    await expect(guest.getByRole('progressbar', { name: 'Số ảnh đã chọn so với giới hạn' })).toHaveCount(0);
 
     await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
     const guestPhoto = guest.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
@@ -79,8 +135,8 @@ test('tạo album theo mẫu, mua thêm ảnh, xử lý góp ý, duyệt lại v
     await submitPicks(guest);
 
     await page.reload();
-    await page.getByRole('tab', { name: /^Ảnh \(/ }).click();
-    await page.getByRole('button', { name: /Còn góp ý cần xử lý/ }).click();
+    await page.getByRole('tab', { name: 'Ảnh', exact: true }).click();
+    await page.getByRole('button', { name: /Cần xử lý/ }).click();
     await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
     const studioPhoto = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
     await expect(studioPhoto.getByText('Làm sáng da giúp em')).toBeVisible();
@@ -91,48 +147,15 @@ test('tạo album theo mẫu, mua thêm ảnh, xử lý góp ý, duyệt lại v
     await page.getByRole('button', { name: 'Bắt đầu chỉnh sửa' }).click();
     await page.getByRole('dialog', { name: 'Chuyển sang khâu chỉnh sửa?' })
       .getByRole('button', { name: 'Bắt đầu chỉnh sửa' }).click();
-    const reviewSetting = page.getByRole('checkbox', { name: 'Yêu cầu khách duyệt trước khi giao' });
-    await reviewSetting.click();
-    await expect(reviewSetting).toBeChecked();
+    await expect(page.getByRole('region', { name: 'Duyệt bản chỉnh' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Upload' }).click();
     await page.getByRole('radio', { name: 'Bản chỉnh sửa' }).click();
     await page.locator('input[type=file]').setInputFiles(['img_0001.png', 'IMG_0002.jpg'].map(fixturePath));
     await expect(page.getByText('Xong 2/2')).toBeVisible();
-    await page.getByRole('button', { name: 'Gửi duyệt (2)' }).click();
-    await expect(page.getByText('Đã gửi bản chỉnh để khách duyệt qua link album')).toBeVisible();
-
-    await guest.reload();
-    await guest.getByRole('button', { name: 'Xem bản chỉnh', exact: true }).click();
-    await guestPhoto.getByRole('button', { name: 'Cần chỉnh thêm' }).click();
-    const changes = guest.getByRole('dialog', { name: 'Yêu cầu chỉnh thêm' });
-    await changes.getByLabel('Chi tiết cần chỉnh').fill('Tăng sáng thêm một chút');
-    await changes.getByRole('button', { name: 'Gửi yêu cầu chỉnh thêm' }).click();
-    await expect(changes).toBeHidden();
-    await guestPhoto.getByRole('button', { name: 'Đóng', exact: true }).click();
-    await guest.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' }).click();
-    const secondPhoto = guest.getByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
-    await secondPhoto.getByRole('button', { name: 'Duyệt', exact: true }).click();
-    await expect(secondPhoto.getByText('Đã duyệt', { exact: true })).toBeVisible();
-    await secondPhoto.getByRole('button', { name: 'Đóng', exact: true }).click();
     expect((await guest.request.get(`${publicPath}/download?size=edited`)).status()).toBe(409);
-
-    await page.reload();
-    await page.getByText('Tiến độ theo ảnh', { exact: true }).click();
-    await expect(page.getByText('Tăng sáng thêm một chút')).toBeVisible();
-    await page.getByRole('radio', { name: 'Bản chỉnh sửa' }).click();
-    await page.locator('input[type=file]').setInputFiles(fixturePath('img_0001.png'));
-    await expect(page.getByText('Xong 1/1')).toBeVisible();
-    await page.getByRole('button', { name: 'Gửi duyệt (1)' }).click();
-    await expect(page.getByText('Đã gửi bản chỉnh để khách duyệt qua link album')).toBeVisible();
-
     await guest.reload();
-    await guest.getByRole('button', { name: 'Xem bản chỉnh', exact: true }).click();
-    await guestPhoto.getByRole('button', { name: 'Duyệt', exact: true }).click();
-    await expect(guestPhoto.getByText('Đã duyệt', { exact: true })).toBeVisible();
-    await guestPhoto.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await expect(guest.getByRole('button', { name: 'Xem bản chỉnh', exact: true })).toHaveCount(0);
 
-    await page.reload();
-    await expect(page.getByText('2/2 bản chỉnh đã được khách duyệt')).toBeVisible();
     await page.getByRole('button', { name: 'Đánh dấu đã giao' }).click();
     await page.getByRole('dialog', { name: 'Giao ảnh chỉnh sửa cho khách?' })
       .getByRole('button', { name: 'Đánh dấu đã giao' }).click();

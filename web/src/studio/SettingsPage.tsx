@@ -14,7 +14,8 @@ import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
 import { DEFAULT_PRIMARY, isTooLight, onPrimaryColor, PRIMARY_PRESETS } from '../ui/brand';
-import { WarningIcon } from '../ui/icons';
+import { CheckIcon, ChevronDownIcon, PlusIcon, TrashIcon, UploadIcon, WarningIcon } from '../ui/icons';
+import { StudioAlbumPackages } from './AlbumTemplates';
 import { Field } from './AuthPages';
 
 export function SettingsPage() {
@@ -34,6 +35,7 @@ export function SettingsPage() {
           <p className="text-sm text-neutral-500">Đang tải…</p>
         )}
       </section>
+      <StudioAlbumPackages />
       <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
         <h2 className="mb-1 text-lg font-semibold tracking-tight">Tag góp ý nhanh</h2>
         <p className="mb-4 text-sm text-neutral-500">Khách bấm chọn tag khi góp ý một ảnh, đỡ phải gõ. Thứ tự ở đây là thứ tự khách thấy.</p>
@@ -102,7 +104,7 @@ function StudioForm({ settings }: { settings: StudioSettings }) {
       )}
       <div>
         <button type="submit" className={btn.primary} disabled={save.isPending}>
-          Lưu
+          <CheckIcon width={16} height={16} /> Lưu
         </button>
       </div>
     </form>
@@ -196,7 +198,7 @@ function LogoEditor({ logoUrl }: { logoUrl: string | null }) {
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap gap-2">
           <label className={`${btn.secondary} ${busy ? 'pointer-events-none opacity-50' : ''}`}>
-            {upload.isPending ? 'Đang tải lên…' : logoUrl ? 'Đổi logo' : 'Tải logo lên'}
+            <UploadIcon width={16} height={16} /> {upload.isPending ? 'Đang tải lên…' : logoUrl ? 'Đổi logo' : 'Tải logo lên'}
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -215,7 +217,7 @@ function LogoEditor({ logoUrl }: { logoUrl: string | null }) {
           </label>
           {logoUrl && (
             <button type="button" className={btn.ghost} disabled={busy} onClick={() => remove.mutate()}>
-              Xoá logo
+              <TrashIcon width={16} height={16} /> Xoá logo
             </button>
           )}
         </div>
@@ -261,7 +263,7 @@ function TagEditor({ initial }: { initial: string[] }) {
           <li key={label} className="flex items-center gap-1 rounded-panel bg-neutral-50 py-1 pl-4 pr-1 text-sm">
             <span className="flex-1 font-medium">{label}</span>
             <button type="button" className={btn.ghost} aria-label={`Đưa ${label} lên`} disabled={i === 0} onClick={() => move(i, -1)}>
-              ↑
+              <ChevronDownIcon width={16} height={16} className="rotate-180" />
             </button>
             <button
               type="button"
@@ -270,10 +272,10 @@ function TagEditor({ initial }: { initial: string[] }) {
               disabled={i === labels.length - 1}
               onClick={() => move(i, 1)}
             >
-              ↓
+              <ChevronDownIcon width={16} height={16} />
             </button>
             <button type="button" className={`${btn.ghost} text-red-600`} aria-label={`Xoá tag ${label}`} onClick={() => setLabels(labels.filter((l) => l !== label))}>
-              Xoá
+              <TrashIcon width={16} height={16} /> Xoá
             </button>
           </li>
         ))}
@@ -299,7 +301,7 @@ function TagEditor({ initial }: { initial: string[] }) {
           disabled={labels.length >= TAG_PRESETS_MAX}
         />
         <button type="submit" className={btn.secondary} disabled={!draft.trim()}>
-          Thêm
+          <PlusIcon width={16} height={16} /> Thêm
         </button>
       </form>
       {error && (
@@ -309,7 +311,7 @@ function TagEditor({ initial }: { initial: string[] }) {
       )}
       <div>
         <button type="button" className={btn.primary} disabled={!dirty || save.isPending} onClick={() => save.mutate(labels)}>
-          Lưu danh sách tag
+          <CheckIcon width={16} height={16} /> Lưu danh sách tag
         </button>
       </div>
     </div>

@@ -1,12 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createFakeApi, photoId, TOKEN, type FakeOptions } from '../test/fake-public-api';
 import { renderApp } from '../test/render-app';
 
-function setup(opts: FakeOptions = {}, { welcomed = true, path = `/a/${TOKEN}` } = {}) {
+function setup(opts: FakeOptions = {}, { path = `/a/${TOKEN}` } = {}) {
   const fake = createFakeApi(opts);
   vi.stubGlobal('fetch', fake.fetchMock);
-  if (welcomed) localStorage.setItem(`proofing:welcomed:${TOKEN}`, '1');
   const app = renderApp(path);
   return { fake, ...app };
 }
@@ -23,7 +22,6 @@ const openComments = (viewer: HTMLElement) => fireEvent.click(within(viewer).get
 
 const pickButton = (n: number) => screen.getByRole('button', { name: new RegExp(`(Bỏ chọn|Chọn) IMG_000${n}`) });
 
-beforeEach(() => localStorage.clear());
 afterEach(() => vi.useRealTimers());
 
 describe('email theo album', () => {
@@ -68,7 +66,6 @@ describe('mở album', () => {
     const fake = createFakeApi();
     const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockImplementation(fake.fetchMock);
     vi.stubGlobal('fetch', fetchMock);
-    localStorage.setItem(`proofing:welcomed:${TOKEN}`, '1');
     renderApp(`/a/${TOKEN}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByRole('heading', { name: 'Cưới Trang & Tín' })).toBeInTheDocument();
@@ -121,23 +118,13 @@ describe('PIN', () => {
 });
 
 describe('khai tên', () => {
-  it('lần đầu vào: hiện hướng dẫn; "Xem trước đã" thì không hiện lại', async () => {
-    setup({ quota: 30 }, { welcomed: false });
-    const dialog = await screen.findByRole('dialog', { name: 'Chào mừng đến Tráp Ảnh' });
-    expect(dialog).toHaveTextContent('“Cưới Trang & Tín” để xem và chọn ảnh');
-    expect(dialog).toHaveTextContent('tối đa 30 ảnh');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem trước đã' }));
+  it('khách mới vào thẳng album và xem ảnh trước khi khai tên', async () => {
+    setup();
+    const firstPhoto = await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(localStorage.getItem(`proofing:welcomed:${TOKEN}`)).toBe('1');
-  });
-
-  it('khai tên ngay ở màn hướng dẫn', async () => {
-    setup({}, { welcomed: false });
-    const dialog = await screen.findByRole('dialog', { name: /Chào mừng/ });
-    fireEvent.change(within(dialog).getByLabelText('Tên của bạn'), { target: { value: '  Mẹ  ' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bắt đầu chọn ảnh' }));
-    expect(await screen.findByText('Mẹ')).toBeInTheDocument();
-    expect(screen.getByText(/Bạn là/)).toBeInTheDocument();
+    fireEvent.click(firstPhoto);
+    expect(await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Bạn là ai/ })).not.toBeInTheDocument();
   });
 
   it('chưa khai tên mà bấm chọn: hỏi tên, khai xong thì tự chọn ảnh đó', async () => {
@@ -177,7 +164,7 @@ describe('chọn ảnh', () => {
     fireEvent.click(pickButton(1));
     expect(screen.getByTestId('flying-heart')).toBeInTheDocument();
     await waitFor(() => expect(pickButton(1)).toHaveAttribute('aria-pressed', 'true'));
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+    expect(screen.getByRole('button', { name: /^Đã chọn 1\/10 ảnh/ })).toHaveTextContent('1/10');
     expect(fake.state.picks.get(photoId(1))?.size).toBe(0);
     release();
     await waitFor(() => expect(fake.state.picks.get(photoId(1))?.size).toBe(1));
@@ -228,12 +215,13 @@ describe('chọn ảnh', () => {
     expect(screen.getByText('Không có ảnh nào khớp bộ lọc.')).toBeInTheDocument();
   });
 
-  it('nhiều thư mục thì lọc được theo thư mục', async () => {
+  it('ẩn bộ lọc thư mục và vẫn hiện ảnh từ mọi thư mục', async () => {
     await asChooser({ folders: [{ id: 'f1', name: 'Lễ' }, { id: 'f2', name: 'Tiệc' }] });
-    fireEvent.click(screen.getByRole('combobox', { name: 'Thư mục' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Tiệc' }));
+    expect(screen.queryByRole('combobox', { name: 'Thư mục' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Xem ảnh/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Xem ảnh IMG_0001.jpg',
       'Xem ảnh IMG_0002.jpg',
+      'Xem ảnh IMG_0003.jpg',
       'Xem ảnh IMG_0004.jpg',
     ]);
   });
@@ -242,7 +230,7 @@ describe('chọn ảnh', () => {
 describe('chốt', () => {
   it('chưa chọn ảnh nào thì chưa có nút Chốt', async () => {
     setup({ quota: 5 });
-    expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    expect(await screen.findByRole('button', { name: /^Đã chọn 0\/5 ảnh/ })).toHaveTextContent('0/5');
     expect(screen.queryByRole('button', { name: 'Chốt' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chốt danh sách' })).not.toBeInTheDocument();
   });
@@ -694,8 +682,9 @@ describe('pill số ảnh đã chọn', () => {
     const { fake } = await asChooser({ quota: 5, choosers: [{ id: 'ch-mom', displayName: 'Mẹ' }], picks: { [photoId(2)]: ['ch-mom'] } });
     fireEvent.click(pickButton(1));
     await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(1));
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
-    fireEvent.mouseEnter(screen.getByRole('progressbar'));
+    const counter = screen.getByRole('button', { name: /^Đã chọn 2\/5 ảnh/ });
+    expect(counter).toHaveTextContent('2/5');
+    fireEvent.mouseEnter(counter);
     expect(await screen.findByRole('status')).toHaveTextContent('Bạn đã chọn 1 ảnh');
   });
 });
@@ -771,6 +760,7 @@ describe('nhận diện studio', () => {
     expect(web).toHaveAttribute('href', 'https://anhduong.vn/');
     expect(web).toHaveAttribute('rel', 'noopener noreferrer');
     expect(within(footer).getByText('12 Lê Lợi, Q1')).toBeInTheDocument();
+    expect(footer.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(4);
     expect(document.querySelectorAll('img[src="https://s3.test/logo.png"]')).toHaveLength(2);
   });
 
