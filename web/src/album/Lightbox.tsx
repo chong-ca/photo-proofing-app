@@ -10,6 +10,7 @@ import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '..
 import { useToast } from '../ui/toast';
 import { CommentPanel, type DraftDrawing } from './CommentPanel';
 import { DrawingLayer } from './DrawingLayer';
+import { ProofReviewActions } from './ProofReviewActions';
 
 interface LightboxProps {
   token: string;
@@ -47,12 +48,13 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
 
   const index = order.indexOf(photoId);
   const photo = album.photos.find((p) => p.id === photoId);
+  const editedPreview = photo?.proofReview?.previewUrl ?? photo?.edited?.previewUrl;
   const prevId = index > 0 ? order[index - 1] : undefined;
   const nextId = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
   const meId = album.me?.id ?? null;
   const mine = meId !== null && (photo?.pickedBy.includes(meId) ?? false);
   // Ảnh có bản sửa dùng thanh kéo so sánh, còn lúc vẽ thì nét vẽ phải khớp ảnh gốc: hai lúc đó không phóng.
-  const zoomable = photo !== undefined && !photo.edited && !draft.active;
+  const zoomable = photo !== undefined && !editedPreview && !draft.active;
 
   // Lớp vẽ nằm trên lightbox: Esc lúc đang vẽ chỉ thoát chế độ vẽ, chưa đóng ảnh.
   useEscapeLayer(true, onClose);
@@ -97,7 +99,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
     stageRef,
     imageRef,
     zoomable,
-    swipeable: !draft.active && !photo?.edited,
+    swipeable: !draft.active && !editedPreview,
     onSwipeEnd: (dx, e) => {
       if (dx > SWIPE_PX && prevId) onNavigate(prevId);
       else if (dx < -SWIPE_PX && nextId) onNavigate(nextId);
@@ -174,8 +176,8 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
           }}
           {...zoom.stageHandlers}
         >
-          {photo.edited ? (
-            <BeforeAfter before={photo.previewUrl} after={photo.edited.previewUrl} alt={photo.fileName} className={imageMaxH} />
+          {editedPreview ? (
+            <BeforeAfter before={photo.previewUrl} after={editedPreview} alt={photo.fileName} className={imageMaxH} />
           ) : (
             <ZoomLayer zoom={zoom} imageRef={imageRef}>
               {!previewLoaded && (
@@ -214,6 +216,10 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
           )}
         </div>
 
+        {photo.proofReview && (
+          <ProofReviewActions key={photo.proofReview.editedPhotoId} token={token} proof={photo.proofReview} onNeedName={onNeedName} />
+        )}
+
         <ViewerActionBar>
           {album.selectionOpen && (
             <button
@@ -250,7 +256,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
               <PencilIcon width={26} height={26} />
             </button>
           )}
-          {album.allowDownload && (
+          {album.allowDownload && !photo.proofReview && (
             <a
               href={publicApi.photoDownloadUrl(token, photo.id)}
               download

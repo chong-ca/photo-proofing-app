@@ -20,6 +20,7 @@ import { CoverPositionEditor } from './CoverPositionEditor';
 import { EditAlbumForm } from './AlbumForm';
 import { ExportDialog } from './ExportDialog';
 import { ExtraPhotosPanel } from './ExtraPhotosPanel';
+import { ProofReviewPanel } from './ProofReviewPanel';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
 import { UploadPanel } from './UploadPanel';
 import { albumListPath, isManuallyLocked, isStorageLocked, STATUS_LABEL, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
@@ -387,6 +388,7 @@ export function AlbumDetailPage() {
       </div>
 
       <ExtraPhotosPanel album={data} />
+      {!storageLocked && <ProofReviewPanel album={data} onOpenPhoto={(id) => setPhoto(id)} />}
 
       <div role="tablist" className="mt-6 inline-flex gap-0.5 rounded-panel bg-neutral-200/60 p-1">
         {(

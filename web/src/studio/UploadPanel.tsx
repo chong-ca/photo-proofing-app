@@ -14,7 +14,9 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
   const qc = useQueryClient();
   const toast = useToast();
   const uploader = useUploader(album.id);
-  const [kind, setKind] = useState<UploadKind>('ORIGINAL');
+  const [selectedKind, setKind] = useState<UploadKind>('ORIGINAL');
+  const editsLocked = album.proofReviewEnabled && album.status === 'DELIVERED';
+  const kind = editsLocked ? 'ORIGINAL' : selectedKind;
   const [folderId, setFolderId] = useState(album.folders[0]?.id ?? '');
   const [newFolder, setNewFolder] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -56,8 +58,10 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
             type="button"
             role="radio"
             aria-checked={kind === value}
+            disabled={value === 'EDITED' && editsLocked}
+            title={value === 'EDITED' && editsLocked ? 'Album đã bàn giao bản chỉnh đã duyệt' : undefined}
             onClick={() => setKind(value)}
-            className={`rounded-button px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`rounded-button px-4 py-1.5 text-sm font-medium transition disabled:opacity-45 ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             {label}
           </button>
@@ -98,7 +102,9 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
       ) : (
         <p className="rounded-panel bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Bản sửa tự ghép với ảnh gốc cùng tên (khác đuôi file vẫn được, vd IMG_0001.jpg ↔ IMG_0001.png). Upload lại cùng tên sẽ
-          thay bản cũ. Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.
+          thay bản cũ. {album.proofReviewEnabled
+            ? 'Sau khi upload, bấm “Gửi duyệt” để khách xem bản chỉnh trên link album.'
+            : 'Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.'}
         </p>
       )}
 

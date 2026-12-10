@@ -40,6 +40,7 @@ import { closedReason } from '../public/selection-state.js';
 import { latestExtraPhotoRequest } from './extra-photos.service.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
 import { coverPosition, coverUrl, photoUrls } from './photo-urls.js';
+import { pairedEdits } from './proof-review.service.js';
 
 type CreateInput = z.output<typeof createAlbumRequestSchema>;
 type UpdateInput = z.output<typeof updateAlbumRequestSchema>;
@@ -117,6 +118,8 @@ export class AlbumsService {
       ...(await this.toSummary(album, stats)),
       welcomeMessage: album.welcomeMessage,
       ...(album.extraPhotoRequests[0] ? { extraPhotoRequest: album.extraPhotoRequests[0] } : {}),
+      proofReviewEnabled: album.proofReviewEnabled,
+      proofReviewStarted: album.proofReviewStartedAt !== null,
       folders: album.folders.map(toFolder),
       photos: await Promise.all(photos.map((p) => this.toStudioPhoto(p, album.filesPurgeStartedAt !== null))),
       choosers: album.choosers.map((c) => ({ id: c.id, displayName: c.displayName })),
@@ -329,12 +332,26 @@ export class AlbumsService {
 
   /** EDITING → DELIVERED: khách xem và tải được bản chỉnh sửa. */
   async deliver(studioId: string, albumId: string): Promise<AlbumDetail> {
-    const album = await this.requireAlbum(studioId, albumId);
-    if (album.status !== 'EDITING') throw new ConflictException('Chỉ giao ảnh khi album đang ở khâu chỉnh sửa');
-    if ((await this.prisma.photo.count({ where: { albumId: album.id, kind: 'EDITED' } })) === 0) {
-      throw new UnprocessableEntityException('Chưa có ảnh chỉnh sửa nào để giao');
-    }
-    await this.prisma.album.updateMany({ where: { id: album.id, status: 'EDITING' }, data: { status: 'DELIVERED' } });
+    await this.prisma.$transaction(async (tx) => {
+      // Finalize giữ FOR SHARE khi thay file. Khoá này đảm bảo ảnh duyệt cũng là ảnh được giao.
+      await tx.$queryRaw`SELECT id FROM album WHERE id = ${albumId}::uuid AND studio_id = ${studioId}::uuid FOR UPDATE`;
+      const album = await tx.album.findFirst({ where: { id: albumId, studioId } });
+      if (!album) throw new NotFoundException(ALBUM_NOT_FOUND);
+      if (album.status !== 'EDITING') throw new ConflictException('Chỉ giao ảnh khi album đang ở khâu chỉnh sửa');
+      const where = album.proofReviewEnabled ? { ...pairedEdits, albumId } : { albumId, kind: 'EDITED' } as const;
+      if (!(await tx.photo.count({ where }))) {
+        throw new UnprocessableEntityException('Chưa có ảnh chỉnh sửa nào để giao');
+      }
+      if (album.proofReviewEnabled) {
+        const awaitingApproval = await tx.photo.count({
+          where: { ...where, OR: [{ proofReviewState: null }, { proofReviewState: { not: 'APPROVED' } }] },
+        });
+        if (awaitingApproval) {
+          throw new ConflictException(`Còn ${awaitingApproval} bản chỉnh chưa được khách duyệt`);
+        }
+      }
+      await tx.album.update({ where: { id: albumId }, data: { status: 'DELIVERED' } });
+    });
     return this.get(studioId, albumId);
   }
 
@@ -351,7 +368,7 @@ export class AlbumsService {
 
   async presignUploads(studioId: string, albumId: string, input: PresignInput): Promise<PresignUploadResponse> {
     const album = await this.requireAlbum(studioId, albumId);
-    this.requireUploadable(album);
+    this.requireUploadable(album, input.kind);
     if (input.folderId !== undefined) await this.requireFolder(album.id, input.folderId);
     const prefix = input.kind === 'EDITED' ? editedPrefix(album.id) : originalsPrefix(album.id);
     const uploads = await Promise.all(
@@ -361,7 +378,7 @@ export class AlbumsService {
       }),
     );
     // Một lượt ký có thể trùng với lúc job đánh dấu. Chỉ trả URL nếu album vẫn nhận upload.
-    this.requireUploadable(await this.requireAlbum(studioId, albumId));
+    this.requireUploadable(await this.requireAlbum(studioId, albumId), input.kind);
     return { uploads };
   }
 
@@ -409,22 +426,28 @@ export class AlbumsService {
     }
   }
 
-  private requireUploadable(album: Album): void {
+  private requireUploadable(album: Album, kind?: string): void {
     if (album.filesPurgeStartedAt) {
       throw new ConflictException('Album đã bắt đầu dọn ảnh, không thể tải ảnh lên');
+    }
+    if (kind === 'EDITED' && album.proofReviewEnabled && album.status === 'DELIVERED') {
+      throw new ConflictException('Album đã bàn giao, không thể thay bản chỉnh đã duyệt');
     }
   }
 
   async removePhoto(studioId: string, albumId: string, photoId: string): Promise<void> {
-    const album = await this.requireAlbum(studioId, albumId);
-    const photo = await this.prisma.photo.findFirst({ where: { id: photoId, albumId: album.id }, include: { pairedBy: true } });
-    if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
-    // Xoá ảnh gốc thì xoá luôn bản chỉnh sửa của nó, kẻo bản sửa mồ côi không ghép lại được.
-    await this.deletePhotos(album.id, photo.pairedBy ? [photo.pairedBy, photo] : [photo]);
-  }
-
-  private async deletePhotos(albumId: string, photos: { id: string; storageKey: string }[]): Promise<void> {
-    await this.prisma.photo.deleteMany({ where: { id: { in: photos.map((p) => p.id) } } });
+    const photos = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM album WHERE id = ${albumId}::uuid AND studio_id = ${studioId}::uuid FOR UPDATE`;
+      const photo = await tx.photo.findFirst({
+        where: { id: photoId, albumId, album: { studioId } },
+        include: { pairedBy: true },
+      });
+      if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
+      // Xoá ảnh gốc thì xoá luôn bản chỉnh sửa của nó.
+      const removals = photo.pairedBy ? [photo.pairedBy, photo] : [photo];
+      await tx.photo.deleteMany({ where: { id: { in: removals.map((p) => p.id) } } });
+      return removals;
+    });
     try {
       await this.storage.deleteKeys(
         photos.flatMap((p) => [p.storageKey, thumbKey(albumId, p.id, 480), thumbKey(albumId, p.id, 1600)]),
@@ -556,7 +579,12 @@ export class AlbumsService {
       pickedBy: p.picks.map((x) => x.chooserId),
       commentCount: p._count.comments,
       edited: edited
-        ? { id: edited.id, fileName: edited.fileName, ...(await urls(edited.id)) }
+        ? {
+          id: edited.id,
+          fileName: edited.fileName,
+          ...(await urls(edited.id)),
+          proofReview: edited.proofReviewState ? { state: edited.proofReviewState, note: edited.proofReviewNote } : null,
+        }
         : null,
     };
   }

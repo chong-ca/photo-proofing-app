@@ -12,3 +12,4 @@ export * from './notifications.js';
 export * from './album-email.js';
 export * from './album-templates.js';
 export * from './extra-photos.js';
+export * from './proof-review.js';

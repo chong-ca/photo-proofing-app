@@ -29,6 +29,12 @@ enum PhotoKind {
   EDITED
 }
 
+enum ProofReviewState {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+}
+
 model Studio {
   id           String   @id @default(uuid(7)) @db.Uuid
   name         String
@@ -100,6 +106,8 @@ model Album {
   // null khi album không có PIN hoặc PIN đặt trước khi có cột này (chỉ còn hash).
   pin               String?
   allowDownload     Boolean     @default(true) @map("allow_download")
+  proofReviewEnabled Boolean    @default(false) @map("proof_review_enabled")
+  proofReviewStartedAt DateTime? @map("proof_review_started_at") @db.Timestamptz(3)
   lockedAt          DateTime?   @map("locked_at") @db.Timestamptz(3)
   submittedAt       DateTime?   @map("submitted_at") @db.Timestamptz(3)
   // Token trong link gửi khách; không dùng id để link không đoán được từ id nội bộ.
@@ -288,6 +296,8 @@ model Photo {
   kind          PhotoKind @default(ORIGINAL)
   // Bản EDITED trỏ về bản ORIGINAL của nó để khách so sánh trước/sau.
   pairedPhotoId String?   @unique @map("paired_photo_id") @db.Uuid
+  proofReviewState ProofReviewState? @map("proof_review_state")
+  proofReviewNote String? @map("proof_review_note")
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   album       Album     @relation("AlbumPhotos", fields: [albumId], references: [id], onDelete: Cascade)

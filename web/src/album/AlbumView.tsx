@@ -68,6 +68,13 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
     });
   };
 
+  const proofs = album.photos.filter((photo) => photo.proofReview);
+  const pendingProofs = proofs.filter((photo) => photo.proofReview?.state === 'PENDING');
+  const openProofs = (id: string) => {
+    setLightboxOrder(proofs.map((photo) => photo.id));
+    showPhoto(id);
+  };
+  const firstProof = pendingProofs[0] ?? proofs[0];
   const openPhotoExists = openPhotoId !== null && album.photos.some((p) => p.id === openPhotoId);
 
   return (
@@ -80,6 +87,16 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
         overQuota={overQuotaBy(album)}
       />
       <StatusBanner album={album} />
+      {firstProof && (
+        <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center justify-between gap-2 rounded-panel bg-neutral-100 px-4 py-3">
+          <p className="text-sm font-medium">
+            {pendingProofs.length > 0 ? `${pendingProofs.length} bản chỉnh đang chờ duyệt` : 'Đã phản hồi các bản chỉnh'}
+          </p>
+          <button type="button" className={btn.primary} onClick={() => openProofs(firstProof.id)}>
+            Xem bản chỉnh
+          </button>
+        </div>
+      )}
       {album.emailNotificationsEnabled && <AlbumEmailSignup token={token} chooser={album.me} />}
       <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
       <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
