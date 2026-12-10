@@ -42,7 +42,7 @@ export function OverviewPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-neutral-900/5">
+    <div className="rounded-panel bg-white p-5 shadow-sm ring-1 ring-neutral-900/5">
       <dt className="text-sm text-neutral-500">{label}</dt>
       <dd className="mt-1 text-3xl font-semibold tracking-tight text-neutral-900">{value}</dd>
     </div>

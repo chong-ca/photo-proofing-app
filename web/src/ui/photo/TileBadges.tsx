@@ -4,7 +4,7 @@ import { ChatIcon, HeartIcon } from '../icons';
 
 export function EditedBadge() {
   return (
-    <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm backdrop-blur">
+    <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-sm bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm backdrop-blur">
       Đã sửa
     </span>
   );
@@ -27,13 +27,13 @@ export function TileFooter({ pickedBy, commentCount, reserveRight = false }: Til
       }`}
     >
       {pickedBy.length > 0 && (
-        <span title={`${pickedBy.join(', ')} đã chọn`} className="flex min-w-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">
+        <span title={`${pickedBy.join(', ')} đã chọn`} className="flex min-w-0 items-center gap-1 rounded-sm bg-black/40 px-2 py-0.5 backdrop-blur">
           <HeartIcon filled width={10} height={10} className="shrink-0 text-rose-400" />
           <span className="truncate">{pickedBy.length === 1 ? pickedBy[0] : `${pickedBy[0]} +${pickedBy.length - 1}`}</span>
         </span>
       )}
       {commentCount > 0 && (
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 backdrop-blur">
+        <span className="flex shrink-0 items-center gap-1 rounded-sm bg-black/40 px-2 py-0.5 backdrop-blur">
           <ChatIcon width={11} height={11} />
           {commentCount}
         </span>

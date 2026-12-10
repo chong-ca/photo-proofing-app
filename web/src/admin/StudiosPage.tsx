@@ -61,7 +61,7 @@ export function StudiosPage() {
         <div className="relative ml-auto w-full max-w-xs">
           <SearchIcon width={16} height={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
           <input
-            className={`${input} rounded-full bg-white py-2 pl-10`}
+            className={`${input} bg-white py-2 pl-10`}
             type="search"
             placeholder="Tìm theo tên hoặc email"
             aria-label="Tìm studio"
@@ -78,12 +78,12 @@ export function StudiosPage() {
         </p>
       )}
       {studios.data?.length === 0 && (
-        <p className="rounded-3xl border-2 border-dashed border-neutral-200 bg-white p-14 text-center text-neutral-500">Chưa có studio nào đăng ký.</p>
+        <p className="rounded-panel border-2 border-dashed border-neutral-200 bg-white p-14 text-center text-neutral-500">Chưa có studio nào đăng ký.</p>
       )}
       {studios.data && studios.data.length > 0 && rows.length === 0 && <p className="text-sm text-neutral-500">Không có studio nào khớp.</p>}
 
       {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-neutral-900/5">
+        <div className="overflow-x-auto rounded-panel bg-white shadow-sm ring-1 ring-neutral-900/5">
           <table className="w-full min-w-[56rem] text-left text-sm">
             <thead className="border-b border-neutral-100 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
@@ -106,7 +106,7 @@ export function StudiosPage() {
                       <span className="flex items-center gap-2">
                         <span className="font-medium text-neutral-900">{s.name}</span>
                         {s.suspendedAt && (
-                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Đang khoá</span>
+                          <span className="rounded-sm bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Đang khoá</span>
                         )}
                       </span>
                       <span className="block text-xs text-neutral-500">{s.ownerEmail ?? 'Không có chủ studio'}</span>

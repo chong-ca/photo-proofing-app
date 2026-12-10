@@ -3,7 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ZoomInIcon, ZoomOutIcon }
 import { canZoomIn, type ZoomPan } from './use-zoom-pan';
 
 /** Nút icon trên thanh thao tác dưới ảnh xem lớn (trang khách và trang studio dùng chung). */
-export const barIcon = 'relative inline-flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90';
+export const barIcon = 'relative inline-flex h-12 w-12 items-center justify-center rounded-button transition active:scale-90';
 
 interface ViewerTopBarProps {
   fileName: string;
@@ -17,19 +17,19 @@ interface ViewerTopBarProps {
 export function ViewerTopBar({ fileName, index, total, onClose, zoom }: ViewerTopBarProps) {
   return (
     <div className="flex items-center gap-2 px-3 py-3 text-sm">
-      <button type="button" aria-label="Đóng" className="rounded-full bg-white/10 p-2 transition hover:bg-white/20" onClick={onClose}>
+      <button type="button" aria-label="Đóng" className="rounded-button bg-white/10 p-2 transition hover:bg-white/20" onClick={onClose}>
         <CloseIcon width={18} height={18} />
       </button>
       <span className="min-w-0 truncate font-medium text-white/90">{fileName}</span>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         {zoom && (
-          <div className="flex items-center rounded-full bg-white/10">
+          <div className="flex items-center rounded-panel bg-white/10">
             <button
               type="button"
               aria-label="Thu nhỏ"
               disabled={!zoom.zoomed}
               onClick={zoom.zoomOut}
-              className="rounded-full p-2 transition hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
+              className="rounded-button p-2 transition hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
             >
               <ZoomOutIcon width={17} height={17} />
             </button>
@@ -47,13 +47,13 @@ export function ViewerTopBar({ fileName, index, total, onClose, zoom }: ViewerTo
               aria-label="Phóng to"
               disabled={!canZoomIn(zoom.zoom)}
               onClick={zoom.zoomIn}
-              className="rounded-full p-2 transition hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
+              className="rounded-button p-2 transition hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
             >
               <ZoomInIcon width={17} height={17} />
             </button>
           </div>
         )}
-        <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums text-white/70">
+        <span className="rounded-sm bg-white/10 px-2.5 py-1 text-xs tabular-nums text-white/70">
           {index + 1}/{total}
         </span>
       </div>
@@ -91,7 +91,7 @@ export function ViewerNav({ prevId, nextId, onNavigate }: { prevId?: string | un
         <button
           type="button"
           aria-label="Ảnh trước"
-          className="absolute left-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20 sm:block"
+          className="absolute left-3 top-1/2 hidden -translate-y-1/2 rounded-button bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20 sm:block"
           onClick={() => onNavigate(prevId)}
         >
           <ChevronLeftIcon />
@@ -101,7 +101,7 @@ export function ViewerNav({ prevId, nextId, onNavigate }: { prevId?: string | un
         <button
           type="button"
           aria-label="Ảnh sau"
-          className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20 sm:block"
+          className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-button bg-white/10 p-2.5 backdrop-blur transition hover:bg-white/20 sm:block"
           onClick={() => onNavigate(nextId)}
         >
           <ChevronRightIcon />

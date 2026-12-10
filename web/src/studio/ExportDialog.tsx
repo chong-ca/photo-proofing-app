@@ -52,7 +52,7 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
           <textarea
             readOnly
             aria-label="Chuỗi lọc Lightroom"
-            className="h-24 w-full rounded-2xl border border-neutral-200 bg-neutral-50 p-3 font-mono text-xs outline-none focus:border-neutral-900"
+            className="h-24 w-full rounded-field border border-neutral-200 bg-neutral-50 p-3 font-mono text-xs outline-none focus:border-neutral-900"
             value={filter}
             onFocus={(e) => e.currentTarget.select()}
           />

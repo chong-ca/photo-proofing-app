@@ -88,15 +88,15 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
           id={popoverId}
           role="dialog"
           aria-label={`Chọn ${label.toLowerCase()}`}
-          className="absolute left-0 top-full z-30 mt-2 w-72 animate-fade-in rounded-2xl bg-white p-3 font-normal shadow-xl ring-1 ring-neutral-900/10"
+          className="absolute left-0 top-full z-30 mt-2 w-72 animate-fade-in rounded-panel bg-white p-3 font-normal shadow-xl ring-1 ring-neutral-900/10"
         >
           <div className="mb-2 flex items-center gap-1">
-            <button type="button" aria-label="Tháng trước" className="rounded-full p-1.5 text-neutral-600 hover:bg-neutral-100" onClick={() => shift(-1)}>
+            <button type="button" aria-label="Tháng trước" className="rounded-button p-1.5 text-neutral-600 hover:bg-neutral-100" onClick={() => shift(-1)}>
               <ChevronLeftIcon width={18} height={18} />
             </button>
             <select
               aria-label="Tháng"
-              className="min-w-0 flex-1 rounded-lg bg-neutral-50 px-2 py-1.5 text-sm font-medium text-neutral-900 outline-none ring-1 ring-neutral-200 focus:ring-primary"
+              className="min-w-0 flex-1 rounded-field bg-neutral-50 px-2 py-1.5 text-sm font-medium text-neutral-900 outline-none ring-1 ring-neutral-200 focus:ring-primary"
               value={view.month}
               onChange={(e) => setView((v) => ({ ...v, month: Number(e.target.value) }))}
             >
@@ -108,7 +108,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
             </select>
             <select
               aria-label="Năm"
-              className="rounded-lg bg-neutral-50 px-2 py-1.5 text-sm font-medium text-neutral-900 outline-none ring-1 ring-neutral-200 focus:ring-primary"
+              className="rounded-field bg-neutral-50 px-2 py-1.5 text-sm font-medium text-neutral-900 outline-none ring-1 ring-neutral-200 focus:ring-primary"
               value={view.year}
               onChange={(e) => setView((v) => ({ ...v, year: Number(e.target.value) }))}
             >
@@ -118,7 +118,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
                 </option>
               ))}
             </select>
-            <button type="button" aria-label="Tháng sau" className="rounded-full p-1.5 text-neutral-600 hover:bg-neutral-100" onClick={() => shift(1)}>
+            <button type="button" aria-label="Tháng sau" className="rounded-button p-1.5 text-neutral-600 hover:bg-neutral-100" onClick={() => shift(1)}>
               <ChevronRightIcon width={18} height={18} />
             </button>
           </div>
@@ -145,7 +145,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
                     disabled={past}
                     aria-pressed={isSelected}
                     aria-label={`Ngày ${d.day} tháng ${d.month} năm ${d.year}`}
-                    className={`h-9 rounded-full text-sm transition disabled:cursor-not-allowed disabled:text-neutral-300 ${
+                    className={`h-9 rounded-button text-sm transition disabled:cursor-not-allowed disabled:text-neutral-300 ${
                       isSelected
                         ? 'bg-primary font-semibold text-on-primary'
                         : `text-neutral-800 hover:bg-neutral-100 ${sameDate(d, today) ? 'font-semibold ring-1 ring-inset ring-neutral-300' : ''}`
@@ -159,13 +159,13 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
           </div>
 
           <div className="mt-2 flex justify-between border-t border-neutral-100 pt-2 text-sm">
-            <button type="button" className="rounded-full px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-100" onClick={() => pick(today)}>
+            <button type="button" className="rounded-button px-2.5 py-1 font-medium text-neutral-700 hover:bg-neutral-100" onClick={() => pick(today)}>
               Hôm nay
             </button>
             {value && (
               <button
                 type="button"
-                className="rounded-full px-2.5 py-1 font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
+                className="rounded-button px-2.5 py-1 font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
                 onClick={() => {
                   onChange(null);
                   close();

@@ -9,7 +9,7 @@ import { useToast } from '../ui/toast';
 
 // Thanh trên cùng nằm đè lên ảnh bìa (nút trong suốt), cuộn qua ảnh bìa thì thành nền trắng.
 const barBtn = (solid: boolean) =>
-  `inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium backdrop-blur-md transition sm:px-3.5 ${
+  `inline-flex h-9 items-center gap-1.5 rounded-button px-2.5 text-sm font-medium backdrop-blur-md transition sm:px-3.5 ${
     solid ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200' : 'bg-white/15 text-white hover:bg-white/25'
   }`;
 
@@ -84,7 +84,7 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
               onClick={onSubmit}
               disabled={overQuota > 0}
               title={overQuota > 0 ? `Vượt gói ${overQuota} ảnh. Bỏ bớt để chốt.` : 'Chốt danh sách ảnh gửi studio'}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-rose-500 px-3.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/30 transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500 disabled:shadow-none"
+              className="inline-flex h-9 items-center gap-1.5 rounded-button bg-rose-500 px-3.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/30 transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500 disabled:shadow-none"
             >
               <CheckIcon width={16} height={16} strokeWidth={2.5} /> Chốt
             </button>
@@ -142,8 +142,8 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
 function DownloadOption({ href, title, detail }: { href: string; title: string; detail?: string }) {
   return (
     <li>
-      <a href={href} download className="flex items-center gap-3 rounded-lg bg-neutral-50 px-4 py-3 transition hover:bg-neutral-100">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
+      <a href={href} download className="flex items-center gap-3 rounded-panel bg-neutral-50 px-4 py-3 transition hover:bg-neutral-100">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-button bg-white shadow-sm">
           <DownloadIcon width={16} height={16} className="text-neutral-700" />
         </span>
         <span className="flex flex-col">

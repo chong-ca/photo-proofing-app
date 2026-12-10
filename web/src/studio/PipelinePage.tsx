@@ -49,7 +49,7 @@ export function PipelinePage() {
         <div className="relative ml-auto w-full max-w-xs">
           <SearchIcon width={16} height={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
           <input
-            className={`${input} rounded-full bg-white py-2 pl-10`}
+            className={`${input} bg-white py-2 pl-10`}
             type="search"
             placeholder="Tìm theo tên hoặc mã album"
             aria-label="Tìm album"
@@ -65,7 +65,7 @@ export function PipelinePage() {
       {albums.isPending && <p className="text-sm text-neutral-500">Đang tải album…</p>}
       {albums.isError && <p className="text-sm text-red-600">{errorMessage(albums.error)}</p>}
       {scheduled.length > 0 && (
-        <details className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <details className="mb-4 rounded-panel border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <summary className="cursor-pointer font-semibold">{scheduled.length} album sắp bị xoá ảnh khỏi kho</summary>
           <ul className="mt-2 space-y-1 pl-4">
             {scheduled.map(({ album, eligibleAt }) => (
@@ -78,7 +78,7 @@ export function PipelinePage() {
         </details>
       )}
       {albums.data?.length === 0 && (
-        <div className="rounded-3xl border-2 border-dashed border-neutral-200 bg-white p-14 text-center">
+        <div className="rounded-panel border-2 border-dashed border-neutral-200 bg-white p-14 text-center">
           <p className="mb-4 text-neutral-500">Chưa có album nào.</p>
           <Link to="/studio/albums/new" className={btn.primary}>
             Tạo album đầu tiên
@@ -96,7 +96,7 @@ export function PipelinePage() {
                 role="tab"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                className={`flex shrink-0 items-center gap-2 rounded-button px-3.5 py-1.5 text-sm font-medium transition ${
                   tab === t ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-900'
                 }`}
               >
@@ -108,11 +108,11 @@ export function PipelinePage() {
           </div>
 
           {rows.length === 0 ? (
-            <p className="rounded-3xl bg-white py-16 text-center text-sm text-neutral-400 ring-1 ring-neutral-900/5">
+            <p className="rounded-panel bg-white py-16 text-center text-sm text-neutral-400 ring-1 ring-neutral-900/5">
               {search.trim() ? 'Không có album nào khớp tìm kiếm.' : 'Chưa có album nào ở trạng thái này.'}
             </p>
           ) : (
-            <ul aria-label="Danh sách album" className="divide-y divide-neutral-100 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-neutral-900/5">
+            <ul aria-label="Danh sách album" className="divide-y divide-neutral-100 overflow-hidden rounded-panel bg-white shadow-sm ring-1 ring-neutral-900/5">
               {rows.map((a) => (
                 <li key={a.id}>
                   <AlbumRow album={a} now={now} />
@@ -131,7 +131,7 @@ function AlbumRow({ album, now }: { album: AlbumSummary; now: number }) {
   const overdue = choosing && album.selectionDeadline !== null && Date.parse(album.selectionDeadline) <= now;
   return (
     <Link to={`/studio/albums/${album.id}`} className="group flex items-center gap-4 px-4 py-3 transition hover:bg-neutral-50">
-      <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100">
+      <div className="h-14 w-20 shrink-0 overflow-hidden rounded-photo bg-neutral-100">
         {album.coverUrl ? (
           <img src={album.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
@@ -142,9 +142,9 @@ function AlbumRow({ album, now }: { album: AlbumSummary; now: number }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2">
           <span className="truncate font-semibold tracking-tight text-neutral-900">{album.title}</span>
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[album.status]}`}>{STATUS_LABEL[album.status]}</span>
+          <span className={`shrink-0 rounded-sm px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[album.status]}`}>{STATUS_LABEL[album.status]}</span>
           {isManuallyLocked(album) && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-white">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-white">
               <LockIcon width={11} height={11} /> Đang khoá
             </span>
           )}

@@ -10,7 +10,10 @@ interface TitledText {
 export interface LandingCopy {
   /** Tiêu đề tab trình duyệt. */
   pageTitle: string;
-  nav: { features: string; how: string; pricing: string; faq: string; login: string; register: string; switchLabel: string };
+  nav: {
+    features: string; how: string; pricing: string; faq: string; login: string;
+    register: string; registerShort: string; switchLabel: string; menu: string; closeMenu: string;
+  };
   hero: { badge: string; titleLead: string; titleAccent: string; subtitle: string; primaryCta: string; secondaryCta: string; note: string };
   demo: {
     albumTitle: string; preview: string; hint: string; submit: string; chooseAgain: string;
@@ -45,7 +48,10 @@ const vi: LandingCopy = {
     faq: 'Hỏi đáp',
     login: 'Đăng nhập',
     register: 'Dùng thử miễn phí',
+    registerShort: 'Dùng thử',
     switchLabel: 'Ngôn ngữ',
+    menu: 'Menu',
+    closeMenu: 'Đóng menu',
   },
   hero: {
     badge: 'Dành cho studio và nhiếp ảnh gia',
@@ -149,7 +155,10 @@ const en: LandingCopy = {
     faq: 'FAQ',
     login: 'Log in',
     register: 'Start free',
+    registerShort: 'Start free',
     switchLabel: 'Language',
+    menu: 'Menu',
+    closeMenu: 'Close menu',
   },
   hero: {
     badge: 'For studios and photographers',

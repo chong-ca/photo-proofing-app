@@ -23,7 +23,7 @@ export function SettingsPage() {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Cài đặt</h1>
-      <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+      <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
         <h2 className="mb-4 text-lg font-semibold tracking-tight">Thông tin studio</h2>
         {settings.data ? (
           <div className="flex flex-col gap-6">
@@ -34,7 +34,7 @@ export function SettingsPage() {
           <p className="text-sm text-neutral-500">Đang tải…</p>
         )}
       </section>
-      <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+      <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
         <h2 className="mb-1 text-lg font-semibold tracking-tight">Tag góp ý nhanh</h2>
         <p className="mb-4 text-sm text-neutral-500">Khách bấm chọn tag khi góp ý một ảnh, đỡ phải gõ. Thứ tự ở đây là thứ tự khách thấy.</p>
         {tags.data ? <TagEditor initial={tags.data.labels} /> : <p className="text-sm text-neutral-500">Đang tải…</p>}
@@ -128,7 +128,7 @@ function ColorPicker({ value, onChange, error }: { value: string | null; onChang
             onClick={() => onChange(p.hex === DEFAULT_PRIMARY ? null : p.hex)}
           />
         ))}
-        <label className="flex items-center gap-2 rounded-full bg-neutral-100 py-1 pl-1 pr-3 text-sm text-neutral-700">
+        <label className="flex items-center gap-2 rounded-field bg-neutral-100 py-1 pl-1 pr-3 text-sm text-neutral-700">
           <input
             type="color"
             aria-label="Màu tuỳ chọn"
@@ -145,10 +145,10 @@ function ColorPicker({ value, onChange, error }: { value: string | null; onChang
         </p>
       )}
       {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="flex items-center gap-3 rounded-2xl bg-neutral-50 p-3 text-sm text-neutral-500">
+      <div className="flex items-center gap-3 rounded-panel bg-neutral-50 p-3 text-sm text-neutral-500">
         Xem trước:
         <span
-          className="inline-flex items-center rounded-full px-4 py-1.5 font-semibold"
+          className="inline-flex items-center rounded-button px-4 py-1.5 font-semibold"
           style={{ backgroundColor: current, color: onPrimaryColor(current) }}
         >
           Chốt danh sách
@@ -190,7 +190,7 @@ function LogoEditor({ logoUrl }: { logoUrl: string | null }) {
   const busy = upload.isPending || remove.isPending;
   return (
     <div className="flex items-center gap-4">
-      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-neutral-900/5">
+      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-photo bg-neutral-100 ring-1 ring-neutral-900/5">
         {logoUrl ? <img src={logoUrl} alt="Logo studio" className="h-full w-full object-contain" /> : <span className="text-xs text-neutral-400">Chưa có logo</span>}
       </div>
       <div className="flex flex-col gap-1.5">
@@ -258,7 +258,7 @@ function TagEditor({ initial }: { initial: string[] }) {
     <div className="flex flex-col gap-3">
       <ul className="flex flex-col gap-1">
         {labels.map((label, i) => (
-          <li key={label} className="flex items-center gap-1 rounded-2xl bg-neutral-50 py-1 pl-4 pr-1 text-sm">
+          <li key={label} className="flex items-center gap-1 rounded-panel bg-neutral-50 py-1 pl-4 pr-1 text-sm">
             <span className="flex-1 font-medium">{label}</span>
             <button type="button" className={btn.ghost} aria-label={`Đưa ${label} lên`} disabled={i === 0} onClick={() => move(i, -1)}>
               ↑

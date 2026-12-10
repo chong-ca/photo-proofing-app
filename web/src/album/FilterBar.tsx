@@ -111,7 +111,7 @@ export function FilterBar({
 
 // Bỏ mũi tên mặc định của trình duyệt (dính sát mép, mỗi trình duyệt một kiểu) và tự vẽ icon + chevron có khoảng đệm.
 const selectClass =
-  'w-full appearance-none truncate rounded-full border-0 bg-neutral-100 py-1.5 pl-8 pr-8 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-200';
+  'w-full appearance-none truncate rounded-field border-0 bg-neutral-100 py-1.5 pl-8 pr-8 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-200';
 
 function Select({ children, icon: SelectIcon, className = '' }: { children: ReactNode; icon: Icon; className?: string }) {
   return (

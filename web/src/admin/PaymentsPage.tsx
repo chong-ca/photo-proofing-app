@@ -80,7 +80,7 @@ export function PaymentsPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6">
       <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Thanh toán</h1>
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-neutral-200 bg-white p-5">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-neutral-200 bg-white p-5">
         <div>
           <h2 className="font-semibold">Tài khoản nhận chuyển khoản</h2>
           {settings.isPending && <p role="status" className="text-sm text-neutral-600">Đang tải…</p>}
@@ -117,7 +117,7 @@ export function PaymentsPage() {
         )}
         {orders.isSuccess && !visible.length && <p className="text-sm text-neutral-600">Chưa có giao dịch trong mục này.</p>}
         {visible.length > 0 && (
-          <ul className="divide-y divide-neutral-100 rounded-3xl border border-neutral-200 bg-white px-5">
+          <ul className="divide-y divide-neutral-100 rounded-panel border border-neutral-200 bg-white px-5">
             {visible.map((order) => (
               <li key={order.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
                 <div className="min-w-0">
@@ -171,7 +171,7 @@ export function PaymentsPage() {
         {decision && (
           <form className="space-y-3 text-sm" onSubmit={submitReview}>
             <p><strong>{decision.order.studio.name}</strong> · {decision.order.planName}</p>
-            <dl className="space-y-1 rounded-xl bg-neutral-50 p-3">
+            <dl className="space-y-1 rounded-panel bg-neutral-50 p-3">
               <div><dt className="inline text-neutral-600">Số tiền </dt><dd className="inline font-semibold">{formatVnd(decision.order.amountVnd)}</dd></div>
               <div><dt className="inline text-neutral-600">Nội dung </dt><dd className="inline font-mono font-semibold">{decision.order.reference}</dd></div>
               <div><dt className="inline text-neutral-600">Tài khoản nhận </dt><dd className="inline">{decision.order.bank.bankName} · {decision.order.bank.accountNumber} · {decision.order.bank.accountHolder}</dd></div>

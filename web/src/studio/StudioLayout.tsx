@@ -49,7 +49,7 @@ export function StudioLayout() {
   }
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded-full px-3.5 py-1.5 text-sm font-medium transition ${isActive ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`;
+    `rounded-button px-3.5 py-1.5 text-sm font-medium transition ${isActive ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`;
   return (
     <div className="min-h-dvh bg-neutral-50">
       <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-white/80 backdrop-blur-xl">
@@ -67,7 +67,7 @@ export function StudioLayout() {
               <span className="truncate font-semibold tracking-tight text-neutral-900">{me.data.studio.name}</span>
             </span>
           </span>
-          <nav className="order-last flex gap-0.5 rounded-full bg-neutral-100 p-1 sm:order-none">
+          <nav className="order-last flex gap-0.5 rounded-panel bg-neutral-100 p-1 sm:order-none">
             <NavLink to="/studio" end className={navClass}>
               Album
             </NavLink>

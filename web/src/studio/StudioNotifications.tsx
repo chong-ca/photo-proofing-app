@@ -54,7 +54,7 @@ export function StudioNotifications({ buttonClassName }: { buttonClassName: stri
       >
         <BellIcon />
         {unread > 0 && (
-          <span aria-hidden="true" className="absolute -top-0.5 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-semibold text-on-primary ring-2 ring-white">
+          <span aria-hidden="true" className="absolute -top-0.5 -right-1 grid h-5 min-w-5 place-items-center rounded-sm bg-primary px-1 text-[11px] font-semibold text-on-primary ring-2 ring-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -97,7 +97,7 @@ export function StudioNotifications({ buttonClassName }: { buttonClassName: stri
                     if (item.kind === 'COMMENT') void qc.invalidateQueries({ queryKey: albumCommentsKey(item.albumId) });
                     menu.close();
                   }}
-                  className={`flex gap-3 rounded-xl p-3 text-sm hover:bg-neutral-100 ${item.unread ? 'bg-neutral-50' : ''}`}
+                  className={`flex gap-3 rounded-panel p-3 text-sm hover:bg-neutral-100 ${item.unread ? 'bg-neutral-50' : ''}`}
                 >
                   <NotificationIcon kind={item.kind} />
                   <span className="min-w-0 flex-1">
@@ -159,7 +159,7 @@ function notificationText(item: StudioNotification): string {
 function NotificationIcon({ kind }: { kind: StudioNotification['kind'] }) {
   const Icon = kind === 'SUBMITTED' ? CheckIcon : kind === 'COMMENT' ? ChatIcon : WarningIcon;
   return (
-    <span className={`grid size-9 shrink-0 place-items-center rounded-full ${kind === 'STORAGE' ? 'bg-amber-100 text-amber-800' : 'bg-neutral-100 text-neutral-700'}`}>
+    <span className={`grid size-9 shrink-0 place-items-center rounded-button ${kind === 'STORAGE' ? 'bg-amber-100 text-amber-800' : 'bg-neutral-100 text-neutral-700'}`}>
       <Icon width={18} height={18} />
     </span>
   );

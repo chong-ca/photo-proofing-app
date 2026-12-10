@@ -44,7 +44,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
 
   return (
     <section className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Loại ảnh upload" className="inline-flex w-fit gap-0.5 rounded-full bg-neutral-200/60 p-1">
+      <div role="radiogroup" aria-label="Loại ảnh upload" className="inline-flex w-fit gap-0.5 rounded-panel bg-neutral-200/60 p-1">
         {(
           [
             ['ORIGINAL', 'Ảnh gốc cho khách chọn'],
@@ -57,7 +57,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
             role="radio"
             aria-checked={kind === value}
             onClick={() => setKind(value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`rounded-button px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             {label}
           </button>
@@ -96,7 +96,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           </form>
         </div>
       ) : (
-        <p className="rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <p className="rounded-panel bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Bản sửa tự ghép với ảnh gốc cùng tên (khác đuôi file vẫn được, vd IMG_0001.jpg ↔ IMG_0001.png). Upload lại cùng tên sẽ
           thay bản cũ. Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.
         </p>
@@ -113,7 +113,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           setDragging(false);
           addFiles(e.dataTransfer.files);
         }}
-        className={`flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed px-8 py-14 text-center transition ${
+        className={`flex flex-col items-center gap-3 rounded-panel border-2 border-dashed px-8 py-14 text-center transition ${
           dragging ? 'border-neutral-900 bg-neutral-100' : 'border-neutral-200 bg-white'
         }`}
       >
@@ -154,7 +154,7 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
       )}
 
       {uploader.items.length > 0 && (
-        <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5 p-4">
+        <div className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5 p-4">
           <div className="mb-2 flex items-center gap-2 text-sm">
             <span aria-live="polite">
               Xong {done}/{uploader.items.length}

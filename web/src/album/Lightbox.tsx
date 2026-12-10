@@ -184,7 +184,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
                   alt=""
                   data-testid="preview-placeholder"
                   draggable={false}
-                  className="absolute inset-0 h-full w-full select-none rounded-md object-contain"
+                  className="absolute inset-0 h-full w-full select-none rounded-photo object-contain"
                 />
               )}
               <img
@@ -194,7 +194,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
                 height={photo.height || undefined}
                 draggable={false}
                 onLoad={() => setPreviewLoaded(true)}
-                className={`block h-auto w-auto max-w-full select-none rounded-md object-contain transition-opacity duration-200 ${imageMaxH} ${
+                className={`block h-auto w-auto max-w-full select-none rounded-photo object-contain transition-opacity duration-200 ${imageMaxH} ${
                   previewLoaded ? 'opacity-100' : 'opacity-0'
                 }`}
               />

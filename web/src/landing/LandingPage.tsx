@@ -10,6 +10,8 @@ import { publicPlans, publicPlansKey } from '../api/admin';
 import { btn } from '../ui/button';
 import { formatVnd } from '../ui/format';
 import { PRODUCT_MARK_URL, PRODUCT_NAME } from '../ui/product-brand';
+import { SideMenu } from '../ui/SideMenu';
+import { useResponsiveDialog } from '../ui/useResponsiveDialog';
 import {
   ChatIcon,
   CheckIcon,
@@ -21,6 +23,7 @@ import {
   LinkIcon,
   LockIcon,
   CalendarIcon,
+  StaggeredMenuIcon,
   UploadIcon,
 } from '../ui/icons';
 import { COPY, type Lang, type LandingCopy } from './copy';
@@ -49,6 +52,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
   const t = COPY[lang];
   const headerRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const menu = useResponsiveDialog('(min-width: 64rem)');
   const stopSectionScroll = useRef<(() => void) | undefined>(undefined);
   const navigate = useNavigate();
   const initialHash = useRef(window.location.hash);
@@ -65,6 +69,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
     const target = mainRef.current?.querySelector<HTMLElement>(hash);
     if (!target) return;
     event.preventDefault();
+    menu.close();
     if (window.location.hash !== hash) void navigate({ hash }, { preventScrollReset: true });
     stopSectionScroll.current?.();
     stopSectionScroll.current = scrollToSection(target);
@@ -106,41 +111,80 @@ export function LandingPage({ lang }: { lang: Lang }) {
     };
   }, [lang, t.pageTitle]);
 
+  const sectionLinks = (
+    <>
+      <a href="#features" onClick={openSection}>{t.nav.features}</a>
+      <a href="#how" onClick={openSection}>{t.nav.how}</a>
+      {hasPricing && <a href="#pricing" onClick={openSection}>{t.nav.pricing}</a>}
+      <a href="#faq" onClick={openSection}>{t.nav.faq}</a>
+    </>
+  );
+  const languageLinks = (['vi', 'en'] as const).map((code) => (
+    <Link
+      key={code}
+      to={HOME[code]}
+      hrefLang={code}
+      aria-current={code === lang ? 'page' : undefined}
+      className="rounded-button px-2.5 py-1 uppercase transition"
+      onClick={menu.close}
+    >
+      {code}
+    </Link>
+  ));
+
   return (
     <div data-landing className="landing min-h-dvh">
       <header ref={headerRef} className="landing-header sticky top-0 z-30">
-        <div className="landing-shell flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 lg:flex-nowrap lg:py-3">
+        <div className="landing-shell landing-header-row flex items-center gap-2 py-2 lg:gap-3 lg:py-3">
+          <button
+            {...menu.trigger}
+            type="button"
+            className="landing-menu-button"
+            aria-label={t.nav.menu}
+            onClick={() => {
+              stopSectionScroll.current?.();
+              menu.trigger.onClick();
+            }}
+          >
+            <StaggeredMenuIcon />
+          </button>
           <Link to={HOME[lang]} className="landing-wordmark flex shrink-0 items-center gap-2.5">
             <img className="landing-mark" src={PRODUCT_MARK_URL} width={32} height={32} alt="" />
             {PRODUCT_NAME}
           </Link>
-          <nav className="landing-nav order-last flex w-full gap-5 overflow-x-auto whitespace-nowrap lg:order-none lg:ml-auto lg:w-auto lg:overflow-visible">
-            <a href="#features" onClick={openSection}>{t.nav.features}</a>
-            <a href="#how" onClick={openSection}>{t.nav.how}</a>
-            {hasPricing && <a href="#pricing" onClick={openSection}>{t.nav.pricing}</a>}
-            <a href="#faq" onClick={openSection}>{t.nav.faq}</a>
+          <nav aria-label={t.nav.menu} className="landing-nav hidden gap-5 whitespace-nowrap lg:ml-auto lg:flex">
+            {sectionLinks}
           </nav>
-          <nav aria-label={t.nav.switchLabel} className="landing-languages ml-auto flex gap-0.5 rounded-full p-1 text-xs font-semibold">
-            {(['vi', 'en'] as const).map((code) => (
-              <Link
-                key={code}
-                to={HOME[code]}
-                hrefLang={code}
-                aria-current={code === lang ? 'page' : undefined}
-                className="rounded-full px-2.5 py-1 uppercase transition"
-              >
-                {code}
-              </Link>
-            ))}
+          <nav aria-label={t.nav.switchLabel} className="landing-languages hidden gap-0.5 rounded-panel p-1 text-xs font-semibold lg:ml-auto lg:flex">
+            {languageLinks}
           </nav>
-          <Link to="/studio/login" className="landing-login rounded-full px-2.5 py-2 text-sm font-medium">
+          <Link to="/studio/login" className="landing-login hidden whitespace-nowrap rounded-button px-2.5 py-2 text-sm font-medium lg:inline-flex">
             {t.nav.login}
           </Link>
-          <Link to="/studio/register" className={`${btn.primary} landing-primary px-4 py-2 max-sm:hidden`}>
-            {t.nav.register}
+          <Link to="/studio/register" className={`${btn.primary} landing-primary landing-register ml-auto shrink-0 whitespace-nowrap lg:ml-0`}>
+            <span className="lg:hidden">{t.nav.registerShort}</span>
+            <span className="hidden lg:inline">{t.nav.register}</span>
           </Link>
         </div>
       </header>
+
+      <SideMenu
+        menu={menu}
+        title={t.nav.menu}
+        closeLabel={t.nav.closeMenu}
+        className="landing-drawer"
+        closeClassName="landing-menu-button"
+      >
+        <nav aria-label={t.nav.menu} className="landing-drawer-links">
+          {sectionLinks}
+        </nav>
+        <nav aria-label={t.nav.switchLabel} className="landing-languages flex w-fit gap-0.5 rounded-panel p-1 text-sm font-semibold">
+          {languageLinks}
+        </nav>
+        <Link to="/studio/login" className="landing-login landing-drawer-login" onClick={menu.close}>
+          {t.nav.login}
+        </Link>
+      </SideMenu>
 
       <main ref={mainRef}>
         <section className="landing-hero">
@@ -155,8 +199,8 @@ export function LandingPage({ lang }: { lang: Lang }) {
                 <Link to="/studio/register" className={`${btn.primary} landing-primary px-5 py-3`}>
                   {t.hero.primaryCta}
                 </Link>
-                <a href="#how" onClick={openSection} className="landing-hero-link inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-medium">
-                  {t.hero.secondaryCta} <ChevronDownIcon width={17} height={17} />
+                <a href="#how" onClick={openSection} className="landing-hero-link inline-flex items-center rounded-button px-4 py-3 text-sm font-medium">
+                  {t.hero.secondaryCta}
                 </a>
               </div>
               <p className="landing-hero-note mt-5 text-sm">{t.hero.note}</p>
@@ -172,7 +216,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
               {t.how.steps.map((step, i) => {
                 const Icon = STEP_ICONS[i] ?? CheckIcon;
                 return (
-                  <li key={step.title} data-landing-reveal className="landing-step overflow-hidden rounded-3xl">
+                  <li key={step.title} data-landing-reveal className="landing-step overflow-hidden rounded-panel">
                     <img src={STEP_IMAGES[i]} alt="" loading="lazy" decoding="async" className="landing-step-image" />
                     <div className="p-5 sm:p-6">
                       <div className="mb-3 flex items-center gap-2.5">
@@ -191,7 +235,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
         <section className={`${section} landing-compare`}>
           <h2 data-landing-reveal className={`${heading} text-center`}>{t.compare.title}</h2>
           <div data-landing-stagger className="mt-10 grid gap-4 md:grid-cols-2">
-            <div data-landing-reveal className="landing-compare-old rounded-3xl p-6 sm:p-8">
+            <div data-landing-reveal className="landing-compare-old rounded-panel p-6 sm:p-8">
               <h3 className="mb-4 text-lg font-semibold">{t.compare.oldTitle}</h3>
               <ul className="landing-compare-list">
                 {t.compare.oldItems.map((item) => (
@@ -202,7 +246,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
                 ))}
               </ul>
             </div>
-            <div data-landing-reveal className="landing-compare-new rounded-3xl p-6 sm:p-8">
+            <div data-landing-reveal className="landing-compare-new rounded-panel p-6 sm:p-8">
               <h3 className="mb-4 text-lg font-semibold">{t.compare.newTitle}</h3>
               <ul className="landing-compare-list">
                 {t.compare.newItems.map((item) => (
@@ -328,7 +372,7 @@ function Pricing({ lang, plans, t }: { lang: Lang; plans: PublicPlan[]; t: Landi
             key={plan.code}
             data-landing-reveal
             aria-label={plan.name}
-            className={`landing-plan flex w-full max-w-xs flex-col gap-5 rounded-3xl p-7 ${plan.priceVnd === 0 ? 'landing-plan-free' : ''}`}
+            className={`landing-plan flex w-full max-w-xs flex-col gap-5 rounded-panel p-7 ${plan.priceVnd === 0 ? 'landing-plan-free' : ''}`}
           >
             <h3 className="text-lg font-semibold tracking-tight text-neutral-900">{plan.name}</h3>
             <p className="text-3xl font-semibold tracking-tight text-neutral-900">

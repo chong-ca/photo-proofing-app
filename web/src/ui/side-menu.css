@@ -32,6 +32,39 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .side-menu[open] { animation: side-menu-in 200ms ease-out; }
+
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    .side-menu {
+      --side-menu-duration: 220ms;
+      transform: translateX(var(--side-menu-slide, -100%));
+      transition:
+        transform var(--side-menu-duration) ease,
+        display var(--side-menu-duration) allow-discrete,
+        overlay var(--side-menu-duration) allow-discrete;
+    }
+
+    .side-menu[open] {
+      animation: none;
+      transform: translateX(0);
+    }
+
+    .side-menu::backdrop {
+      opacity: 0;
+      transition:
+        opacity var(--side-menu-duration) ease,
+        display var(--side-menu-duration) allow-discrete,
+        overlay var(--side-menu-duration) allow-discrete;
+    }
+
+    .side-menu[open]::backdrop { opacity: 1; }
+
+    .side-menu:not([open]), .side-menu:not([open])::backdrop { pointer-events: none; }
+
+    @starting-style {
+      .side-menu[open] { transform: translateX(var(--side-menu-slide, -100%)); }
+      .side-menu[open]::backdrop { opacity: 0; }
+    }
+  }
 }
 
 @keyframes side-menu-in {

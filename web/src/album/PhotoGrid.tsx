@@ -65,7 +65,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
   return (
     // Chỉ cắt ảnh theo góc bo để tim có thể bay lên trên khung.
     <div className="group relative h-full w-full">
-      <button type="button" className="block h-full w-full overflow-hidden rounded-lg bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`}>
+      <button type="button" className="block h-full w-full overflow-hidden rounded-photo bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`}>
         <img
           src={p.thumbUrl}
           alt=""
@@ -76,7 +76,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
           className="h-full w-full object-cover"
         />
       </button>
-      <div className="pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-t from-black/40 via-transparent to-black/10 opacity-70 transition-opacity group-hover:opacity-100" />
+      <div className="pointer-events-none absolute inset-0 rounded-photo bg-gradient-to-t from-black/40 via-transparent to-black/10 opacity-70 transition-opacity group-hover:opacity-100" />
 
       {p.edited && <EditedBadge />}
 
@@ -86,7 +86,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
           download
           aria-label={`Tải ảnh ${p.fileName}`}
           title="Tải ảnh"
-          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-neutral-800 opacity-0 shadow-sm backdrop-blur transition hover:bg-white focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
+          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-button bg-white/90 text-neutral-800 opacity-0 shadow-sm backdrop-blur transition hover:bg-white focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
         >
           <DownloadIcon width={17} height={17} />
         </a>
@@ -101,7 +101,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
         aria-label={mine ? `Bỏ chọn ${p.fileName}` : `Chọn ${p.fileName}`}
         disabled={!album.selectionOpen}
         onClick={toggle}
-        className={`absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 disabled:cursor-default ${
+        className={`absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center rounded-button transition active:scale-90 disabled:cursor-default ${
           mine ? 'text-rose-500' : 'text-white hover:scale-110'
         } ${!album.selectionOpen && !mine ? 'hidden' : ''}`}
       >

@@ -44,7 +44,7 @@ export function BillingPage() {
       )}
       {data && (
         <>
-          <section className="rounded-3xl border border-neutral-200 bg-white p-5 sm:p-6">
+          <section className="rounded-panel border border-neutral-200 bg-white p-5 sm:p-6">
             <h2 className="text-sm font-medium text-neutral-600">Gói hiện tại</h2>
             <p className="mt-1 text-xl font-semibold">{data.currentPlan?.name ?? 'Chưa gán gói'}</p>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-neutral-600">
@@ -66,7 +66,7 @@ export function BillingPage() {
               {!data.plans.length && <p className="text-sm text-neutral-600">Hiện chưa có gói trả phí để chọn.</p>}
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {data.plans.map((plan) => (
-                  <li key={plan.code} className="flex flex-col gap-2 rounded-3xl border border-neutral-200 bg-white p-5">
+                  <li key={plan.code} className="flex flex-col gap-2 rounded-panel border border-neutral-200 bg-white p-5">
                     <h3 className="font-semibold">{plan.name}</h3>
                     <p className="text-2xl font-semibold">{formatVnd(plan.priceVnd)} <span className="text-sm font-normal text-neutral-600">/ năm</span></p>
                     <p className="mb-2 text-sm text-neutral-600">
@@ -89,7 +89,7 @@ export function BillingPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-semibold tracking-tight">Lịch sử thanh toán</h2>
             {!data.orders.length ? <p className="text-sm text-neutral-600">Chưa có giao dịch.</p> : (
-              <ul className="divide-y divide-neutral-100 rounded-3xl border border-neutral-200 bg-white px-5">
+              <ul className="divide-y divide-neutral-100 rounded-panel border border-neutral-200 bg-white px-5">
                 {data.orders.map((order) => (
                   <li key={order.id} className="flex flex-wrap justify-between gap-x-4 gap-y-2 py-4">
                     <div>
@@ -141,13 +141,13 @@ function TransferInstructions({ order }: { order: TransferOrder }) {
   }
 
   return (
-    <section className="rounded-3xl border border-neutral-200 bg-white p-5 sm:p-6">
+    <section className="rounded-panel border border-neutral-200 bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold tracking-tight">Thông tin chuyển khoản</h2>
         <TransferStatus status={order.status} />
       </div>
       <p className="mt-2 text-sm text-neutral-600">Chuyển đúng số tiền và nội dung bên dưới. Quản trị viên sẽ đối chiếu rồi kích hoạt gói {order.planName}.</p>
-      <dl className="mt-4 grid gap-4 rounded-2xl bg-neutral-50 p-4 text-sm sm:grid-cols-2">
+      <dl className="mt-4 grid gap-4 rounded-panel bg-neutral-50 p-4 text-sm sm:grid-cols-2">
         <div><dt className="text-neutral-600">Ngân hàng</dt><dd className="font-semibold">{order.bank.bankName}</dd></div>
         <div><dt className="text-neutral-600">Số tài khoản</dt><dd className="select-all font-mono font-semibold">{order.bank.accountNumber}</dd></div>
         <div><dt className="text-neutral-600">Chủ tài khoản</dt><dd className="font-semibold">{order.bank.accountHolder}</dd></div>

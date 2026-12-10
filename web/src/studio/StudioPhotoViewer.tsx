@@ -164,7 +164,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
                 width={photo.width || undefined}
                 height={photo.height || undefined}
                 draggable={false}
-                className={`block h-auto w-auto max-w-full select-none rounded-md object-contain ${imageMaxH}`}
+                className={`block h-auto w-auto max-w-full select-none rounded-photo object-contain ${imageMaxH}`}
               />
               {shown?.drawing && <DrawingLayer strokes={shown.drawing} />}
             </ZoomLayer>

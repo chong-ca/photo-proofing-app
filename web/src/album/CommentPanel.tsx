@@ -123,7 +123,7 @@ export function CommentPanel(props: CommentPanelProps) {
                   type="button"
                   aria-pressed={tags.includes(t)}
                   onClick={() => toggleTag(t)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`shrink-0 rounded-button px-3 py-1 text-xs font-medium transition ${
                     tags.includes(t) ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
                 >
@@ -139,7 +139,7 @@ export function CommentPanel(props: CommentPanelProps) {
               </span>
               <button
                 type="button"
-                className="rounded-full p-1.5 hover:bg-neutral-100"
+                className="rounded-button p-1.5 hover:bg-neutral-100"
                 aria-label="Hoàn tác nét vẽ"
                 onClick={() => onDraftChange({ ...draft, strokes: draft.strokes.slice(0, -1) })}
               >
@@ -147,7 +147,7 @@ export function CommentPanel(props: CommentPanelProps) {
               </button>
               <button
                 type="button"
-                className="rounded-full p-1.5 hover:bg-neutral-100"
+                className="rounded-button p-1.5 hover:bg-neutral-100"
                 aria-label="Xoá hết nét vẽ"
                 onClick={() => onDraftChange({ ...draft, strokes: [] })}
               >

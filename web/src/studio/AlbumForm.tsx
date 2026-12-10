@@ -82,7 +82,7 @@ export function NewAlbumPage() {
         <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
       <h1 className="mb-6 mt-3 text-3xl font-semibold tracking-tight">Tạo album</h1>
-      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+      <div className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
         {nextCode.isPending ? (
           <p className="text-sm text-neutral-500">Đang chuẩn bị…</p>
         ) : (
@@ -277,11 +277,11 @@ function CurrentPin({ pin }: { pin: string | null }) {
       toast('Trình duyệt chặn copy. Hãy copy PIN thủ công.', 'error');
     }
   };
-  const iconBtn = 'rounded-full p-2 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900';
+  const iconBtn = 'rounded-button p-2 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900';
   return (
     <div className="flex items-center gap-1 text-sm">
       <span className="text-neutral-500">PIN hiện tại:</span>
-      <span className="min-w-16 rounded-lg bg-neutral-100 px-2.5 py-1 font-mono text-base tracking-[0.3em] text-neutral-900">
+      <span className="min-w-16 rounded-field bg-neutral-100 px-2.5 py-1 font-mono text-base tracking-[0.3em] text-neutral-900">
         {shown ? pin : '•'.repeat(pin.length)}
       </span>
       <button type="button" className={iconBtn} aria-label={shown ? 'Ẩn PIN' : 'Hiện PIN'} onClick={() => setShown(!shown)}>

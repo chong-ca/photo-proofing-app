@@ -13,5 +13,5 @@ const tones = {
 } satisfies Record<TransferOrder['status'], string>;
 
 export function TransferStatus({ status }: { status: TransferOrder['status'] }) {
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${tones[status]}`}>{transferLabels[status]}</span>;
+  return <span className={`inline-flex rounded-sm px-2.5 py-1 text-xs font-semibold ${tones[status]}`}>{transferLabels[status]}</span>;
 }

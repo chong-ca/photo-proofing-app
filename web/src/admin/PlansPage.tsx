@@ -127,7 +127,7 @@ export function PlansPage() {
         </p>
       )}
       {plans.data?.length === 0 && (
-        <p className="rounded-3xl border-2 border-dashed border-neutral-200 bg-white p-14 text-center text-neutral-500">
+        <p className="rounded-panel border-2 border-dashed border-neutral-200 bg-white p-14 text-center text-neutral-500">
           Chưa có gói nào. Studio đăng ký mới sẽ không bị giới hạn cho tới khi có gói mặc định.
         </p>
       )}
@@ -135,12 +135,12 @@ export function PlansPage() {
       {plans.data && plans.data.length > 0 && (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {plans.data.map((p) => (
-            <li key={p.id} aria-label={`Gói ${p.name}`} className="flex flex-col gap-3 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-neutral-900/5">
+            <li key={p.id} aria-label={`Gói ${p.name}`} className="flex flex-col gap-3 rounded-panel bg-white p-5 shadow-sm ring-1 ring-neutral-900/5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-semibold tracking-tight text-neutral-900">{p.name}</h2>
                 <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600">{p.code}</code>
-                {p.isDefault && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">Mặc định</span>}
-                {!p.isActive && <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-600">Đang tắt</span>}
+                {p.isDefault && <span className="rounded-sm bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">Mặc định</span>}
+                {!p.isActive && <span className="rounded-sm bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-600">Đang tắt</span>}
               </div>
               <p className="text-2xl font-semibold tracking-tight text-neutral-900">
                 {p.priceVnd === 0 ? 'Miễn phí' : formatVnd(p.priceVnd)}

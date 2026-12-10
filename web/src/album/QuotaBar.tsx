@@ -30,12 +30,12 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
     <>
       <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 flex flex-col items-end gap-2 sm:right-6">
         {showMine && (
-          <p role="status" className="animate-sheet-in rounded-full bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
+          <p role="status" className="animate-sheet-in rounded-panel bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
             {meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}
           </p>
         )}
         <div
-          className={`flex items-center gap-1 rounded-full p-1 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl ${
+          className={`flex items-center gap-1 rounded-panel p-1 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl ${
             over > 0 ? 'bg-amber-50/95 ring-amber-300' : 'bg-white/90 ring-black/5'
           }`}
         >
@@ -47,7 +47,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
             onMouseEnter={() => setShowMine(true)}
             onMouseLeave={() => setShowMine(false)}
             onBlur={() => setShowMine(false)}
-            className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-neutral-900"
+            className="flex items-center gap-2 rounded-button py-1 pl-1 pr-3 text-sm text-neutral-900"
           >
             <span className="relative flex h-8 w-8 items-center justify-center">
               {quota !== null && (
@@ -100,7 +100,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
             </button>
           )}
           {!album.selectionOpen && (
-            <span className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-500">
+            <span className="rounded-sm bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-500">
               {album.closedReason === 'submitted' ? 'Đã chốt' : 'Đã khoá'}
             </span>
           )}
@@ -110,7 +110,7 @@ export function QuotaBar({ album, onSubmit, confirming, submitting, onConfirm, o
       <Dialog open={confirming} title={`Chốt ${pickedCount} ảnh?`} onClose={onCancel} locked={submitting}>
         <div className="flex flex-col gap-2 text-sm text-neutral-700">
           {remaining !== null && remaining > 0 && (
-            <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">
+            <p className="rounded-panel bg-amber-50 px-4 py-3 text-amber-900">
               Bạn còn được chọn thêm {remaining} ảnh nữa.
             </p>
           )}

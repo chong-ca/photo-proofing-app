@@ -7,3 +7,32 @@
     scroll-behavior: smooth;
   }
 }
+
+@media screen {
+  .landing-register {
+    position: relative;
+  }
+
+  .landing-register::after {
+    --trial-highlight-cycle: 7s;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: '';
+    pointer-events: none;
+    box-shadow: 0 0 0 2px rgb(255 184 189 / 76%), 0 0 12px 4px rgb(255 184 189 / 42%);
+    animation: landing-register-highlight var(--trial-highlight-cycle) ease-in-out 650ms infinite both;
+  }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  .landing-register::after {
+    /* The outline stays in place and only its opacity changes. */
+    animation-duration: var(--trial-highlight-cycle) !important;
+  }
+}
+
+@keyframes landing-register-highlight {
+  0%, 35%, 100% { opacity: 0; }
+  10%, 19% { opacity: 1; }
+}

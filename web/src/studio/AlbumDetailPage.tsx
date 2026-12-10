@@ -217,12 +217,12 @@ export function AlbumDetailPage() {
       <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
         <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
-      <CoverHero coverUrl={data.coverUrl} className="mt-3 h-64 rounded-3xl sm:h-80">
+      <CoverHero coverUrl={data.coverUrl} className="mt-3 h-64 rounded-photo sm:h-80">
         <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight sm:text-4xl">
           {data.title}
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
+          <span className={`rounded-sm px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
           {isManuallyLocked(data) && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-900">
+            <span className="inline-flex items-center gap-1 rounded-sm bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-900">
               <LockIcon width={12} height={12} /> Đang khoá
             </span>
           )}
@@ -238,7 +238,7 @@ export function AlbumDetailPage() {
         )}
       </CoverHero>
       {cleanup && (
-        <section aria-label="Trạng thái lưu trữ ảnh" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <section aria-label="Trạng thái lưu trữ ảnh" className="mt-4 rounded-panel border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <p className="font-semibold">{STORAGE_CLEANUP_LABEL[cleanup.state]}</p>
           {cleanup.state === 'scheduled' ? (
             <div className="mt-1 flex flex-wrap items-center gap-x-3">
@@ -284,7 +284,7 @@ export function AlbumDetailPage() {
         </div>
       </div>
 
-      <div role="tablist" className="mt-6 inline-flex gap-0.5 rounded-full bg-neutral-200/60 p-1">
+      <div role="tablist" className="mt-6 inline-flex gap-0.5 rounded-panel bg-neutral-200/60 p-1">
         {(
           [
             ['photos', `Ảnh (${data.photoCount})`],
@@ -298,7 +298,7 @@ export function AlbumDetailPage() {
             role="tab"
             aria-selected={tab === value}
             onClick={() => setTab(value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${tab === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`rounded-button px-4 py-1.5 text-sm font-medium transition ${tab === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             {label}
           </button>
@@ -335,7 +335,7 @@ export function AlbumDetailPage() {
                 gap={8}
                 itemClassName="[content-visibility:auto]"
                 renderItem={(p) => (
-                  <div className="group relative h-full w-full overflow-hidden rounded-xl bg-neutral-200">
+                  <div className="group relative h-full w-full overflow-hidden rounded-photo bg-neutral-200">
                     <button
                       type="button"
                       className="grid h-full w-full place-items-center"
@@ -369,10 +369,10 @@ export function AlbumDetailPage() {
         {tab === 'upload' && <UploadPanel album={data} />}
         {tab === 'settings' && (
           <div className="flex max-w-2xl flex-col gap-8">
-            <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+            <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
               <EditAlbumForm key={data.id} album={data} />
             </section>
-            <section className="rounded-3xl bg-red-50/60 p-6 ring-1 ring-red-100">
+            <section className="rounded-panel bg-red-50/60 p-6 ring-1 ring-red-100">
               <h2 className="font-semibold text-red-700">Xoá album</h2>
               <p className="mb-4 mt-1 text-sm text-neutral-600">Xoá toàn bộ ảnh, lượt chọn và góp ý. Link khách sẽ không mở được nữa.</p>
               <button type="button" className={`${btn.secondary} bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50`} onClick={() => setConfirm('delete')}>

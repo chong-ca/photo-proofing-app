@@ -14,7 +14,7 @@ export function CommentHeader({ count, onClose }: { count: number; onClose: () =
       <button
         type="button"
         aria-label="Đóng góp ý"
-        className="ml-auto rounded-full p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+        className="ml-auto rounded-button p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
         onClick={onClose}
       >
         <CloseIcon width={18} height={18} />
@@ -54,10 +54,10 @@ export function CommentItem({
 }: CommentItemProps) {
   const studio = c.author.kind === 'studio';
   return (
-    <li ref={itemRef} className={`flex gap-2 text-sm ${highlighted ? 'rounded-xl bg-amber-50 p-2 ring-1 ring-amber-200' : ''}`}>
+    <li ref={itemRef} className={`flex gap-2 text-sm ${highlighted ? 'rounded-panel bg-amber-50 p-2 ring-1 ring-amber-200' : ''}`}>
       <Avatar name={c.author.name} dark={studio} size={32} />
       <div className="min-w-0 flex-1">
-        <div className="inline-block max-w-full rounded-xl bg-neutral-100 px-3 py-2">
+        <div className="inline-block max-w-full rounded-panel bg-neutral-100 px-3 py-2">
           <p className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight text-neutral-900">
             {c.author.name}
             {studio && (
@@ -69,7 +69,7 @@ export function CommentItem({
           {c.tags.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {c.tags.map((t) => (
-                <span key={t} className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
+                <span key={t} className="rounded-sm bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
                   {t}
                 </span>
               ))}
@@ -124,7 +124,7 @@ export function CommentComposer({ label, placeholder, value, maxLength, onChange
     <div className="flex items-end gap-2">
       {authorName ? <Avatar name={authorName} size={40} /> : null}
       {/* 1 dòng cao đúng bằng nút gửi nên chữ gợi ý nằm giữa; gõ dài thì tự cao lên. */}
-      <div className="flex min-w-0 flex-1 items-end rounded-xl bg-neutral-100 pl-3.5 pr-1 focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-300">
+      <div className="flex min-w-0 flex-1 items-end rounded-field bg-neutral-100 pl-3.5 pr-1 focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-300">
         <textarea
           aria-label={label}
           rows={1}
@@ -144,7 +144,7 @@ export function CommentComposer({ label, placeholder, value, maxLength, onChange
           type="submit"
           aria-label="Gửi góp ý"
           title="Gửi"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-500 transition hover:bg-rose-50 disabled:text-neutral-300 disabled:hover:bg-transparent"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-rose-500 transition hover:bg-rose-50 disabled:text-neutral-300 disabled:hover:bg-transparent"
           disabled={!canSend}
         >
           <SendIcon width={19} height={19} className={sending ? 'animate-pulse' : ''} />
