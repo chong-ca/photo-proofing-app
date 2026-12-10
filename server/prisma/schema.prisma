@@ -114,6 +114,7 @@ model Album {
   submittedAt       DateTime?   @map("submitted_at") @db.Timestamptz(3)
   // Token trong link gửi khách; không dùng id để link không đoán được từ id nội bộ.
   publicToken       String      @unique @map("public_token")
+  viewOnlyToken     String      @unique @default(dbgenerated("(gen_random_uuid())::text")) @map("view_only_token")
   coverPhotoId      String?     @unique @map("cover_photo_id") @db.Uuid
   coverPositionX    Float       @default(50) @map("cover_position_x")
   coverPositionY    Float       @default(50) @map("cover_position_y")

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
@@ -44,7 +44,7 @@ export class PublicAlbumsController {
   @Get()
   async view(@Param('token') token: string, @Req() req: Request): Promise<PublicAlbum> {
     const now = new Date();
-    return this.albums.view(await this.ctx(token, req, now), now);
+    return this.albums.view(await this.access.resolve(token, req.headers.cookie, now), now);
   }
 
   @Post('unlock')
@@ -73,7 +73,7 @@ export class PublicAlbumsController {
     @Req() req: Request,
   ): Promise<void> {
     const now = new Date();
-    const ctx = await this.ctx(token, req, now);
+    const ctx = await this.proofingContext(token, req, now);
     const chooser = this.access.requireChooser(ctx);
     await this.emailSubscriptions.signup(ctx.album.id, chooser.id, body.email, clientIp(req), now);
   }
@@ -85,7 +85,7 @@ export class PublicAlbumsController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Chooser> {
-    const ctx = await this.ctx(token, req, new Date());
+    const ctx = await this.proofingContext(token, req, new Date());
     const { chooser, deviceToken } = await this.albums.join(ctx, body.displayName);
     if (deviceToken) {
       res.cookie(
@@ -106,28 +106,28 @@ export class PublicAlbumsController {
     @Body(new ZodValidationPipe(joinRequestSchema)) body: z.output<typeof joinRequestSchema>,
     @Req() req: Request,
   ): Promise<Chooser> {
-    return this.albums.rename(await this.ctx(token, req, new Date()), body.displayName);
+    return this.albums.rename(await this.proofingContext(token, req, new Date()), body.displayName);
   }
 
   @Put('picks/:photoId')
   @HttpCode(204)
   async pick(@Param('token') token: string, @Param('photoId', uuid) photoId: string, @Req() req: Request): Promise<void> {
     const now = new Date();
-    await this.albums.pick(await this.ctx(token, req, now), photoId, now);
+    await this.albums.pick(await this.proofingContext(token, req, now), photoId, now);
   }
 
   @Delete('picks/:photoId')
   @HttpCode(204)
   async unpick(@Param('token') token: string, @Param('photoId', uuid) photoId: string, @Req() req: Request): Promise<void> {
     const now = new Date();
-    await this.albums.unpick(await this.ctx(token, req, now), photoId, now);
+    await this.albums.unpick(await this.proofingContext(token, req, now), photoId, now);
   }
 
   @Post('extra-photo-request')
   @HttpCode(200)
   async requestExtraPhotos(@Param('token') token: string, @Req() req: Request): Promise<ExtraPhotoRequest> {
     const now = new Date();
-    const ctx = await this.ctx(token, req, now);
+    const ctx = await this.proofingContext(token, req, now);
     this.access.requireChooser(ctx);
     return this.extraPhotos.request(ctx.album.id, now);
   }
@@ -136,7 +136,7 @@ export class PublicAlbumsController {
   @HttpCode(200)
   async submit(@Param('token') token: string, @Req() req: Request): Promise<{ submittedAt: string; pickedCount: number }> {
     const now = new Date();
-    return this.albums.submit(await this.ctx(token, req, now), now);
+    return this.albums.submit(await this.proofingContext(token, req, now), now);
   }
 
   @Get('photos/:photoId/comments')
@@ -145,7 +145,7 @@ export class PublicAlbumsController {
     @Param('photoId', uuid) photoId: string,
     @Req() req: Request,
   ): Promise<Comment[]> {
-    return this.comments.list(await this.ctx(token, req, new Date()), photoId);
+    return this.comments.list(await this.proofingContext(token, req, new Date()), photoId);
   }
 
   @Post('photos/:photoId/comments')
@@ -156,7 +156,7 @@ export class PublicAlbumsController {
     @Req() req: Request,
   ): Promise<Comment> {
     const now = new Date();
-    return this.comments.create(await this.ctx(token, req, now), photoId, body, now);
+    return this.comments.create(await this.proofingContext(token, req, now), photoId, body, now);
   }
 
   @Delete('comments/:commentId')
@@ -167,7 +167,7 @@ export class PublicAlbumsController {
     @Req() req: Request,
   ): Promise<void> {
     const now = new Date();
-    await this.comments.remove(await this.ctx(token, req, now), commentId, now);
+    await this.comments.remove(await this.proofingContext(token, req, now), commentId, now);
   }
 
   @Get('download')
@@ -177,7 +177,7 @@ export class PublicAlbumsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const plan = await this.downloads.plan(await this.ctx(token, req, new Date()), query.scope, query.size);
+    const plan = await this.downloads.plan(await this.proofingContext(token, req, new Date()), query.scope, query.size);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader(
       'Content-Disposition',
@@ -193,14 +193,16 @@ export class PublicAlbumsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const file = await this.downloads.photoFile(await this.ctx(token, req, new Date()), photoId);
+    const file = await this.downloads.photoFile(await this.proofingContext(token, req, new Date()), photoId);
     // URL kho trong Location là quyền tải tạm thời: trình duyệt và proxy không được nhớ lại câu trả lời này.
     res.setHeader('Cache-Control', 'no-store');
     res.redirect(302, await this.downloads.photoUrl(file, attachmentHeader(file.fileName)));
   }
 
-  private ctx(token: string, req: Request, now: Date): Promise<PublicContext> {
-    return this.access.resolve(token, req.headers.cookie, now);
+  private async proofingContext(token: string, req: Request, now: Date): Promise<PublicContext> {
+    const ctx = await this.access.resolve(token, req.headers.cookie, now);
+    if (ctx.viewOnly) throw new ForbiddenException('Link này chỉ dùng để xem ảnh');
+    return ctx;
   }
 }
 

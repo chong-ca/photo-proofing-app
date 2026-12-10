@@ -36,7 +36,7 @@ export class PublicAlbumsService {
   ) {}
 
   async view(ctx: PublicContext, now: Date): Promise<PublicAlbum> {
-    const { album, chooser } = ctx;
+    const { album, chooser, viewOnly } = ctx;
     const [folders, photos, choosers, tagPresets, extraRequests] = await Promise.all([
       this.prisma.folder.findMany({ where: { albumId: album.id }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
       this.prisma.photo.findMany({
@@ -48,27 +48,28 @@ export class PublicAlbumsService {
           pairedBy: { select: { id: true, fileName: true, hasMobilePreview: true } },
         },
       }),
-      this.prisma.chooser.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'asc' } }),
-      this.prisma.tagPreset.findMany({ where: { studioId: album.studioId }, orderBy: { sortOrder: 'asc' } }),
-      this.prisma.extraPhotoRequest.findMany({ ...latestExtraPhotoRequest, where: { albumId: album.id } }),
+      viewOnly ? [] : this.prisma.chooser.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'asc' } }),
+      viewOnly ? [] : this.prisma.tagPreset.findMany({ where: { studioId: album.studioId }, orderBy: { sortOrder: 'asc' } }),
+      chooser ? this.prisma.extraPhotoRequest.findMany({ ...latestExtraPhotoRequest, where: { albumId: album.id } }) : [],
     ]);
-    const reason = closedReason(album, now);
+    const reason = viewOnly ? 'view-only' : closedReason(album, now);
     const delivered = album.status === 'DELIVERED';
 
     return {
       title: album.title,
+      ...(!viewOnly ? { viewOnlyToken: album.viewOnlyToken } : {}),
       welcomeMessage: album.welcomeMessage,
       studio: await toStudioProfile(this.storage, album.studio),
       status: album.status,
-      quota: album.quota,
+      quota: viewOnly ? null : album.quota,
       ...(chooser && extraRequests[0] ? { extraPhotoRequest: toExtraPhotoRequest(extraRequests[0]) } : {}),
-      selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
+      selectionDeadline: viewOnly ? null : album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
-      allowDownload: album.allowDownload,
-      ...(this.email.origin ? { emailNotificationsEnabled: true } : {}),
+      allowDownload: !viewOnly && album.allowDownload,
+      ...(!viewOnly && this.email.origin ? { emailNotificationsEnabled: true } : {}),
       coverUrl: await coverUrl(this.storage, album, photos[0]?.id ?? null),
       coverPosition: coverPosition(album),
-      pickedCount: photos.filter((p) => p.picks.length > 0).length,
+      pickedCount: viewOnly ? 0 : photos.filter((p) => p.picks.length > 0).length,
       selectionOpen: reason === null,
       closedReason: reason,
       folders: folders.map((f) => ({ id: f.id, name: f.name, sortOrder: f.sortOrder })),
@@ -82,8 +83,8 @@ export class PublicAlbumsService {
           takenAt: p.takenAt?.toISOString() ?? null,
           kind: p.kind,
           ...(await photoUrls(this.storage, album.id, p)),
-          pickedBy: p.picks.map((x) => x.chooserId),
-          commentCount: p._count.comments,
+          pickedBy: viewOnly ? [] : p.picks.map((x) => x.chooserId),
+          commentCount: viewOnly ? 0 : p._count.comments,
           edited:
             delivered && p.pairedBy
               ? { fileName: p.pairedBy.fileName, ...(await photoUrls(this.storage, album.id, p.pairedBy)) }

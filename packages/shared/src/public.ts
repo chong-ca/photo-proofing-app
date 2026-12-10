@@ -70,6 +70,7 @@ export const publicPhotoSchema = photoSchema.omit({ sizeBytes: true }).extend({
 export type PublicPhoto = z.infer<typeof publicPhotoSchema>;
 
 export const publicAlbumSchema = z.object({
+  viewOnlyToken: z.string().optional(),
   welcomeMessage: albumWelcomeMessageSchema.optional(),
   extraPhotoRequest: extraPhotoRequestSchema.optional(),
   title: z.string(),
@@ -95,7 +96,7 @@ export const publicAlbumSchema = z.object({
   /** Album còn nhận chọn ảnh, góp ý và chốt hay không. */
   selectionOpen: z.boolean(),
   /** Lý do khi selectionOpen = false. */
-  closedReason: z.enum(['not-started', 'submitted', 'locked', 'deadline-passed', 'finished']).nullable(),
+  closedReason: z.enum(['not-started', 'submitted', 'locked', 'deadline-passed', 'finished', 'view-only']).nullable(),
   folders: z.array(folderSchema),
   photos: z.array(publicPhotoSchema),
   tagPresets: z.array(z.string()),

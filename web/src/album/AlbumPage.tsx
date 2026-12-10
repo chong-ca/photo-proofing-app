@@ -34,7 +34,7 @@ export function AlbumPage() {
     );
   }
   // Có dữ liệu cũ mà lần poll sau lỗi mạng thì vẫn hiện album, không đá khách ra màn lỗi.
-  if (query.data) return <AlbumView token={token} album={query.data} />;
+  if (query.data) return <AlbumView key={token} token={token} album={query.data} />;
   if (query.isPending) return <FullScreenMessage title="Đang mở album…" />;
   return (
     <FullScreenMessage

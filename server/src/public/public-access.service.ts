@@ -17,6 +17,7 @@ export type PublicAlbumRow = Album & { studio: Studio };
 export interface PublicContext {
   album: PublicAlbumRow;
   chooser: Chooser | null;
+  viewOnly: boolean;
 }
 
 @Injectable()
@@ -33,7 +34,10 @@ export class PublicAccessService {
 
   /** Album theo link, chưa kiểm tra PIN. DRAFT trả 404 như không tồn tại; hết hạn lưu trữ trả 410. */
   async findAlbum(publicToken: string, now: Date): Promise<PublicAlbumRow> {
-    const album = await this.prisma.album.findUnique({ where: { publicToken }, include: { studio: true } });
+    const album = await this.prisma.album.findFirst({
+      where: { OR: [{ publicToken }, { viewOnlyToken: publicToken }] },
+      include: { studio: true },
+    });
     if (!album || album.status === 'DRAFT') throw new NotFoundException('Không tìm thấy album');
     if (album.filesPurgeStartedAt || (album.storageExpiresAt && now >= album.storageExpiresAt)) {
       throw new GoneException('Album đã hết hạn lưu trữ. Vui lòng liên hệ studio.');
@@ -47,13 +51,14 @@ export class PublicAccessService {
     if (!(await this.hasAccess(album, cookieHeader))) {
       throw new UnauthorizedException({ statusCode: 401, message: 'Album cần PIN để xem', pinRequired: true });
     }
-    const deviceToken = readCookie(cookieHeader, chooserCookieName(album.id));
+    const viewOnly = publicToken === album.viewOnlyToken;
+    const deviceToken = viewOnly ? undefined : readCookie(cookieHeader, chooserCookieName(album.id));
     const chooser = deviceToken
       ? await this.prisma.chooser.findFirst({
           where: { albumId: album.id, deviceTokenHash: hashDeviceToken(deviceToken) },
         })
       : null;
-    return { album, chooser };
+    return { album, chooser, viewOnly };
   }
 
   requireChooser(ctx: PublicContext): Chooser {

@@ -81,15 +81,17 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
         {album.emailNotificationsEnabled && <AlbumEmailSignup token={token} chooser={album.me} />}
         <FilterBar album={album} query={query} onChange={setQuery} visibleCount={visible.length} />
         <PhotoGrid token={token} album={album} photos={visible} onOpen={openPhoto} onTogglePick={actions.togglePick} />
-        <QuotaBar
-          token={token}
-          album={album}
-          onSubmit={actions.requestSubmit}
-          confirming={actions.confirmSubmit}
-          submitting={actions.submitting}
-          onConfirm={actions.submit}
-          onCancel={actions.cancelSubmit}
-        />
+        {album.closedReason !== 'view-only' && (
+          <QuotaBar
+            token={token}
+            album={album}
+            onSubmit={actions.requestSubmit}
+            confirming={actions.confirmSubmit}
+            submitting={actions.submitting}
+            onConfirm={actions.submit}
+            onCancel={actions.cancelSubmit}
+          />
+        )}
       </main>
       <StudioFooter studio={album.studio} />
 

@@ -1,6 +1,55 @@
 import type { Route } from '@playwright/test';
 import { expect, openAsGuest, pick, pickButton, submitPicks, test, unpick } from '../support/fixtures.js';
 
+test('khách chia sẻ link chỉ xem cho bạn bè từ trang album', async ({ page, request, studio }) => {
+  const pin = '2468';
+  const album = await studio.sentAlbum({ pin });
+  const proofingApi = `/api/public/a/${album.publicToken}`;
+  expect((await page.request.post(`${proofingApi}/unlock`, { data: { pin } })).status()).toBe(204);
+  await openAsGuest(page, album, 'Cô dâu');
+  await pick(page, 'IMG_0001.jpg');
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Chia sẻ', exact: true }).click();
+  const share = page.getByRole('dialog', { name: 'Chia sẻ album' });
+  const link = share.getByLabel('Link chia sẻ');
+  await expect(link).toHaveValue(`${new URL(page.url()).origin}/a/${album.publicToken}`);
+  await share.getByRole('checkbox', { name: 'Chỉ xem ảnh' }).check();
+  const viewOnlyUrl = await link.inputValue();
+  const viewOnlyPath = new URL(viewOnlyUrl).pathname;
+  expect(viewOnlyPath).not.toBe(`/a/${album.publicToken}`);
+  await share.getByRole('button', { name: 'Sao chép link' }).click();
+  await expect(page.getByText('Đã sao chép link album.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(viewOnlyUrl);
+
+  const viewOnlyApi = `/api/public${viewOnlyPath}`;
+  expect((await request.get(viewOnlyApi)).status()).toBe(401);
+  expect((await request.post(`${viewOnlyApi}/unlock`, { data: { pin } })).status()).toBe(204);
+  expect((await request.get(viewOnlyApi)).ok()).toBe(true);
+  const { photos } = (await (await page.request.get(proofingApi)).json()) as { photos: { id: string }[] };
+  const photoId = photos[0]?.id;
+
+  await page.goto(viewOnlyPath);
+  await expect(page.getByText('Link này chỉ dùng để xem ảnh.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Bỏ chọn|Chọn |Chốt)/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Chia sẻ', exact: true }).click();
+  await expect(link).toHaveValue(viewOnlyUrl);
+  await expect(share.getByRole('checkbox')).toHaveCount(0);
+  await expect(share.getByRole('button', { name: 'Đóng', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(share).toBeHidden();
+  await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+  await expect(page.getByRole('button', { name: /^(Chọn ảnh|Góp ý)/ })).toHaveCount(0);
+
+  expect((await page.request.post(`${viewOnlyApi}/choosers`, { data: { displayName: 'Bạn bè' } })).status()).toBe(403);
+  expect((await page.request.put(`${viewOnlyApi}/picks/${photoId}`)).status()).toBe(403);
+  expect((await page.request.delete(`${viewOnlyApi}/picks/${photoId}`)).status()).toBe(403);
+  expect((await page.request.post(`${viewOnlyApi}/submit`)).status()).toBe(403);
+  expect((await page.request.get(`${viewOnlyApi}/photos/${photoId}/download`)).status()).toBe(403);
+  const proofing = await page.request.get(proofingApi);
+  expect(await proofing.json()).toMatchObject({ pickedCount: 1, selectionOpen: true });
+});
+
 test.describe('PIN', () => {
   test('sai PIN bị báo lỗi và chưa thấy ảnh; đúng PIN thì vào được album', async ({ page, studio }) => {
     const album = await studio.sentAlbum({ title: 'Album có PIN', pin: '2468' });

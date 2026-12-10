@@ -50,7 +50,9 @@ export function FilterBar({
     unpicked: album.photos.filter((p) => p.pickedBy.length === 0).length,
     commented: album.photos.filter((p) => p.commentCount > 0).length,
   };
-  const filters = (Object.keys(PICK_LABELS) as PickFilter[]).filter((f) => f !== 'mine' || meId);
+  const filters: PickFilter[] = album.closedReason === 'view-only'
+    ? ['all']
+    : (Object.keys(PICK_LABELS) as PickFilter[]).filter((f) => f !== 'mine' || meId);
 
   return (
     // Dính ngay dưới thanh trên cùng (h-14).

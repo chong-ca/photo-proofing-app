@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { PublicAlbum } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { CoverHero } from '../ui/CoverHero';
-import { CheckIcon, DownloadIcon, ShareIcon } from '../ui/icons';
+import { CheckIcon, DownloadIcon, LinkIcon, ShareIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 
 // Thanh trên cùng nằm đè lên ảnh bìa (nút trong suốt), cuộn qua ảnh bìa thì thành nền trắng.
@@ -24,7 +24,10 @@ interface AlbumHeaderProps {
 
 export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: AlbumHeaderProps) {
   const [downloading, setDownloading] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareViewOnly, setShareViewOnly] = useState(false);
   const [solid, setSolid] = useState(false);
+  const shareOptionId = useId();
   const heroRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
 
@@ -39,19 +42,30 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
     return () => observer.disconnect();
   }, []);
 
-  const share = async () => {
-    // Link chia sẻ là link album, không kèm ảnh đang mở.
-    const url = `${location.origin}/a/${token}`;
+  const isViewOnly = album.closedReason === 'view-only';
+  const viewOnlyToken = isViewOnly ? undefined : album.viewOnlyToken;
+  const shareToken = shareViewOnly ? (viewOnlyToken ?? token) : token;
+  const shareUrl = `${location.origin}/a/${encodeURIComponent(shareToken)}`;
+  const copyLink = async () => {
     try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share({ title: album.title, text: 'Cùng chọn ảnh với mình nhé', url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      toast('Đã copy link album. Gửi cho người nhà để cùng chọn.');
+      await navigator.clipboard.writeText(shareUrl);
+      setSharing(false);
+      toast('Đã sao chép link album.');
+    } catch {
+      toast('Hãy sao chép thủ công trong ô link chia sẻ.', 'error');
+    }
+  };
+  const share = async () => {
+    try {
+      await navigator.share({
+        title: album.title,
+        text: isViewOnly || shareViewOnly ? 'Cùng xem ảnh với mình nhé' : 'Cùng chọn ảnh với mình nhé',
+        url: shareUrl,
+      });
+      setSharing(false);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      toast('Không chia sẻ được. Hãy copy link trên thanh địa chỉ.', 'error');
+      toast('Hãy dùng nút Sao chép link để chia sẻ album.', 'error');
     }
   };
 
@@ -69,7 +83,10 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
           >
             {album.title}
           </p>
-          <button type="button" aria-label="Chia sẻ" className={barBtn(solid)} onClick={() => void share()}>
+          <button type="button" aria-label="Chia sẻ" className={barBtn(solid)} onClick={() => {
+            setShareViewOnly(false);
+            setSharing(true);
+          }}>
             <ShareIcon width={16} height={16} /> <span className="hidden sm:inline">Chia sẻ</span>
           </button>
           {album.allowDownload && (
@@ -112,6 +129,45 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
           )}
         </p>
       </CoverHero>
+
+      <Dialog open={sharing} title="Chia sẻ album" onClose={() => setSharing(false)}>
+        {viewOnlyToken && (
+          <label className="flex items-start gap-2.5 rounded-panel bg-neutral-50 p-3 text-sm text-neutral-900">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-neutral-900"
+              checked={shareViewOnly}
+              onChange={(e) => setShareViewOnly(e.target.checked)}
+              aria-labelledby={shareOptionId}
+              aria-describedby={`${shareOptionId}-description`}
+            />
+            <span>
+              <span id={shareOptionId} className="block font-medium">Chỉ xem ảnh</span>
+              <span id={`${shareOptionId}-description`} className="block text-neutral-600">Bạn bè có thể xem ảnh mà không thả tim được.</span>
+            </span>
+          </label>
+        )}
+        <label className={`${viewOnlyToken ? 'mt-4 ' : ''}block text-sm font-medium text-neutral-900`}>
+          Link chia sẻ
+          <input
+            className="mt-1 w-full rounded-button border border-neutral-300 px-3 py-2 text-sm font-normal"
+            type="url"
+            readOnly
+            value={shareUrl}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" className={btn.primary} onClick={() => void copyLink()}>
+            <LinkIcon width={16} height={16} /> Sao chép link
+          </button>
+          {typeof navigator.share === 'function' && (
+            <button type="button" className={btn.secondary} onClick={() => void share()}>
+              <ShareIcon width={16} height={16} /> Gửi qua ứng dụng
+            </button>
+          )}
+        </div>
+      </Dialog>
 
       <Dialog open={downloading} title="Tải ảnh về máy" onClose={() => setDownloading(false)}>
         <ul className="flex flex-col gap-2">

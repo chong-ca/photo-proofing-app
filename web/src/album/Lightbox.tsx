@@ -56,7 +56,9 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
   }, [photoId]);
 
   const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
-  const viewerRef = useViewerViewport(commentsOpen && Boolean(photo));
+  const canViewComments = album.closedReason !== 'view-only';
+  const showComments = canViewComments && commentsOpen;
+  const viewerRef = useViewerViewport(showComments && Boolean(photo));
   const meId = album.me?.id ?? null;
   const mine = meId !== null && (photo?.pickedBy.includes(meId) ?? false);
   // Ảnh có bản sửa dùng thanh kéo so sánh, còn lúc vẽ thì nét vẽ phải khớp ảnh gốc: hai lúc đó không phóng.
@@ -163,7 +165,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
 
         <div
           ref={stageRef}
-          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${viewerPhotoHeight(commentsOpen)} ${
+          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${viewerPhotoHeight(showComments)} ${
             zoom.zoomed ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
           onDoubleClick={(e) => {
@@ -222,17 +224,19 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
               <HeartIcon filled={mine} width={28} height={28} className={`relative ${mine ? 'animate-heart-pop' : ''}`} />
             </button>
           )}
-          <button
-            type="button"
-            aria-label={`Góp ý (${photo.commentCount})`}
-            aria-expanded={commentsOpen}
-            title="Góp ý"
-            onClick={() => setCommentsOpen((o) => !o)}
-            className={`${barIcon} gap-1 text-white hover:bg-white/10 ${photo.commentCount > 0 ? 'w-auto px-3' : ''}`}
-          >
-            <ChatIcon width={28} height={28} fill={commentsOpen ? 'currentColor' : 'none'} />
-            {photo.commentCount > 0 && <span className="text-sm font-medium tabular-nums">{photo.commentCount}</span>}
-          </button>
+          {canViewComments && (
+            <button
+              type="button"
+              aria-label={`Góp ý (${photo.commentCount})`}
+              aria-expanded={commentsOpen}
+              title="Góp ý"
+              onClick={() => setCommentsOpen((o) => !o)}
+              className={`${barIcon} gap-1 text-white hover:bg-white/10 ${photo.commentCount > 0 ? 'w-auto px-3' : ''}`}
+            >
+              <ChatIcon width={28} height={28} fill={commentsOpen ? 'currentColor' : 'none'} />
+              {photo.commentCount > 0 && <span className="text-sm font-medium tabular-nums">{photo.commentCount}</span>}
+            </button>
+          )}
           {album.selectionOpen && !photo.edited && (
             <button
               type="button"
@@ -259,7 +263,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
         </ViewerActionBar>
       </div>
 
-      {commentsOpen && (
+      {showComments && (
         <aside className={`flex animate-sheet-in ${viewerCommentsClass}`}>
           <CommentPanel
             key={photo.id}

@@ -10,11 +10,14 @@ const CLOSED_TEXT: Record<ClosedReason, string> = {
   'deadline-passed': 'Đã hết hạn chọn ảnh. Liên hệ studio nếu cần gia hạn.',
   finished: 'Studio đã nhận danh sách và đang xử lý ảnh.',
   'not-started': 'Album chưa mở để chọn ảnh.',
+  'view-only': 'Link này chỉ dùng để xem ảnh.',
 };
 
 export function StatusBanner({ album }: { album: PublicAlbum }) {
   const now = useNow(30_000);
   const contact = album.studio.phone ? ` · ${album.studio.name}: ${album.studio.phone}` : '';
+
+  if (album.closedReason === 'view-only') return <Banner tone="info">{CLOSED_TEXT['view-only']}</Banner>;
 
   if (album.status === 'DELIVERED') {
     return (
