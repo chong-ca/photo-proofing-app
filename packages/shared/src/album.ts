@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+export const albumSelectionDaysSchema = z.number().int().min(1, 'Cần nhập ít nhất 1 ngày').max(365);
+export const albumWelcomeMessageSchema = z.string().trim().max(500, 'Lời chào tối đa 500 ký tự').nullable();
+export const albumFolderNamesSchema = z.array(z.string().trim().min(1, 'Cần nhập tên thư mục').max(120))
+  .max(30, 'Tối đa 30 thư mục')
+  .refine((names) => new Set(names).size === names.length, 'Tên thư mục không được trùng nhau');
+
 export const ALBUM_STATUSES = ['DRAFT', 'SENT', 'SELECTING', 'SUBMITTED', 'EDITING', 'DELIVERED'] as const;
 export const albumStatusSchema = z.enum(ALBUM_STATUSES);
 export type AlbumStatus = z.infer<typeof albumStatusSchema>;
@@ -47,6 +53,9 @@ export const createAlbumRequestSchema = z
     storageExpiresAt: albumFields.storageExpiresAt.optional(),
     allowDownload: albumFields.allowDownload.default(true),
     pin: pin.nullable().default(null),
+    welcomeMessage: albumWelcomeMessageSchema.optional(),
+    folderNames: albumFolderNamesSchema.optional(),
+    selectionDays: albumSelectionDaysSchema.optional(),
   })
   .refine(deadlinesInOrder, deadlineOrderIssue);
 export type CreateAlbumRequest = z.input<typeof createAlbumRequestSchema>;
@@ -61,6 +70,7 @@ export const updateAlbumRequestSchema = z
     storageExpiresAt: albumFields.storageExpiresAt,
     allowDownload: albumFields.allowDownload,
     pin: pin.nullable(),
+    welcomeMessage: albumWelcomeMessageSchema,
     // null = bỏ ảnh bìa đã chọn, quay về ảnh gốc đầu tiên theo tên.
     coverPhotoId: z.uuid('Ảnh bìa không hợp lệ').nullable(),
   })
@@ -152,6 +162,7 @@ export const studioPhotoSchema = photoSchema.extend({
 export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
 
 export const albumDetailSchema = albumSummarySchema.extend({
+  welcomeMessage: albumWelcomeMessageSchema.optional(),
   folders: z.array(folderSchema),
   /** Chỉ ảnh gốc; bản chỉnh sửa nằm trong `edited` của ảnh gốc tương ứng. */
   photos: z.array(studioPhotoSchema),

@@ -4,6 +4,8 @@ import { Link, useNavigate } from 'react-router';
 import {
   createAlbumRequestSchema,
   defaultStorageExpiry,
+  templateSelectionDeadline,
+  type AlbumTemplate,
   updateAlbumRequestSchema,
   type AlbumDetail,
   type UpdateAlbumRequest,
@@ -18,12 +20,17 @@ import { ChevronLeftIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
 import { DatePicker } from '../ui/DatePicker';
 import { Field } from './AuthPages';
 import { isStorageLocked } from './status';
+import { AlbumTemplates } from './AlbumTemplates';
+import { folderNamesFromText } from './album-template-fields';
 
 type PinMode = 'keep' | 'set' | 'remove';
 
 interface FormState {
   code: string;
   title: string;
+  welcomeMessage: string;
+  folderNames: string;
+  selectionDays: number | undefined;
   quota: string;
   selectionDeadline: string | null;
   storageExpiresAt: string | null;
@@ -36,6 +43,9 @@ function initialState(album?: AlbumDetail, suggestedCode = ''): FormState {
   return {
     code: album?.code ?? suggestedCode,
     title: album?.title ?? '',
+    welcomeMessage: album?.welcomeMessage ?? '',
+    folderNames: '',
+    selectionDays: undefined,
     quota: album?.quota?.toString() ?? '',
     selectionDeadline: album ? album.selectionDeadline : null,
     // Album mới: điền sẵn hạn lưu trữ mặc định để studio thấy và sửa được, thay vì để server tự đặt ngầm.
@@ -50,6 +60,7 @@ function toBody(f: FormState) {
   return {
     code: f.code,
     title: f.title,
+    welcomeMessage: f.welcomeMessage.trim() || null,
     // Ô quota trống = không giới hạn; để số lẻ/âm cho schema báo lỗi thay vì tự làm tròn.
     quota: f.quota.trim() === '' ? null : Number(f.quota),
     selectionDeadline: f.selectionDeadline,
@@ -92,7 +103,13 @@ export function NewAlbumPage() {
             pending={create.isPending}
             serverError={create.isError ? errorMessage(create.error) : null}
             onSubmit={(f, setErrors) => {
-              const parsed = createAlbumRequestSchema.safeParse({ ...toBody(f), pin: f.pin.trim() || null });
+              const parsed = createAlbumRequestSchema.safeParse({
+                ...toBody(f),
+                selectionDeadline: f.selectionDays === undefined ? f.selectionDeadline : templateSelectionDeadline(new Date(), f.selectionDays),
+                selectionDays: f.selectionDays,
+                folderNames: folderNamesFromText(f.folderNames),
+                pin: f.pin.trim() || null,
+              });
               if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
               create.mutate(parsed.data);
             }}
@@ -153,109 +170,139 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
     (value: FormState[K]) =>
       setForm((f) => ({ ...f, [key]: value }));
 
-  return (
-    <form
-      noValidate
-      className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setErrors({});
-        onSubmit(form, setErrors);
-      }}
-    >
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Mã album" error={errors.code} hint={album ? 'Mã nội bộ, khách không thấy' : 'Tự tạo theo ngày, sửa được. Khách không thấy'}>
-          <input className={input} value={form.code} onChange={(e) => set('code')(e.target.value)} placeholder="261205-001" />
-        </Field>
-        <div className="sm:col-span-2">
-          <Field label="Tên album (khách thấy)" error={errors.title}>
-            <input className={input} value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Cưới Trang & Tín" />
-          </Field>
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Số ảnh được chọn" error={errors.quota} hint="Để trống = không giới hạn">
-          <input
-            className={input}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={form.quota}
-            onChange={(e) => set('quota')(e.target.value)}
-          />
-        </Field>
-        <DatePicker
-          label="Hạn chọn ảnh"
-          value={form.selectionDeadline}
-          onChange={set('selectionDeadline')}
-          error={errors.selectionDeadline}
-          hint="Hết ngày này khách không chọn được nữa"
-          placeholder="Không giới hạn"
-        />
-        <DatePicker
-          key={storageLocked ? 'locked' : 'editable'}
-          label="Hạn lưu trữ"
-          value={storageLocked ? album.storageExpiresAt : form.storageExpiresAt}
-          onChange={set('storageExpiresAt')}
-          error={errors.storageExpiresAt}
-          disabled={storageLocked ?? false}
-          hint={storageLocked ? 'Album đã bắt đầu dọn ảnh' : album ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
-          placeholder="Không hết hạn"
-        />
-      </div>
+  function applyTemplate(template: AlbumTemplate) {
+    setForm((current) => ({
+      ...current,
+      quota: template.quota?.toString() ?? '',
+      selectionDeadline: templateSelectionDeadline(new Date(), template.selectionDays),
+      selectionDays: template.selectionDays ?? undefined,
+      welcomeMessage: template.welcomeMessage ?? '',
+      folderNames: template.folderNames.join('\n'),
+    }));
+    setErrors({});
+  }
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium text-neutral-700">Mã PIN mở album</legend>
-        {album?.hasPin && <CurrentPin pin={album.pin} />}
-        {album && (
-          <div className="flex flex-wrap gap-3 text-sm">
-            {(
-              [
-                ['keep', album.hasPin ? 'Giữ PIN hiện tại' : 'Không đặt PIN'],
-                ['set', album.hasPin ? 'Đổi PIN' : 'Đặt PIN'],
-                ...(album.hasPin ? ([['remove', 'Bỏ PIN']] as const) : []),
-              ] as const
-            ).map(([mode, label]) => (
-              <label key={mode} className="flex items-center gap-2">
-                <input className="h-4 w-4 accent-primary" type="radio" name="pinMode" checked={form.pinMode === mode} onChange={() => set('pinMode')(mode)} />
-                {label}
-              </label>
-            ))}
+  return (
+    <>
+      {!album && <AlbumTemplates onApply={applyTemplate} />}
+      <form
+        noValidate
+        className="flex flex-col gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setErrors({});
+          onSubmit(form, setErrors);
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Mã album" error={errors.code} hint={album ? 'Mã nội bộ, khách không thấy' : 'Tự tạo theo ngày, sửa được. Khách không thấy'}>
+            <input className={input} value={form.code} onChange={(e) => set('code')(e.target.value)} placeholder="261205-001" />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Tên album (khách thấy)" error={errors.title}>
+              <input className={input} value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Cưới Trang & Tín" />
+            </Field>
           </div>
-        )}
-        {form.pinMode === 'set' && (
-          <Field
-            label={album ? 'PIN mới' : 'PIN (không bắt buộc)'}
-            error={errors.pin}
-            hint={album ? 'Khách đang mở album sẽ phải nhập PIN mới' : '4–6 chữ số. Để trống nếu ai có link cũng xem được'}
-          >
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Số ảnh được chọn" error={errors.quota} hint="Để trống = không giới hạn">
             <input
-              className={`${input} max-w-40 tracking-widest`}
+              className={input}
+              type="number"
               inputMode="numeric"
-              autoComplete="off"
-              value={form.pin}
-              onChange={(e) => set('pin')(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              min={1}
+              value={form.quota}
+              onChange={(e) => set('quota')(e.target.value)}
             />
           </Field>
+          <DatePicker
+            label="Hạn chọn ảnh"
+            value={form.selectionDeadline}
+            onChange={(selectionDeadline) => setForm((f) => ({ ...f, selectionDeadline, selectionDays: undefined }))}
+            error={errors.selectionDeadline}
+            hint="Hết ngày này khách không chọn được nữa"
+            placeholder="Không giới hạn"
+          />
+          <DatePicker
+            key={storageLocked ? 'locked' : 'editable'}
+            label="Hạn lưu trữ"
+            value={storageLocked ? album.storageExpiresAt : form.storageExpiresAt}
+            onChange={set('storageExpiresAt')}
+            error={errors.storageExpiresAt}
+            disabled={storageLocked ?? false}
+            hint={storageLocked ? 'Album đã bắt đầu dọn ảnh' : album ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
+            placeholder="Không hết hạn"
+          />
+        </div>
+
+        <Field label="Lời chào của studio" error={errors.welcomeMessage} hint="Hiện trong màn hình chào khách khi mở album">
+          <textarea
+            className={input}
+            rows={3}
+            maxLength={500}
+            value={form.welcomeMessage}
+            onChange={(e) => set('welcomeMessage')(e.target.value)}
+          />
+        </Field>
+        {!album && (
+          <Field label="Thư mục ảnh" error={errors.folderNames} hint="Mỗi tên một dòng. Để trống sẽ tạo thư mục Ảnh.">
+            <textarea className={input} rows={2} value={form.folderNames} onChange={(e) => set('folderNames')(e.target.value)} />
+          </Field>
         )}
-      </fieldset>
 
-      <label className="flex items-center gap-2.5 text-sm text-neutral-800">
-        <input className="h-4 w-4 accent-primary" type="checkbox" checked={form.allowDownload} onChange={(e) => set('allowDownload')(e.target.checked)} />
-        Cho khách tải ảnh về
-      </label>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium text-neutral-700">Mã PIN mở album</legend>
+          {album?.hasPin && <CurrentPin pin={album.pin} />}
+          {album && (
+            <div className="flex flex-wrap gap-3 text-sm">
+              {(
+                [
+                  ['keep', album.hasPin ? 'Giữ PIN hiện tại' : 'Không đặt PIN'],
+                  ['set', album.hasPin ? 'Đổi PIN' : 'Đặt PIN'],
+                  ...(album.hasPin ? ([['remove', 'Bỏ PIN']] as const) : []),
+                ] as const
+              ).map(([mode, label]) => (
+                <label key={mode} className="flex items-center gap-2">
+                  <input className="h-4 w-4 accent-primary" type="radio" name="pinMode" checked={form.pinMode === mode} onChange={() => set('pinMode')(mode)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+          {form.pinMode === 'set' && (
+            <Field
+              label={album ? 'PIN mới' : 'PIN (không bắt buộc)'}
+              error={errors.pin}
+              hint={album ? 'Khách đang mở album sẽ phải nhập PIN mới' : '4–6 chữ số. Để trống nếu ai có link cũng xem được'}
+            >
+              <input
+                className={`${input} max-w-40 tracking-widest`}
+                inputMode="numeric"
+                autoComplete="off"
+                value={form.pin}
+                onChange={(e) => set('pin')(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </Field>
+          )}
+        </fieldset>
 
-      {(errors._form ?? serverError) && (
-        <p role="alert" className="text-sm text-red-600">
-          {errors._form ?? serverError}
-        </p>
-      )}
-      <div>
-        <button type="submit" className={btn.primary} disabled={pending}>
-          {pending ? 'Đang lưu…' : submitLabel}
-        </button>
-      </div>
-    </form>
+        <label className="flex items-center gap-2.5 text-sm text-neutral-800">
+          <input className="h-4 w-4 accent-primary" type="checkbox" checked={form.allowDownload} onChange={(e) => set('allowDownload')(e.target.checked)} />
+          Cho khách tải ảnh về
+        </label>
+
+        {(errors._form ?? serverError) && (
+          <p role="alert" className="text-sm text-red-600">
+            {errors._form ?? serverError}
+          </p>
+        )}
+        <div>
+          <button type="submit" className={btn.primary} disabled={pending}>
+            {pending ? 'Đang lưu…' : submitLabel}
+          </button>
+        </div>
+      </form>
+    </>
   );
 }
 

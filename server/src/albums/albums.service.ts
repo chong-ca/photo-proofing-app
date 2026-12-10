@@ -10,7 +10,7 @@ import {
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
-  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, nextAlbumCode, startOfVnMonth, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS,
+  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, nextAlbumCode, startOfVnMonth, templateSelectionDeadline, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS,
 } from '@trap-anh/shared';
 import type {
   AlbumCover,
@@ -113,6 +113,7 @@ export class AlbumsService {
     };
     return {
       ...(await this.toSummary(album, stats)),
+      welcomeMessage: album.welcomeMessage,
       folders: album.folders.map(toFolder),
       photos: await Promise.all(photos.map((p) => this.toStudioPhoto(p, album.filesPurgeStartedAt !== null))),
       choosers: album.choosers.map((c) => ({ id: c.id, displayName: c.displayName })),
@@ -129,7 +130,9 @@ export class AlbumsService {
   }
 
   async create(studioId: string, input: CreateInput, now: Date): Promise<AlbumDetail> {
-    const selection = toDate(input.selectionDeadline);
+    const selection = toDate(input.selectionDays === undefined
+      ? input.selectionDeadline
+      : templateSelectionDeadline(now, input.selectionDays));
     const storage = input.storageExpiresAt === undefined ? defaultStorageExpiry(now) : toDate(input.storageExpiresAt);
     // Schema đã kiểm khi cả hai được gửi; ở đây kiểm thêm trường hợp hạn lưu trữ là mặc định.
     if (selection && storage && storage <= selection) {
@@ -143,6 +146,7 @@ export class AlbumsService {
             studioId,
             code: input.code,
             title: input.title,
+            welcomeMessage: input.welcomeMessage ?? null,
             quota: input.quota,
             selectionDeadline: selection,
             storageExpiresAt: storage,
@@ -152,7 +156,10 @@ export class AlbumsService {
             publicToken: randomBytes(24).toString('base64url'),
           },
         });
-        await tx.folder.create({ data: { albumId: created.id, name: DEFAULT_FOLDER_NAME } });
+        const names = input.folderNames?.length ? input.folderNames : [DEFAULT_FOLDER_NAME];
+        await tx.folder.createMany({
+          data: names.map((name, sortOrder) => ({ albumId: created.id, name, sortOrder })),
+        });
         return created;
       });
       return this.get(studioId, album.id);
@@ -178,6 +185,7 @@ export class AlbumsService {
     const data: Prisma.AlbumUncheckedUpdateInput = {};
     if (input.code !== undefined) data.code = input.code;
     if (input.title !== undefined) data.title = input.title;
+    if (input.welcomeMessage !== undefined) data.welcomeMessage = input.welcomeMessage;
     if (input.quota !== undefined) data.quota = input.quota;
     if (input.allowDownload !== undefined) data.allowDownload = input.allowDownload;
     if (input.selectionDeadline !== undefined) data.selectionDeadline = selection;

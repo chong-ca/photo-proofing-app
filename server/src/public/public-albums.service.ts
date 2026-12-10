@@ -63,6 +63,7 @@ export class PublicAlbumsService {
 
     return {
       title: album.title,
+      welcomeMessage: album.welcomeMessage,
       studio: await toStudioProfile(this.storage, album.studio),
       status: album.status,
       quota: album.quota,

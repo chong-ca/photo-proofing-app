@@ -55,6 +55,7 @@ model Studio {
   users      User[]
   albums     Album[]
   tagPresets TagPreset[]
+  albumTemplates AlbumTemplate[]
   payments   BankTransferOrder[]
 
   @@index([planId])
@@ -85,6 +86,7 @@ model Album {
   // Mã nội bộ của studio (vd "DH CD TRANG"), tách khỏi tên hiển thị cho khách.
   code              String
   title             String
+  welcomeMessage    String?     @map("welcome_message")
   status            AlbumStatus @default(DRAFT)
   // null = không giới hạn số ảnh được chọn.
   quota             Int?
@@ -125,6 +127,21 @@ model Album {
   @@unique([studioId, code])
   @@index([studioId, status])
   @@map("album")
+}
+
+model AlbumTemplate {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  studioId      String   @map("studio_id") @db.Uuid
+  name          String
+  quota         Int?
+  selectionDays Int?     @map("selection_days")
+  welcomeMessage String? @map("welcome_message")
+  folderNames   String[] @map("folder_names")
+
+  studio Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  @@unique([studioId, name])
+  @@map("album_template")
 }
 
 enum StudioNotificationKind {

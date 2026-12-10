@@ -46,6 +46,9 @@ export function WelcomeDialog({ token, album, state }: { token: string; album: P
         <span className="font-semibold">{album.studio.name}</span> gửi bạn album{' '}
         <span className="font-semibold">“{album.title}”</span> để xem và chọn ảnh.
       </p>
+      {album.welcomeMessage && (
+        <p className="mb-4 whitespace-pre-wrap rounded-field bg-neutral-50 p-3 text-sm text-neutral-700">{album.welcomeMessage}</p>
+      )}
       <ol className="mb-5 flex flex-col gap-3 text-sm text-neutral-700">
         <Step n={1}>
           Thả tim <HeartIcon filled width={14} height={14} className="inline -mt-0.5 text-rose-500" /> ở góc ảnh (hoặc chạm

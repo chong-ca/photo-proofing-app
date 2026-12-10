@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { albumStatusSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
+import { albumStatusSchema, albumWelcomeMessageSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
 
 export const COMMENT_BODY_MAX = 1000;
 export const COMMENT_TAGS_MAX = 10;
@@ -69,6 +69,7 @@ export const publicPhotoSchema = photoSchema.omit({ sizeBytes: true }).extend({
 export type PublicPhoto = z.infer<typeof publicPhotoSchema>;
 
 export const publicAlbumSchema = z.object({
+  welcomeMessage: albumWelcomeMessageSchema.optional(),
   title: z.string(),
   studio: z.object({
     name: z.string(),
