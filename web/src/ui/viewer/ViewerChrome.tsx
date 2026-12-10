@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ZoomInIcon, ZoomOutIcon } from '../icons';
 import { canZoomIn, type ZoomPan } from './use-zoom-pan';
+import { viewerPhotoSize } from './ViewerImage';
 
 /** Nút icon trên thanh thao tác dưới ảnh xem lớn (trang khách và trang studio dùng chung). */
 export const barIcon = 'relative inline-flex h-12 w-12 items-center justify-center rounded-button transition active:scale-90';
@@ -65,18 +66,22 @@ export function ViewerTopBar({ fileName, index, total, onClose, zoom }: ViewerTo
 export function ZoomLayer({
   zoom,
   imageRef,
+  width,
+  height,
   children,
 }: {
   zoom: ZoomPan;
   imageRef: RefObject<HTMLDivElement | null>;
+  width: number;
+  height: number;
   children: ReactNode;
 }) {
   return (
     <div
       ref={imageRef}
       data-testid="zoom-layer"
-      className={`relative ${zoom.smooth ? 'transition-transform duration-200 ease-out' : ''}`}
-      style={{ transform: `translate(${zoom.zoom.x}px, ${zoom.zoom.y}px) scale(${zoom.zoom.scale})` }}
+      className={`relative min-w-0 ${zoom.smooth ? 'transition-transform duration-200 ease-out' : ''}`}
+      style={{ ...viewerPhotoSize(width, height), transform: `translate(${zoom.zoom.x}px, ${zoom.zoom.y}px) scale(${zoom.zoom.scale})` }}
     >
       {children}
     </div>

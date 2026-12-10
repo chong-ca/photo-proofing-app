@@ -65,7 +65,7 @@ export const publicPhotoSchema = photoSchema.omit({ sizeBytes: true }).extend({
   pickedBy: z.array(z.string()),
   commentCount: z.number(),
   /** Chỉ có khi album đã giao (DELIVERED) và ảnh này có bản chỉnh sửa. */
-  edited: z.object({ fileName: z.string(), thumbUrl: z.string(), previewUrl: z.string() }).nullable(),
+  edited: z.object({ fileName: z.string(), thumbUrl: z.string(), previewUrl: z.string(), mobilePreviewUrl: z.string().optional() }).nullable(),
 });
 export type PublicPhoto = z.infer<typeof publicPhotoSchema>;
 

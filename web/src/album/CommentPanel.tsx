@@ -59,12 +59,7 @@ export function CommentPanel(props: CommentPanelProps) {
         tags,
         ...(draft.strokes.length > 0 ? { drawing: draft.strokes } : {}),
       }),
-    onSuccess: async () => {
-      setBody('');
-      setTags([]);
-      onDraftChange({ active: false, strokes: [] });
-      await refresh();
-    },
+    onSuccess: refresh,
     onError: (err) => {
       if (err instanceof ApiError && err.body.needsName) onNeedName();
       else toast(errorMessage(err), 'error');
@@ -112,7 +107,14 @@ export function CommentPanel(props: CommentPanelProps) {
           onSubmit={(e) => {
             e.preventDefault();
             if (!album.me) onNeedName();
-            else if (canSend) create.mutate();
+            else if (canSend) create.mutate(undefined, {
+              // Chỉ xoá nháp nếu khung góp ý của ảnh này vẫn đang mở.
+              onSuccess: () => {
+                setBody('');
+                setTags([]);
+                onDraftChange({ active: false, strokes: [] });
+              },
+            });
           }}
         >
           {album.tagPresets.length > 0 && (

@@ -45,7 +45,7 @@ export class PublicAlbumsService {
         include: {
           picks: { select: { chooserId: true } },
           _count: { select: { comments: true } },
-          pairedBy: { select: { id: true, fileName: true } },
+          pairedBy: { select: { id: true, fileName: true, hasMobilePreview: true } },
         },
       }),
       this.prisma.chooser.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'asc' } }),
@@ -81,12 +81,12 @@ export class PublicAlbumsService {
           height: p.height,
           takenAt: p.takenAt?.toISOString() ?? null,
           kind: p.kind,
-          ...(await photoUrls(this.storage, album.id, p.id)),
+          ...(await photoUrls(this.storage, album.id, p)),
           pickedBy: p.picks.map((x) => x.chooserId),
           commentCount: p._count.comments,
           edited:
             delivered && p.pairedBy
-              ? { fileName: p.pairedBy.fileName, ...(await photoUrls(this.storage, album.id, p.pairedBy.id)) }
+              ? { fileName: p.pairedBy.fileName, ...(await photoUrls(this.storage, album.id, p.pairedBy)) }
               : null,
         })),
       ),

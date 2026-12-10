@@ -41,11 +41,12 @@ export function createFakeApi(opts: FakeOptions = {}) {
     kind: 'ORIGINAL',
     thumbUrl: `/thumb/${i + 1}.webp`,
     previewUrl: `/preview/${i + 1}.webp`,
+    mobilePreviewUrl: `/mobile-preview/${i + 1}.webp`,
     pickedBy: [],
     commentCount: 0,
     edited:
       opts.delivered && i === 0
-        ? { fileName: `IMG_0001.jpg`, thumbUrl: '/edited/thumb/1.webp', previewUrl: '/edited/preview/1.webp' }
+        ? { fileName: `IMG_0001.jpg`, thumbUrl: '/edited/thumb/1.webp', previewUrl: '/edited/preview/1.webp', mobilePreviewUrl: '/edited/mobile-preview/1.webp' }
         : null,
   }));
   const state = {

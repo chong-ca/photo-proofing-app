@@ -556,7 +556,26 @@ describe('lightbox kiểu mạng xã hội', () => {
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     const next = await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    expect(next).toBe(viewer);
     expect(within(next).getByTestId('preview-placeholder')).toHaveAttribute('src', '/thumb/2.webp');
+  });
+
+  it('mobile dùng bản 960 px và giữ bản đó hiển thị khi chờ ảnh zoom 1600 px', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query.startsWith('(width < 768px)') }));
+    const { viewer } = await openFirst();
+    const fit = within(viewer).getByRole('img', { name: 'IMG_0001.jpg' });
+    expect(fit).toHaveAttribute('src', '/mobile-preview/1.webp');
+    expect(within(viewer).queryByTestId('zoom-preview')).not.toBeInTheDocument();
+    fireEvent.load(fit);
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Phóng to' }));
+    const zoom = within(viewer).getByTestId('zoom-preview');
+    expect(zoom).toHaveAttribute('src', '/preview/1.webp');
+    expect(zoom).toHaveClass('opacity-0');
+    expect(fit).toHaveClass('opacity-100');
+    fireEvent.load(zoom);
+    expect(zoom).toHaveClass('opacity-100');
+    fireEvent.click(zoomLevel(viewer));
+    expect(within(viewer).queryByTestId('zoom-preview')).not.toBeInTheDocument();
   });
 
   it('nút + phóng to từng nấc, tối đa 400%; nút − và mức % đưa về 100%', async () => {
@@ -715,10 +734,17 @@ describe('album đã giao ảnh chỉnh sửa', () => {
   });
 
   it('mở ảnh có bản sửa: thấy thanh so sánh trước/sau; ảnh chưa sửa thì không', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query.startsWith('(width < 768px)') }));
     setup({ delivered: true });
     fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
     const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
     expect(within(viewer).getByRole('slider')).toBeInTheDocument();
+    expect(within(viewer).getByRole('img', { name: 'IMG_0001.jpg (ảnh gốc)' })).toHaveAttribute('src', '/mobile-preview/1.webp');
+    expect(within(viewer).getByRole('img', { name: 'IMG_0001.jpg (bản chỉnh sửa)' })).toHaveAttribute('src', '/edited/mobile-preview/1.webp');
+    expect(within(viewer).getAllByTestId('preview-placeholder').map((image) => image.getAttribute('src')))
+      .toEqual(['/thumb/1.webp', '/edited/thumb/1.webp']);
+    fireEvent.load(within(viewer).getByRole('img', { name: 'IMG_0001.jpg (ảnh gốc)' }));
+    expect(within(viewer).getByTestId('preview-placeholder')).toHaveAttribute('src', '/edited/thumb/1.webp');
     fireEvent.click(within(viewer).getByRole('button', { name: 'Ảnh sau' }));
     const next = await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
     expect(within(next).queryByRole('slider')).not.toBeInTheDocument();

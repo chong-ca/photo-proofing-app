@@ -4,7 +4,7 @@ import exifr from 'exifr';
 import { MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
+import { MOBILE_PREVIEW_WIDTH, THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
 import type { Photo as PhotoRow } from '../generated/prisma/client.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { parseExifDateTime } from './exif-time.js';
@@ -95,6 +95,7 @@ export class PhotoIngestService {
             storageKey: input.key,
             width: analysed.width,
             height: analysed.height,
+            hasMobilePreview: analysed.width > MOBILE_PREVIEW_WIDTH,
             takenAt: analysed.takenAt,
             sizeBytes: BigInt(size),
             kind: input.kind ?? 'ORIGINAL',
@@ -102,6 +103,7 @@ export class PhotoIngestService {
           },
         });
         for (const width of THUMB_WIDTHS) {
+          if (width === MOBILE_PREVIEW_WIDTH && !created.hasMobilePreview) continue;
           const thumb = await sharp(analysed.preview.data, { raw: analysed.preview.raw })
             .resize({ width, withoutEnlargement: true })
             .webp({ quality: 80 })

@@ -17,6 +17,8 @@ npm run dev:server
 npm run dev:web           # http://localhost:4101
 ```
 
+Sau khi áp dụng migration cho ảnh 960 px, có thể tạo bản mobile cho các album cũ bằng `npm run photos:backfill-mobile-previews -w @trap-anh/server`. Thêm `-- --album <id>` để chạy cho một album. Ảnh cũ dùng bản 1600 px trong lúc chờ bổ sung.
+
 ## Nhập ảnh từ Google Drive
 
 Bật Google Drive API trong Google Cloud và tạo API key giới hạn cho Drive API. Đặt key vào `GOOGLE_DRIVE_API_KEY` trong `.env` hoặc cấu hình môi trường của server. Áp dụng migration bằng `npm run db:deploy` rồi khởi động lại server.

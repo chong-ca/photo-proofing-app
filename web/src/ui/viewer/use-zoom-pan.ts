@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { clampPan, MAX_ZOOM, MIN_ZOOM, NO_ZOOM, ZOOM_STEP, zoomAt, type Box, type Zoom } from './zoom';
 
 interface Point {
@@ -17,6 +17,7 @@ const ZOOM_SNAP = 1.05;
 const WHEEL_SPEED = 0.0025;
 
 interface ZoomPanOptions {
+  photoId: string;
   /** Ref do component gọi tạo và gắn vào khung ảnh / lớp ảnh, để giá trị trả về không chứa ref. */
   stageRef: RefObject<HTMLDivElement | null>;
   imageRef: RefObject<HTMLDivElement | null>;
@@ -53,12 +54,24 @@ export function isControl(target: EventTarget): boolean {
 }
 
 /** Phóng, kéo, pinch và cuộn chuột trên ảnh xem lớn; dùng chung cho trang khách và trang studio. */
-export function useZoomPan({ stageRef, imageRef, zoomable, swipeable, onSwipeEnd, onPanEnd }: ZoomPanOptions): ZoomPan {
+export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, onSwipeEnd, onPanEnd }: ZoomPanOptions): ZoomPan {
+  const [zoomPhotoId, setZoomPhotoId] = useState(photoId);
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [smooth, setSmooth] = useState(false);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
   const zoomed = zoom.scale > MIN_ZOOM;
+
+  if (zoomPhotoId !== photoId) {
+    setZoomPhotoId(photoId);
+    setZoom(NO_ZOOM);
+    setSmooth(false);
+  }
+
+  useLayoutEffect(() => {
+    pointers.current.clear();
+    gesture.current = null;
+  }, [photoId]);
 
   useEffect(() => {
     // React gắn wheel dạng passive nên không chặn được trang cuộn: phải tự gắn listener.

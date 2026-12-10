@@ -1,4 +1,5 @@
-export const THUMB_WIDTHS = [480, 1600] as const;
+export const MOBILE_PREVIEW_WIDTH = 960;
+export const THUMB_WIDTHS = [480, MOBILE_PREVIEW_WIDTH, 1600] as const;
 export type ThumbWidth = (typeof THUMB_WIDTHS)[number];
 
 export function albumPrefix(albumId: string): string {

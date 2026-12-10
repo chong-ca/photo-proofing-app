@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
 import { BeforeAfter } from '../ui/BeforeAfter';
@@ -6,7 +6,9 @@ import { useEscapeLayer } from '../ui/escape-stack';
 import { FlyingHeart } from '../ui/FlyingHeart';
 import { ChatIcon, DownloadIcon, HeartIcon, PencilIcon } from '../ui/icons';
 import { isControl, SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
+import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
+import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { useToast } from '../ui/toast';
 import { CommentPanel, type DraftDrawing } from './CommentPanel';
 import { DrawingLayer } from './DrawingLayer';
@@ -27,28 +29,32 @@ const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 const EMPTY_DRAFT: DraftDrawing = { active: false, strokes: [] };
 
-export function Lightbox(props: LightboxProps) {
-  // Đổi ảnh thì bỏ nét vẽ nháp, nét đang xem và mức phóng của ảnh trước.
-  return <LightboxInner key={props.photoId} {...props} />;
-}
-
-function LightboxInner({ token, album, order, photoId, focusCommentId = null, onNavigate, onClose, onTogglePick, onNeedName }: LightboxProps) {
+export function Lightbox({ token, album, order, photoId, focusCommentId = null, onNavigate, onClose, onTogglePick, onNeedName }: LightboxProps) {
   const toast = useToast();
+  const [activePhotoId, setActivePhotoId] = useState(photoId);
   const [draft, setDraft] = useState<DraftDrawing>(EMPTY_DRAFT);
   const [shown, setShown] = useState<Comment | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(() => Boolean(focusCommentId));
-  // Ảnh xem lớn tải chậm hơn ảnh nhỏ ở lưới (đã có sẵn trong cache): hiện ảnh nhỏ trước để chuyển ảnh không bị nháy đen.
-  const [previewLoaded, setPreviewLoaded] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLDivElement>(null);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const lastLikeAt = useRef(Number.NEGATIVE_INFINITY);
   const [burst, setBurst] = useState(0);
 
-  const index = order.indexOf(photoId);
-  const photo = album.photos.find((p) => p.id === photoId);
-  const prevId = index > 0 ? order[index - 1] : undefined;
-  const nextId = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
+  if (activePhotoId !== photoId) {
+    setActivePhotoId(photoId);
+    setDraft(EMPTY_DRAFT);
+    setShown(null);
+    setCommentsOpen(Boolean(focusCommentId));
+    setBurst(0);
+  }
+
+  useLayoutEffect(() => {
+    lastTap.current = null;
+    lastLikeAt.current = Number.NEGATIVE_INFINITY;
+  }, [photoId]);
+
+  const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
   const meId = album.me?.id ?? null;
   const mine = meId !== null && (photo?.pickedBy.includes(meId) ?? false);
   // Ảnh có bản sửa dùng thanh kéo so sánh, còn lúc vẽ thì nét vẽ phải khớp ảnh gốc: hai lúc đó không phóng.
@@ -77,14 +83,6 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
   }, [prevId, nextId, photoId, album.selectionOpen, album.me, mine, onNavigate, onTogglePick]);
 
   useEffect(() => {
-    // Tải trước ảnh kề bên để bấm qua lại không phải chờ.
-    for (const id of [prevId, nextId]) {
-      const p = id ? album.photos.find((x) => x.id === id) : undefined;
-      if (p) new Image().src = p.previewUrl;
-    }
-  }, [prevId, nextId, album.photos]);
-
-  useEffect(() => {
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -94,6 +92,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
 
   // Ảnh đang vẽ hay có thanh so sánh thì kéo ngang không phải là vuốt chuyển ảnh.
   const zoom = useZoomPan({
+    photoId,
     stageRef,
     imageRef,
     zoomable,
@@ -150,11 +149,6 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
     }
     setDraft((d) => ({ ...d, strokes: [...d.strokes, stroke] }));
   };
-  // Màn hẹp: góp ý mở thành tấm dưới, ảnh thu lại phần còn trống.
-  const imageMaxH = commentsOpen
-    ? 'max-h-[calc(55dvh-7.5rem)] md:max-h-[calc(100dvh-8rem)]'
-    : 'max-h-[calc(100dvh-8rem)]';
-
   return (
     <div
       role="dialog"
@@ -166,7 +160,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
 
         <div
           ref={stageRef}
-          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${
+          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${viewerPhotoHeight(commentsOpen)} ${
             zoom.zoomed ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
           onDoubleClick={(e) => {
@@ -175,31 +169,29 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
           {...zoom.stageHandlers}
         >
           {photo.edited ? (
-            <BeforeAfter before={photo.previewUrl} after={photo.edited.previewUrl} alt={photo.fileName} className={imageMaxH} />
+            <BeforeAfter
+              key={photo.id}
+              before={fitPreviewUrl(photo, mobile)}
+              beforeThumbnail={photo.thumbUrl}
+              after={fitPreviewUrl(photo.edited, mobile)}
+              afterThumbnail={photo.edited.thumbUrl}
+              alt={photo.fileName}
+              width={photo.width}
+              height={photo.height}
+            />
           ) : (
-            <ZoomLayer zoom={zoom} imageRef={imageRef}>
-              {!previewLoaded && (
-                <img
-                  src={photo.thumbUrl}
-                  alt=""
-                  data-testid="preview-placeholder"
-                  draggable={false}
-                  className="absolute inset-0 h-full w-full select-none rounded-photo object-contain"
-                />
-              )}
-              <img
-                src={photo.previewUrl}
+            <ZoomLayer zoom={zoom} imageRef={imageRef} width={photo.width} height={photo.height}>
+              <ViewerImage
+                src={fitPreviewUrl(photo, mobile)}
+                zoomSrc={zoom.zoomed ? photo.previewUrl : undefined}
+                thumbnail={photo.thumbUrl}
                 alt={photo.fileName}
-                width={photo.width || undefined}
-                height={photo.height || undefined}
-                draggable={false}
-                onLoad={() => setPreviewLoaded(true)}
-                className={`block h-auto w-auto max-w-full select-none rounded-photo object-contain transition-opacity duration-200 ${imageMaxH} ${
-                  previewLoaded ? 'opacity-100' : 'opacity-0'
-                }`}
+                width={photo.width}
+                height={photo.height}
+                className={viewerPhotoClass}
               />
               {draft.active || draft.strokes.length > 0 ? (
-                <DrawingLayer strokes={draft.strokes} {...(draft.active ? { onAddStroke: addStroke } : {})} />
+                <DrawingLayer key={photo.id} strokes={draft.strokes} {...(draft.active ? { onAddStroke: addStroke } : {})} />
               ) : (
                 shown?.drawing && <DrawingLayer strokes={shown.drawing} />
               )}
@@ -267,6 +259,7 @@ function LightboxInner({ token, album, order, photoId, focusCommentId = null, on
       {commentsOpen && (
         <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
           <CommentPanel
+            key={photo.id}
             focusCommentId={focusCommentId}
             token={token}
             album={album}

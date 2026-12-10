@@ -568,12 +568,20 @@ describe('xem ảnh trong studio', () => {
   });
 
   it('đóng góp ý bằng nút trong khung, chuyển ảnh vẫn giữ trạng thái đóng / mở', async () => {
-    setup({ albums: [album('a1', { photos: [studioPhoto(1), studioPhoto(2)] })] }, '/studio/albums/a1');
+    setup({ albums: [album('a1', { photos: [studioPhoto(1), studioPhoto(2), studioPhoto(3)] })] }, '/studio/albums/a1');
     const viewer = await openViewer();
     fireEvent.click(within(viewer).getByRole('button', { name: 'Góp ý (0)' }));
-    fireEvent.click(within(viewer).getByRole('button', { name: 'Ảnh sau' }));
+    fireEvent.change(within(viewer).getByLabelText('Trả lời góp ý'), { target: { value: 'Nháp ảnh đầu' } });
+    const nextButton = within(viewer).getByRole('button', { name: 'Ảnh sau' });
+    fireEvent.click(nextButton);
     const next = await screen.findByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    expect(next).toBe(viewer);
+    expect(within(next).getByRole('button', { name: 'Ảnh sau' })).toBe(nextButton);
+    expect(within(next).getByTestId('preview-placeholder')).toHaveAttribute('src', '/t/2.webp');
+    fireEvent.load(within(next).getByRole('img', { name: 'IMG_0002.jpg' }));
+    expect(within(next).queryByTestId('preview-placeholder')).not.toBeInTheDocument();
     expect(within(next).getByRole('button', { name: 'Góp ý (0)' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(next).getByLabelText('Trả lời góp ý')).toHaveValue('');
     fireEvent.click(within(next).getByRole('button', { name: 'Đóng góp ý' }));
     expect(within(next).queryByLabelText('Trả lời góp ý')).not.toBeInTheDocument();
     expect(within(next).getByRole('button', { name: 'Góp ý (0)' })).toHaveAttribute('aria-expanded', 'false');
@@ -654,12 +662,26 @@ describe('xem ảnh trong studio', () => {
     const toggle = within(viewer).getByRole('button', { name: 'So sánh trước/sau' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(within(viewer).getByRole('slider')).toBeInTheDocument();
+    expect(within(viewer).getAllByTestId('preview-placeholder').map((image) => image.getAttribute('src')))
+      .toEqual(['/t/1.webp', '/e/t']);
     expect(within(viewer).queryByRole('button', { name: 'Phóng to' })).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(within(viewer).queryByRole('slider')).not.toBeInTheDocument();
     expect(within(viewer).getByRole('button', { name: 'Phóng to' })).toBeInTheDocument();
+  });
+
+  it('mobile: so sánh bằng hai bản 960 px, phóng ảnh gốc bằng bản 1600 px', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query.startsWith('(width < 768px)') }));
+    const edited = { id: 'e1', fileName: 'IMG_0001.jpg', thumbUrl: '/e/t', previewUrl: '/e/p', mobilePreviewUrl: '/e/960' };
+    setup({ albums: [album('a1', { status: 'EDITING', photos: [picked(1, { edited, mobilePreviewUrl: '/p/960' })] })] }, '/studio/albums/a1');
+    const viewer = within(await openViewer());
+    expect(viewer.getByRole('img', { name: 'IMG_0001.jpg (ảnh gốc)' })).toHaveAttribute('src', '/p/960');
+    expect(viewer.getByRole('img', { name: 'IMG_0001.jpg (bản chỉnh sửa)' })).toHaveAttribute('src', '/e/960');
+    fireEvent.click(viewer.getByRole('button', { name: 'So sánh trước/sau' }));
+    fireEvent.click(viewer.getByRole('button', { name: 'Phóng to' }));
+    expect(viewer.getByTestId('zoom-preview')).toHaveAttribute('src', '/p/1.webp');
   });
 
   it('ảnh chưa có bản sửa: không có nút so sánh', async () => {

@@ -34,7 +34,7 @@ it('dọn file cũ của album đã xoá và upload thiếu finalize, giữ file
   const edited = await t.prisma.photo.findUniqueOrThrow({ where: { storageKey: editedKey } });
   const unfinished = await uploadFile(t, owner.cookie, live.id, live.folderId, 'unfinished.png', await plainPng(), 'image/png');
   const looseEdit = `${editedPrefix(live.id)}unfinished.png`;
-  const looseThumbnail = thumbKey(live.id, randomUUID(), 1600);
+  const looseThumbnail = thumbKey(live.id, randomUUID(), 960);
   const activeCover = `${albumPrefix(live.id)}covers/${randomUUID()}.webp`;
   const oldCover = `${albumPrefix(live.id)}covers/${randomUUID()}.webp`;
   const logo = `studios/${owner.studioId}/logo.png`;

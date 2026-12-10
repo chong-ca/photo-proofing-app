@@ -16,6 +16,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:seed:platform": "node --import tsx prisma/seed.ts --platform-only",
+    "photos:backfill-mobile-previews": "node --import tsx prisma/backfill-mobile-previews.ts",
     "db:reset": "prisma migrate reset --force"
   },
   "dependencies": {

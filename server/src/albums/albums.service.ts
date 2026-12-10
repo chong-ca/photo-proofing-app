@@ -29,7 +29,7 @@ import type {
 } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../storage/storage-keys.js';
+import { albumPrefix, editedPrefix, originalsPrefix, THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
 import type { Album, Photo as PhotoRow, Prisma } from '../generated/prisma/client.js';
 import { isForeignKeyViolation, isRecordNotFound, isUniqueViolation } from '../common/prisma-errors.js';
 import { hashSecret } from '../auth/password.js';
@@ -435,7 +435,7 @@ export class AlbumsService {
     });
     try {
       await this.storage.deleteKeys(
-        photos.flatMap((p) => [p.storageKey, thumbKey(albumId, p.id, 480), thumbKey(albumId, p.id, 1600)]),
+        photos.flatMap((p) => [p.storageKey, ...THUMB_WIDTHS.map((width) => thumbKey(albumId, p.id, width))]),
       );
     } catch (err) {
       this.logger.warn(`Đã xoá ${photos.length} ảnh nhưng còn file trên S3: ${String(err)}`);
@@ -550,27 +550,27 @@ export class AlbumsService {
   }
 
   private async toPhoto(p: PhotoRow): Promise<Photo> {
-    return { ...photoMetadata(p), ...(await photoUrls(this.storage, p.albumId, p.id)) };
+    return { ...photoMetadata(p), ...(await photoUrls(this.storage, p.albumId, p)) };
   }
 
   private async toStudioPhoto(p: StudioPhotoRow, filesUnavailable: boolean): Promise<StudioPhoto> {
-    const urls = (id: string) => filesUnavailable
+    const urls = (photo: PhotoRow) => filesUnavailable
       ? { thumbUrl: null, previewUrl: null }
-      : photoUrls(this.storage, p.albumId, id);
+      : photoUrls(this.storage, p.albumId, photo);
     const edited = p.pairedBy;
     return {
       ...photoMetadata(p),
-      ...(await urls(p.id)),
+      ...(await urls(p)),
       pickedBy: p.picks.map((x) => x.chooserId),
       commentCount: p._count.comments,
       edited: edited
-        ? { id: edited.id, fileName: edited.fileName, ...(await urls(edited.id)) }
+        ? { id: edited.id, fileName: edited.fileName, ...(await urls(edited)) }
         : null,
     };
   }
 }
 
-function photoMetadata(p: PhotoRow): Omit<Photo, 'thumbUrl' | 'previewUrl'> {
+function photoMetadata(p: PhotoRow): Omit<Photo, 'thumbUrl' | 'previewUrl' | 'mobilePreviewUrl'> {
   return {
     id: p.id,
     folderId: p.folderId,

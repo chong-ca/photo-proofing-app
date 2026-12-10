@@ -1,18 +1,19 @@
 import { DEFAULT_COVER_POSITION, type CoverPosition } from '@trap-anh/shared';
-import type { Album } from '../generated/prisma/client.js';
+import type { Album, Photo } from '../generated/prisma/client.js';
 import type { StorageService } from '../storage/storage.service.js';
-import { thumbKey } from '../storage/storage-keys.js';
+import { MOBILE_PREVIEW_WIDTH, thumbKey } from '../storage/storage-keys.js';
 
 export async function photoUrls(
   storage: StorageService,
   albumId: string,
-  photoId: string,
-): Promise<{ thumbUrl: string; previewUrl: string }> {
-  const [thumbUrl, previewUrl] = await Promise.all([
-    storage.presignGet(thumbKey(albumId, photoId, 480)),
-    storage.presignGet(thumbKey(albumId, photoId, 1600)),
+  photo: Pick<Photo, 'id' | 'hasMobilePreview'>,
+): Promise<{ thumbUrl: string; previewUrl: string; mobilePreviewUrl?: string }> {
+  const [thumbUrl, previewUrl, mobilePreviewUrl] = await Promise.all([
+    storage.presignGet(thumbKey(albumId, photo.id, 480)),
+    storage.presignGet(thumbKey(albumId, photo.id, 1600)),
+    photo.hasMobilePreview ? storage.presignGet(thumbKey(albumId, photo.id, MOBILE_PREVIEW_WIDTH)) : undefined,
   ]);
-  return { thumbUrl, previewUrl };
+  return { thumbUrl, previewUrl, ...(mobilePreviewUrl ? { mobilePreviewUrl } : {}) };
 }
 
 export function coverUrl(

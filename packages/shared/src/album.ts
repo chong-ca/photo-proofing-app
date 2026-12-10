@@ -102,6 +102,7 @@ export const photoSchema = z.object({
   kind: z.enum(['ORIGINAL', 'EDITED']),
   thumbUrl: z.string(),
   previewUrl: z.string(),
+  mobilePreviewUrl: z.string().optional(),
 });
 export type Photo = z.infer<typeof photoSchema>;
 
@@ -150,6 +151,7 @@ export const editedVersionSchema = z.object({
   fileName: z.string(),
   thumbUrl: z.string(),
   previewUrl: z.string(),
+  mobilePreviewUrl: z.string().optional(),
 });
 export type EditedVersion = z.infer<typeof editedVersionSchema>;
 

@@ -123,8 +123,11 @@ export class StorageService {
     }
   }
 
-  async getBytes(key: string): Promise<Buffer> {
-    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+  async getBytes(key: string, abortSignal?: AbortSignal): Promise<Buffer> {
+    const res = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      abortSignal ? { abortSignal } : undefined,
+    );
     if (!res.Body) throw new Error(`Object rỗng: ${key}`);
     return Buffer.from(await res.Body.transformToByteArray());
   }

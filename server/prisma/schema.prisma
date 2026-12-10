@@ -293,6 +293,7 @@ model Photo {
   storageKey    String    @unique @map("storage_key")
   width         Int
   height        Int
+  hasMobilePreview Boolean @default(false) @map("has_mobile_preview")
   // null khi ảnh không có EXIF; sắp xếp theo giờ chụp sẽ đẩy xuống cuối.
   takenAt       DateTime? @map("taken_at") @db.Timestamptz(3)
   sizeBytes     BigInt    @map("size_bytes")

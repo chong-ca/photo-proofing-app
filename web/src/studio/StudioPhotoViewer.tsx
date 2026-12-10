@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { COMMENT_BODY_MAX, type AlbumDetail, type Comment, type StudioComment } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, studioApi } from '../api/studio';
@@ -11,6 +11,8 @@ import { ChatIcon, CheckIcon, CloseIcon, CompareIcon, HeartIcon, ImageIcon, Tras
 import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
+import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
+import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { DrawingLayer } from '../album/DrawingLayer';
 import { STORAGE_CLEANUP_LABEL } from './status';
@@ -30,43 +32,34 @@ interface ViewerProps {
 // Màn rộng có chỗ đặt khung góp ý cạnh ảnh nên mở sẵn; điện thoại thì để ảnh chiếm hết.
 const wideScreen = () => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
 
-export function StudioPhotoViewer(props: ViewerProps) {
+export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, onSetCover, onNavigate, onClose, initiallyShowComments }: ViewerProps) {
   // Giữ trạng thái đóng / mở góp ý khi chuyển ảnh; phần còn lại làm mới theo từng ảnh.
-  const [commentsOpen, setCommentsOpen] = useState(() => props.initiallyShowComments === true || wideScreen());
-  return <ViewerInner key={props.photoId} {...props} commentsOpen={commentsOpen} onCommentsOpenChange={setCommentsOpen} />;
-}
-
-interface InnerProps extends ViewerProps {
-  commentsOpen: boolean;
-  onCommentsOpenChange: (open: boolean) => void;
-}
-
-function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, onNavigate, onClose, commentsOpen, onCommentsOpenChange }: InnerProps) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const now = useNow(60_000);
-  const [reply, setReply] = useState('');
-  const [replyToId, setReplyToId] = useState<string | null>(null);
+  const [commentsOpen, setCommentsOpen] = useState(() => initiallyShowComments === true || wideScreen());
+  const [activePhotoId, setActivePhotoId] = useState(photoId);
   const [shown, setShown] = useState<Comment | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [compare, setCompare] = useState(true);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLDivElement>(null);
 
-  const index = order.indexOf(photoId);
-  const photo = album.photos.find((p) => p.id === photoId);
-  const prevId = index > 0 ? order[index - 1] : undefined;
-  const nextId = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
+  if (activePhotoId !== photoId) {
+    setActivePhotoId(photoId);
+    setShown(null);
+    setConfirmDelete(false);
+    setCompare(true);
+  }
+
+  const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
-  const authors = new Map(photoComments.map((c) => [c.id, c.author.name]));
-  const replyToName = replyToId ? authors.get(replyToId) : undefined;
   const hasPreview = Boolean(photo?.previewUrl);
-  const editedPreview = photo?.edited?.previewUrl;
+  const fitPreview = photo && fitPreviewUrl(photo, mobile);
+  const editedPreview = photo?.edited && fitPreviewUrl(photo.edited, mobile);
   const showCompare = Boolean(editedPreview) && compare;
 
   // Đang so sánh thì kéo ngang là kéo thanh so sánh, không phải phóng hay chuyển ảnh.
   const zoom = useZoomPan({
+    photoId,
     stageRef,
     imageRef,
     zoomable: hasPreview && !showCompare,
@@ -89,58 +82,11 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
     return () => window.removeEventListener('keydown', onKey);
   }, [prevId, nextId, onNavigate]);
 
-  const refresh = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: albumKey(album.id) }),
-      qc.invalidateQueries({ queryKey: albumCommentsKey(album.id) }),
-    ]);
-
-  const addReply = useMutation({
-    mutationFn: (body: string) => studioApi.addComment(album.id, photoId, {
-      body,
-      ...(replyToId ? { replyToId } : {}),
-    }),
-    onSuccess: async () => {
-      setReply('');
-      setReplyToId(null);
-      await refresh();
-    },
-    onError: (err) => toast(errorMessage(err), 'error'),
-  });
-  const resolveComment = useMutation({
-    mutationFn: (comment: StudioComment) =>
-      studioApi.setCommentResolution(album.id, comment.id, { resolved: !comment.resolved }),
-    onSuccess: async () => qc.invalidateQueries({ queryKey: albumCommentsKey(album.id) }),
-    onError: (err) => toast(errorMessage(err), 'error'),
-  });
-  const removeComment = useMutation({
-    mutationFn: (commentId: string) => studioApi.deleteComment(album.id, commentId),
-    onSuccess: refresh,
-    onError: (err) => toast(errorMessage(err), 'error'),
-  });
-  const removePhoto = useMutation({
-    mutationFn: () => studioApi.removePhoto(album.id, photoId),
-    onSuccess: async () => {
-      setConfirmDelete(false);
-      // Xoá xong chuyển sang ảnh kế bên thay vì đóng hẳn, để dọn nhiều ảnh liên tiếp cho nhanh.
-      if (nextId) onNavigate(nextId);
-      else if (prevId) onNavigate(prevId);
-      else onClose();
-      await refresh();
-    },
-    onError: (err) => {
-      setConfirmDelete(false);
-      toast(errorMessage(err), 'error');
-    },
-  });
-
   if (!photo) return null;
 
   const pickedNames = photo.pickedBy.map((id) => names.get(id) ?? '?');
   const isCover = album.coverPhotoId === photo.id;
   const coverLabel = isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa';
-  const canSend = reply.trim() !== '' && !addReply.isPending && (!replyToId || Boolean(replyToName));
-  const imageMaxH = commentsOpen ? 'max-h-[calc(55dvh-7.5rem)] md:max-h-[calc(100dvh-8rem)]' : 'max-h-[calc(100dvh-8rem)]';
 
   return (
     <div role="dialog" aria-label={`Ảnh ${photo.fileName}`} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row">
@@ -149,22 +95,32 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
 
         <div
           ref={stageRef}
-          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${
+          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden px-2 ${viewerPhotoHeight(commentsOpen)} ${
             zoom.zoomed ? 'cursor-grab active:cursor-grabbing' : ''
           }`}
           {...zoom.stageHandlers}
         >
-          {photo.previewUrl && showCompare && editedPreview ? (
-            <BeforeAfter before={photo.previewUrl} after={editedPreview} alt={photo.fileName} className={imageMaxH} />
-          ) : photo.previewUrl ? (
-            <ZoomLayer zoom={zoom} imageRef={imageRef}>
-              <img
-                src={photo.previewUrl}
+          {fitPreview && showCompare && editedPreview ? (
+            <BeforeAfter
+              key={photo.id}
+              before={fitPreview}
+              beforeThumbnail={photo.thumbUrl}
+              after={editedPreview}
+              afterThumbnail={photo.edited?.thumbUrl}
+              alt={photo.fileName}
+              width={photo.width}
+              height={photo.height}
+            />
+          ) : fitPreview ? (
+            <ZoomLayer zoom={zoom} imageRef={imageRef} width={photo.width} height={photo.height}>
+              <ViewerImage
+                src={fitPreview}
+                zoomSrc={zoom.zoomed ? photo.previewUrl ?? undefined : undefined}
+                thumbnail={photo.thumbUrl}
                 alt={photo.fileName}
-                width={photo.width || undefined}
-                height={photo.height || undefined}
-                draggable={false}
-                className={`block h-auto w-auto max-w-full select-none rounded-photo object-contain ${imageMaxH}`}
+                width={photo.width}
+                height={photo.height}
+                className={viewerPhotoClass}
               />
               {shown?.drawing && <DrawingLayer strokes={shown.drawing} />}
             </ZoomLayer>
@@ -203,7 +159,7 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
             aria-label={`Góp ý (${photoComments.length})`}
             aria-expanded={commentsOpen}
             title="Góp ý"
-            onClick={() => onCommentsOpenChange(!commentsOpen)}
+            onClick={() => setCommentsOpen(!commentsOpen)}
             className={`${barIcon} gap-1 text-white hover:bg-white/10 ${photoComments.length > 0 ? 'w-auto px-3' : ''}`}
           >
             <ChatIcon width={28} height={28} fill={commentsOpen ? 'currentColor' : 'none'} />
@@ -235,84 +191,200 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
         </ViewerActionBar>
       </div>
 
-      {commentsOpen && (
-        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
-          <CommentHeader count={photoComments.length} onClose={() => onCommentsOpenChange(false)} />
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {photoComments.length === 0 && <CommentsEmpty />}
-            <ul className="flex flex-col gap-3.5" aria-label="Góp ý">
-              {photoComments.map((c) => (
-                <CommentItem
-                  key={c.id}
-                  comment={c}
-                  now={now}
-                  drawingShown={shown?.id === c.id}
-                  onToggleDrawing={hasPreview ? () => {
-                    // Nét vẽ của khách nằm trên ảnh gốc, nên tắt so sánh để thấy đúng chỗ.
-                    setCompare(false);
-                    setShown(shown?.id === c.id ? null : c);
-                  } : undefined}
-                  onDelete={c.mine ? () => removeComment.mutate(c.id) : undefined}
-                  onReply={c.author.kind === 'chooser' && !addReply.isPending ? () => setReplyToId(c.id) : undefined}
-                  replying={replyToId === c.id}
-                  replyToName={c.replyToId ? authors.get(c.replyToId) : undefined}
-                  deleting={removeComment.isPending}
-                  extraActions={c.author.kind === 'chooser' && (
-                    <>
-                      {c.resolved && <span className="text-emerald-700">Đã xử lý</span>}
-                      <button
-                        type="button"
-                        disabled={resolveComment.isPending}
-                        className="inline-flex min-h-8 items-center gap-1 enabled:hover:text-neutral-900 enabled:hover:underline disabled:opacity-50"
-                        onClick={() => resolveComment.mutate(c)}
-                      >
-                        {c.resolved ? <UndoIcon width={14} height={14} /> : <CheckIcon width={14} height={14} />}
-                        {c.resolved ? 'Mở lại' : 'Đánh dấu đã xử lý'}
-                      </button>
-                    </>
-                  )}
-                />
-              ))}
-            </ul>
-          </div>
-          <form
-            className="border-t border-neutral-100 px-4 py-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (canSend) addReply.mutate(reply.trim());
-            }}
-          >
-            {replyToId && (
-              <div className="mb-2 flex items-center justify-between gap-3 text-xs text-neutral-600">
-                <span>{replyToName ? `Đang trả lời ${replyToName}` : 'Góp ý cần trả lời đã bị xoá'}</span>
-                <button type="button" className="inline-flex items-center gap-1 underline" disabled={addReply.isPending} onClick={() => setReplyToId(null)}><CloseIcon width={14} height={14} /> Huỷ trả lời</button>
-              </div>
-            )}
-            <CommentComposer
-              label="Trả lời góp ý"
-              placeholder="Trả lời khách… (Enter để gửi)"
-              value={reply}
-              maxLength={COMMENT_BODY_MAX}
-              onChange={setReply}
-              canSend={canSend}
-              sending={addReply.isPending}
-            />
-          </form>
-        </aside>
-      )}
-
-      <ConfirmDialog
-        open={confirmDelete}
-        title={`Xoá ảnh ${photo.fileName}?`}
-        confirmLabel="Xoá ảnh"
-        confirmIcon={<TrashIcon width={16} height={16} />}
-        danger
-        busy={removePhoto.isPending}
-        onConfirm={() => removePhoto.mutate()}
-        onCancel={() => setConfirmDelete(false)}
+      <aside
+        hidden={!commentsOpen}
+        className={`${commentsOpen ? 'flex animate-sheet-in' : 'hidden'} max-h-[45dvh] min-h-0 flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none`}
       >
-        Ảnh, lượt chọn và góp ý của khách trên ảnh này sẽ bị xoá{photo.edited ? ', kèm cả bản chỉnh sửa' : ''}. Không khôi phục được.
-      </ConfirmDialog>
+        <StudioViewerComments
+          key={photo.id}
+          open={commentsOpen}
+          albumId={album.id}
+          photoId={photo.id}
+          photoComments={photoComments}
+          shownId={shown?.id}
+          onShowDrawing={hasPreview ? (comment) => {
+            // Nét vẽ của khách nằm trên ảnh gốc.
+            setCompare(false);
+            setShown(comment);
+          } : undefined}
+          onClose={() => setCommentsOpen(false)}
+        />
+      </aside>
+
+      {confirmDelete && (
+        <RemoveViewerPhoto
+          key={photo.id}
+          albumId={album.id}
+          photo={photo}
+          onCancel={() => setConfirmDelete(false)}
+          onRemoved={() => {
+            setConfirmDelete(false);
+            const neighbor = nextId ?? prevId;
+            if (neighbor) onNavigate(neighbor);
+            else onClose();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+interface StudioViewerCommentsProps {
+  open: boolean;
+  albumId: string;
+  photoId: string;
+  photoComments: StudioComment[];
+  shownId: string | undefined;
+  onShowDrawing: ((comment: Comment | null) => void) | undefined;
+  onClose: () => void;
+}
+
+function StudioViewerComments({ open, albumId, photoId, photoComments, shownId, onShowDrawing, onClose }: StudioViewerCommentsProps) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const now = useNow(60_000);
+  const [reply, setReply] = useState('');
+  const [replyToId, setReplyToId] = useState<string | null>(null);
+  const authors = new Map(photoComments.map((c) => [c.id, c.author.name]));
+  const replyToName = replyToId ? authors.get(replyToId) : undefined;
+
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: albumKey(albumId) }),
+      qc.invalidateQueries({ queryKey: albumCommentsKey(albumId) }),
+    ]);
+
+  const addReply = useMutation({
+    mutationFn: (body: string) => studioApi.addComment(albumId, photoId, {
+      body,
+      ...(replyToId ? { replyToId } : {}),
+    }),
+    onSuccess: async () => {
+      setReply('');
+      setReplyToId(null);
+      await refresh();
+    },
+    onError: (err) => toast(errorMessage(err), 'error'),
+  });
+  const resolveComment = useMutation({
+    mutationFn: (comment: StudioComment) =>
+      studioApi.setCommentResolution(albumId, comment.id, { resolved: !comment.resolved }),
+    onSuccess: async () => qc.invalidateQueries({ queryKey: albumCommentsKey(albumId) }),
+    onError: (err) => toast(errorMessage(err), 'error'),
+  });
+  const removeComment = useMutation({
+    mutationFn: (commentId: string) => studioApi.deleteComment(albumId, commentId),
+    onSuccess: refresh,
+    onError: (err) => toast(errorMessage(err), 'error'),
+  });
+  if (!open) return null;
+
+  const canSend = reply.trim() !== '' && !addReply.isPending && (!replyToId || Boolean(replyToName));
+  return (
+    <>
+      <CommentHeader count={photoComments.length} onClose={onClose} />
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {photoComments.length === 0 && <CommentsEmpty />}
+        <ul className="flex flex-col gap-3.5" aria-label="Góp ý">
+          {photoComments.map((c) => (
+            <CommentItem
+              key={c.id}
+              comment={c}
+              now={now}
+              drawingShown={shownId === c.id}
+              onToggleDrawing={onShowDrawing ? () => onShowDrawing(shownId === c.id ? null : c) : undefined}
+              onDelete={c.mine ? () => removeComment.mutate(c.id) : undefined}
+              onReply={c.author.kind === 'chooser' && !addReply.isPending ? () => setReplyToId(c.id) : undefined}
+              replying={replyToId === c.id}
+              replyToName={c.replyToId ? authors.get(c.replyToId) : undefined}
+              deleting={removeComment.isPending}
+              extraActions={c.author.kind === 'chooser' && (
+                <>
+                  {c.resolved && <span className="text-emerald-700">Đã xử lý</span>}
+                  <button
+                    type="button"
+                    disabled={resolveComment.isPending}
+                    className="inline-flex min-h-8 items-center gap-1 enabled:hover:text-neutral-900 enabled:hover:underline disabled:opacity-50"
+                    onClick={() => resolveComment.mutate(c)}
+                  >
+                    {c.resolved ? <UndoIcon width={14} height={14} /> : <CheckIcon width={14} height={14} />}
+                    {c.resolved ? 'Mở lại' : 'Đánh dấu đã xử lý'}
+                  </button>
+                </>
+              )}
+            />
+          ))}
+        </ul>
+      </div>
+      <form
+        className="border-t border-neutral-100 px-4 py-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSend) addReply.mutate(reply.trim());
+        }}
+      >
+        {replyToId && (
+          <div className="mb-2 flex items-center justify-between gap-3 text-xs text-neutral-600">
+            <span>{replyToName ? `Đang trả lời ${replyToName}` : 'Góp ý cần trả lời đã bị xoá'}</span>
+            <button type="button" className="inline-flex items-center gap-1 underline" disabled={addReply.isPending} onClick={() => setReplyToId(null)}><CloseIcon width={14} height={14} /> Huỷ trả lời</button>
+          </div>
+        )}
+        <CommentComposer
+          label="Trả lời góp ý"
+          placeholder="Trả lời khách… (Enter để gửi)"
+          value={reply}
+          maxLength={COMMENT_BODY_MAX}
+          onChange={setReply}
+          canSend={canSend}
+          sending={addReply.isPending}
+        />
+      </form>
+    </>
+  );
+}
+
+interface RemoveViewerPhotoProps {
+  albumId: string;
+  photo: AlbumDetail['photos'][number];
+  onCancel: () => void;
+  onRemoved: () => void;
+}
+
+function RemoveViewerPhoto({ albumId, photo, onCancel, onRemoved }: RemoveViewerPhotoProps) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const remove = useMutation({
+    mutationFn: () => studioApi.removePhoto(albumId, photo.id),
+    onSuccess: async () => {
+      if (mounted.current) onRemoved();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: albumKey(albumId) }),
+        qc.invalidateQueries({ queryKey: albumCommentsKey(albumId) }),
+      ]);
+    },
+    onError: (err) => {
+      if (mounted.current) onCancel();
+      toast(errorMessage(err), 'error');
+    },
+  });
+
+  return (
+    <ConfirmDialog
+      open
+      title={`Xoá ảnh ${photo.fileName}?`}
+      confirmLabel="Xoá ảnh"
+      confirmIcon={<TrashIcon width={16} height={16} />}
+      danger
+      busy={remove.isPending}
+      onConfirm={() => remove.mutate()}
+      onCancel={onCancel}
+    >
+      Ảnh, lượt chọn và góp ý của khách trên ảnh này sẽ bị xoá{photo.edited ? ', kèm cả bản chỉnh sửa' : ''}. Không khôi phục được.
+    </ConfirmDialog>
   );
 }

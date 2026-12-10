@@ -85,7 +85,7 @@ describe('presign', () => {
 });
 
 describe('finalize', () => {
-  it('JPEG có EXIF: lưu giờ chụp, kích thước, tạo 2 thumbnail webp', async () => {
+  it('JPEG có EXIF: lưu giờ chụp, kích thước, tạo thumbnail WebP', async () => {
     const up = await uploadFile(t, cookie, album.id, folderId, 'NTH_0001.jpg', await jpegWithExif('2026:11:25 08:30:00'));
     const res = await finalize(up.key, up.fileName).expect(201);
     const photo = res.body as Photo;
@@ -167,7 +167,7 @@ describe('finalize', () => {
     await finalize(up.key, up.fileName).expect(422);
   });
 
-  it('ảnh rộng hơn 1600px: thumbnail thu về đúng 1600 và 480, giữ tỉ lệ', async () => {
+  it('ảnh rộng hơn 1600px: tạo bản 480, 960 và 1600 px giữ tỉ lệ, Studio nhận URL 960 px', async () => {
     const big = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#804020' } }).jpeg().toBuffer();
     const up = await uploadFile(t, cookie, album.id, folderId, 'big.jpg', big);
     const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
@@ -177,11 +177,21 @@ describe('finalize', () => {
     expect([preview.format, preview.width, preview.height]).toEqual(['webp', 1600, 1067]);
     const thumb = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, 480))).metadata();
     expect([thumb.format, thumb.width, thumb.height]).toEqual(['webp', 480, 320]);
+
+    const detail = (await request(t.http()).get(`/api/albums/${album.id}`).set('Cookie', cookie).expect(200)).body as AlbumDetail;
+    expect(detail.photos[0]?.mobilePreviewUrl).toEqual(photo.mobilePreviewUrl);
+    expect(photo.mobilePreviewUrl).toContain('-960.webp');
+    const mobile = await fetch(photo.mobilePreviewUrl ?? '');
+    expect(mobile.ok).toBe(true);
+    const resized = await sharp(Buffer.from(await mobile.arrayBuffer())).metadata();
+    expect([resized.format, resized.width, resized.height]).toEqual(['webp', 960, 640]);
   });
 
   it('ảnh nhỏ hơn 480px: cả hai thumbnail giữ kích thước gốc, không phóng to', async () => {
     const up = await uploadFile(t, cookie, album.id, folderId, 'tiny.png', await plainPng(300, 200), 'image/png');
     const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
+    expect(photo.mobilePreviewUrl).toBeUndefined();
+    expect(await t.storage.headSize(thumbKey(album.id, photo.id, 960))).toBeNull();
     for (const width of [480, 1600] as const) {
       const meta = await sharp(await t.storage.getBytes(thumbKey(album.id, photo.id, width))).metadata();
       expect([meta.width, meta.height]).toEqual([300, 200]);
@@ -335,7 +345,7 @@ describe('finalize', () => {
 
 describe('xoá ảnh và album', () => {
   it('xoá ảnh xoá cả file gốc và thumbnail; ảnh đang làm bìa thì album bỏ bìa', async () => {
-    const up = await uploadFile(t, cookie, album.id, folderId, 'a.png', await plainPng(), 'image/png');
+    const up = await uploadFile(t, cookie, album.id, folderId, 'a.png', await plainPng(1200, 800), 'image/png');
     const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
     await t.prisma.album.update({ where: { id: album.id }, data: { coverPhotoId: photo.id } });
 
@@ -343,6 +353,7 @@ describe('xoá ảnh và album', () => {
 
     expect(await t.storage.headSize(up.key)).toBeNull();
     expect(await t.storage.headSize(thumbKey(album.id, photo.id, 480))).toBeNull();
+    expect(await t.storage.headSize(thumbKey(album.id, photo.id, 960))).toBeNull();
     expect((await t.prisma.album.findUniqueOrThrow({ where: { id: album.id } })).coverPhotoId).toBeNull();
   });
 
