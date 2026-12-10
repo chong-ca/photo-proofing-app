@@ -42,7 +42,7 @@ export class StorageOrphanService {
           const path = match?.[2];
           if (!albumId || !path) return [];
           const thumbnailId = THUMBNAIL.exec(path)?.[1];
-          const managed = thumbnailId !== undefined || path.startsWith('originals/') || path.startsWith('edited/');
+          const managed = thumbnailId !== undefined || path.startsWith('originals/') || path.startsWith('edited/') || path.startsWith('covers/');
           return [{ key, albumId, managed, thumbnailId }];
         });
         await this.sweepPage(candidates);
@@ -101,7 +101,7 @@ export class StorageOrphanService {
   }
 }
 
-async function referencedKeys(db: Pick<Prisma.TransactionClient, 'photo'>, objects: AlbumObject[]): Promise<Set<string>> {
+async function referencedKeys(db: Pick<Prisma.TransactionClient, 'photo' | 'album'>, objects: AlbumObject[]): Promise<Set<string>> {
   if (objects.length === 0) return new Set();
   const photos = await db.photo.findMany({
     where: { OR: [
@@ -110,5 +110,16 @@ async function referencedKeys(db: Pick<Prisma.TransactionClient, 'photo'>, objec
     ] },
     select: { id: true, albumId: true, storageKey: true },
   });
-  return new Set(photos.flatMap((p) => [p.storageKey, ...THUMB_WIDTHS.map((width) => thumbKey(p.albumId, p.id, width))]));
+  const keys = new Set(photos.flatMap((p) => [p.storageKey, ...THUMB_WIDTHS.map((width) => thumbKey(p.albumId, p.id, width))]));
+  const coverObjects = objects.filter((o) => o.key.startsWith(`albums/${o.albumId}/covers/`));
+  if (coverObjects.length > 0) {
+    const albums = await db.album.findMany({
+      where: { id: { in: coverObjects.map((o) => o.albumId) } },
+      select: { coverKey: true },
+    });
+    for (const album of albums) {
+      if (album.coverKey) keys.add(album.coverKey);
+    }
+  }
+  return keys;
 }

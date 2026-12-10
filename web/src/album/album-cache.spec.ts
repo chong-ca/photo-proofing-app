@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_COVER_POSITION } from '@trap-anh/shared';
 import type { PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 import { overQuotaBy, withPick } from './album-cache';
 
@@ -27,6 +28,7 @@ function album(photos: PublicPhoto[], quota: number | null): PublicAlbum {
     storageExpiresAt: null,
     allowDownload: true,
     coverUrl: null,
+    coverPosition: DEFAULT_COVER_POSITION,
     pickedCount: photos.filter((p) => p.pickedBy.length > 0).length,
     selectionOpen: true,
     closedReason: null,

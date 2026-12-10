@@ -20,7 +20,10 @@ import {
   createFolderRequestSchema,
   finalizeUploadRequestSchema,
   presignUploadRequestSchema,
+  selectAlbumCoverSchema,
   updateAlbumRequestSchema,
+  type AlbumCover,
+  type SelectAlbumCover,
   type AlbumDetail,
   type AlbumSummary,
   type Comment,
@@ -80,6 +83,15 @@ export class AlbumsController {
     @Body(new ZodValidationPipe(updateAlbumRequestSchema)) body: z.output<typeof updateAlbumRequestSchema>,
   ): Promise<AlbumDetail> {
     return this.albums.update(user.studio.id, albumId, body);
+  }
+
+  @Patch(':albumId/cover')
+  selectCover(
+    @CurrentUser() user: SessionUser,
+    @Param('albumId', uuid) albumId: string,
+    @Body(new ZodValidationPipe(selectAlbumCoverSchema)) body: SelectAlbumCover,
+  ): Promise<AlbumCover> {
+    return this.albums.selectCover(user.studio.id, albumId, body);
   }
 
   @Delete(':albumId')

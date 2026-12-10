@@ -537,8 +537,15 @@ describe('xem ảnh trong studio', () => {
     const { fake } = setup({ albums: [album('a1', { photos: [studioPhoto(1), studioPhoto(2)] })] }, '/studio/albums/a1');
     fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0002.jpg' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Đặt làm ảnh bìa' }));
-    expect(await screen.findByRole('button', { name: 'Đang là ảnh bìa' })).toBeDisabled();
-    expect(fake.callsTo('PATCH', '/api/albums/a1')[0]?.body).toEqual({ coverPhotoId: studioPhoto(2).id });
+    expect(screen.queryByRole('dialog', { name: 'Ảnh IMG_0002.jpg' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Kéo để căn ảnh bìa' })).toHaveFocus();
+    expect(fake.callsTo('PATCH', '/api/albums/a1/cover')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ảnh bìa' }));
+    expect(screen.getByRole('button', { name: 'Đang lưu…' })).toBeDisabled();
+    expect(await screen.findByText('Đã lưu ảnh bìa')).toBeInTheDocument();
+    expect(fake.callsTo('PATCH', '/api/albums/a1/cover')[0]?.body).toEqual({
+      coverPhotoId: studioPhoto(2).id, coverPosition: { x: 50, y: 50 },
+    });
   });
 
   it('xoá ảnh: huỷ thì không gọi server; xác nhận thì xoá và chuyển sang ảnh kế', async () => {
@@ -596,6 +603,79 @@ describe('xem ảnh trong studio', () => {
 });
 
 describe('trang chi tiết album', () => {
+  it('căn ảnh bìa trên khung xem trước, chỉ ghi vị trí sau khi lưu', async () => {
+    const photo = studioPhoto(1);
+    const { fake } = setup({ albums: [album('a1', { coverUrl: photo.previewUrl, photos: [photo] })] }, '/studio/albums/a1');
+    await screen.findByRole('button', { name: 'Căn ảnh bìa' });
+    const heading = screen.getByRole('heading', { level: 1 });
+    const image = heading.closest('div.relative')?.querySelector('img');
+    if (!image) throw new Error('Thiếu ảnh bìa');
+    Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 800 } });
+
+    const startEditing = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Căn ảnh bìa' }));
+      const editor = screen.getByRole('group', { name: 'Kéo để căn ảnh bìa' });
+      vi.spyOn(editor, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 320));
+      editor.setPointerCapture = vi.fn();
+      return editor;
+    };
+    const editor = startEditing();
+    fireEvent.pointerDown(editor, { pointerId: 1, button: 0, clientX: 120, clientY: 120 });
+    fireEvent.pointerMove(editor, { pointerId: 1, clientX: 120, clientY: 216 });
+    expect(image).toHaveStyle({ objectPosition: '50% 30%' });
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }));
+    expect(image).toHaveStyle({ objectPosition: '50% 50%' });
+    expect(fake.callsTo('PATCH', '/api/albums/a1/cover')).toHaveLength(0);
+
+    fireEvent.keyDown(startEditing(), { key: 'ArrowDown' });
+    expect(image).toHaveStyle({ objectPosition: '50% 45%' });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ảnh bìa' }));
+    expect(await screen.findByText('Đã lưu ảnh bìa')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Căn ảnh bìa' })).toBeEnabled();
+    expect(image).toHaveStyle({ objectPosition: '50% 45%' });
+    expect(fake.callsTo('PATCH', '/api/albums/a1/cover')[0]?.body).toEqual({
+      coverPhotoId: photo.id, coverPosition: { x: 50, y: 45 },
+    });
+  });
+
+  it('chọn bìa mới rồi vào thẳng khung căn ảnh, có thể huỷ để trở về bìa cũ', async () => {
+    const current = studioPhoto(1);
+    const photo = studioPhoto(2);
+    const { fake } = setup({ albums: [album('a1', {
+      photos: [current, photo], coverPhotoId: current.id, coverUrl: current.previewUrl, coverPosition: { x: 30, y: 70 },
+    })] }, '/studio/albums/a1');
+    await screen.findByRole('button', { name: 'Đổi ảnh bìa' });
+    const pickPhoto = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Đổi ảnh bìa' }));
+      const picker = screen.getByRole('dialog', { name: 'Chọn ảnh bìa' });
+      fireEvent.click(within(picker).getByRole('button', { name: `Chọn ${photo.fileName} làm ảnh bìa` }));
+      expect(picker).not.toBeInTheDocument();
+      return screen.getByRole('group', { name: 'Kéo để căn ảnh bìa' });
+    };
+    const heading = screen.getByRole('heading', { level: 1 });
+    const image = heading.closest('div.relative')?.querySelector('img');
+    if (!image) throw new Error('Thiếu ảnh bìa');
+    pickPhoto();
+    expect(image).toHaveAttribute('src', photo.previewUrl);
+    expect(image).toHaveStyle({ objectPosition: '50% 50%' });
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }));
+    expect(image).toHaveAttribute('src', current.previewUrl);
+    expect(image).toHaveStyle({ objectPosition: '30% 70%' });
+    expect(fake.callsTo('PATCH', '/api/albums/a1/cover')).toHaveLength(0);
+
+    const editor = pickPhoto();
+    Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 800 } });
+    vi.spyOn(editor, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 320));
+    fireEvent.keyDown(editor, { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ảnh bìa' }));
+    expect(await screen.findByText('Đã lưu ảnh bìa')).toBeInTheDocument();
+    expect(fake.callsTo('PATCH', '/api/albums/a1/cover')[0]?.body).toEqual({
+      coverPhotoId: photo.id, coverPosition: { x: 50, y: 45 },
+    });
+    expect(image).toHaveAttribute('src', photo.previewUrl);
+    expect(image).toHaveStyle({ objectPosition: '50% 45%' });
+  });
+
   it('ảnh bìa làm nền phần đầu trang, tiêu đề vẫn là heading', async () => {
     setup({ albums: [album('a1', { title: 'Cưới Mai & Nam', coverUrl: '/cover/a1.jpg', photos: [studioPhoto(1)] })] }, '/studio/albums/a1');
     const heading = await screen.findByRole('heading', { level: 1, name: /Cưới Mai & Nam/ });

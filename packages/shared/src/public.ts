@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { albumStatusSchema, chooserSchema, folderSchema, photoSchema } from './album.js';
+import { albumStatusSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
 
 export const COMMENT_BODY_MAX = 1000;
 export const COMMENT_TAGS_MAX = 10;
@@ -86,6 +86,7 @@ export const publicAlbumSchema = z.object({
   allowDownload: z.boolean(),
   emailNotificationsEnabled: z.boolean().optional(),
   coverUrl: z.string().nullable(),
+  coverPosition: coverPositionSchema.default(DEFAULT_COVER_POSITION),
   /** Số ảnh khác nhau đã được ít nhất một người chọn: con số so với quota. */
   pickedCount: z.number(),
   /** Album còn nhận chọn ảnh, góp ý và chốt hay không. */

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createSentAlbum, createTestApp, plainPng, registerStudio, uploadEdited, uploadFile, type TestApp } from '../app.js';
-import { editedPrefix, originalsPrefix, thumbKey } from '../../src/storage/storage-keys.js';
+import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../../src/storage/storage-keys.js';
 import { StorageOrphanService } from '../../src/storage/storage-orphan.service.js';
 
 const LATER = 25 * 60 * 60 * 1000;
@@ -35,19 +35,22 @@ it('dọn file cũ của album đã xoá và upload thiếu finalize, giữ file
   const unfinished = await uploadFile(t, owner.cookie, live.id, live.folderId, 'unfinished.png', await plainPng(), 'image/png');
   const looseEdit = `${editedPrefix(live.id)}unfinished.png`;
   const looseThumbnail = thumbKey(live.id, randomUUID(), 1600);
+  const activeCover = `${albumPrefix(live.id)}covers/${randomUUID()}.webp`;
+  const oldCover = `${albumPrefix(live.id)}covers/${randomUUID()}.webp`;
   const logo = `studios/${owner.studioId}/logo.png`;
-  for (const key of [looseEdit, looseThumbnail, logo]) await t.storage.put(key, Buffer.from('img'), 'image/png');
+  for (const key of [looseEdit, looseThumbnail, activeCover, oldCover, logo]) await t.storage.put(key, Buffer.from('img'), 'image/png');
+  await t.prisma.album.update({ where: { id: live.id }, data: { coverKey: activeCover } });
 
   const prefixDelete = vi.spyOn(t.storage, 'deletePrefix').mockRejectedValueOnce(new Error('S3 lỗi khi xoá album'));
   await request(t.http()).delete(`/api/albums/${doomed.id}`).set('Cookie', owner.cookie).expect(204);
   prefixDelete.mockRestore();
 
-  const orphaned = [deletedAlbumPhoto.storageKey, thumbKey(doomed.id, deletedAlbumPhoto.id, 480), unfinished.key, looseEdit, looseThumbnail];
+  const orphaned = [deletedAlbumPhoto.storageKey, thumbKey(doomed.id, deletedAlbumPhoto.id, 480), unfinished.key, looseEdit, looseThumbnail, oldCover];
   await sweep.run();
   for (const key of orphaned) expect(await t.storage.headSize(key)).not.toBeNull();
   await sweep.run(later());
   for (const key of orphaned) expect(await t.storage.headSize(key)).toBeNull();
-  for (const key of [existing.storageKey, editedKey, thumbKey(live.id, existing.id, 480), thumbKey(live.id, edited.id, 1600), logo]) {
+  for (const key of [existing.storageKey, editedKey, thumbKey(live.id, existing.id, 480), thumbKey(live.id, edited.id, 1600), activeCover, logo]) {
     expect(await t.storage.headSize(key)).not.toBeNull();
   }
 });

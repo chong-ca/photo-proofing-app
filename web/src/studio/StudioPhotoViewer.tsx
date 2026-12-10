@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { COMMENT_BODY_MAX, type AlbumDetail, type Comment } from '@trap-anh/shared';
-import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
+import { albumCommentsKey, albumKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CommentComposer, CommentHeader, CommentItem, CommentsEmpty } from '../ui/comments/Comments';
 import { useEscapeLayer } from '../ui/escape-stack';
-import { ChatIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon } from '../ui/icons';
+import { ChatIcon, CheckIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
@@ -20,6 +20,8 @@ interface ViewerProps {
   comments: Comment[];
   order: string[];
   photoId: string;
+  coverBusy: boolean;
+  onSetCover: (id: string) => void;
   initiallyShowComments?: boolean;
   onNavigate: (photoId: string) => void;
   onClose: () => void;
@@ -39,7 +41,7 @@ interface InnerProps extends ViewerProps {
   onCommentsOpenChange: (open: boolean) => void;
 }
 
-function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, commentsOpen, onCommentsOpenChange }: InnerProps) {
+function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, onNavigate, onClose, commentsOpen, onCommentsOpenChange }: InnerProps) {
   const qc = useQueryClient();
   const toast = useToast();
   const now = useNow(60_000);
@@ -110,15 +112,6 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
     onSuccess: refresh,
     onError: (err) => toast(errorMessage(err), 'error'),
   });
-  const setCover = useMutation({
-    mutationFn: () => studioApi.updateAlbum(album.id, { coverPhotoId: photoId }),
-    onSuccess: async (saved) => {
-      qc.setQueryData(albumKey(album.id), saved);
-      await qc.invalidateQueries({ queryKey: albumsKey });
-      toast('Đã đặt làm ảnh bìa');
-    },
-    onError: (err) => toast(errorMessage(err), 'error'),
-  });
   const removePhoto = useMutation({
     mutationFn: () => studioApi.removePhoto(album.id, photoId),
     onSuccess: async () => {
@@ -139,6 +132,7 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
 
   const pickedNames = photo.pickedBy.map((id) => names.get(id) ?? '?');
   const isCover = album.coverPhotoId === photo.id;
+  const coverLabel = isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa';
   const canSend = reply.trim() !== '' && !addReply.isPending && (!replyToId || Boolean(replyToName));
   const imageMaxH = commentsOpen ? 'max-h-[calc(55dvh-7.5rem)] md:max-h-[calc(100dvh-8rem)]' : 'max-h-[calc(100dvh-8rem)]';
 
@@ -209,16 +203,20 @@ function ViewerInner({ album, comments, order, photoId, onNavigate, onClose, com
             <ChatIcon width={28} height={28} fill={commentsOpen ? 'currentColor' : 'none'} />
             {photoComments.length > 0 && <span className="text-sm font-medium tabular-nums">{photoComments.length}</span>}
           </button>
-          <button
-            type="button"
-            aria-label={isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
-            title={isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa'}
-            disabled={!hasPreview || isCover || setCover.isPending}
-            onClick={() => setCover.mutate()}
-            className={`${barIcon} text-white hover:bg-white/10 disabled:hover:bg-transparent ${isCover ? 'text-emerald-400' : ''}`}
-          >
-            <ImageIcon width={26} height={26} />
-          </button>
+          <span className="group relative inline-flex">
+            <button
+              type="button"
+              aria-label={coverLabel}
+              disabled={!hasPreview || isCover || coverBusy}
+              onClick={() => onSetCover(photo.id)}
+              className={`${barIcon} hover:bg-white/10 disabled:hover:bg-transparent ${isCover ? 'text-emerald-400' : 'text-white'}`}
+            >
+              {isCover ? <CheckIcon width={26} height={26} /> : <ImageIcon width={26} height={26} />}
+            </button>
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-full right-0 z-10 mb-2 whitespace-nowrap rounded-sm bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+              {coverLabel}
+            </span>
+          </span>
           <button
             type="button"
             aria-label="Xoá ảnh"

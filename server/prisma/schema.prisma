@@ -103,6 +103,10 @@ model Album {
   // Token trong link gửi khách; không dùng id để link không đoán được từ id nội bộ.
   publicToken       String      @unique @map("public_token")
   coverPhotoId      String?     @unique @map("cover_photo_id") @db.Uuid
+  coverPositionX    Float       @default(50) @map("cover_position_x")
+  coverPositionY    Float       @default(50) @map("cover_position_y")
+  // Giữ tham chiếu của các bìa đã tải riêng trước đây để job dọn file không xoá dữ liệu cũ.
+  coverKey          String?     @map("cover_key")
   createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 

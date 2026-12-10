@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { AlbumDetail, StudioPhoto } from '@trap-anh/shared';
+import { DEFAULT_COVER_POSITION, type AlbumDetail, type CoverPosition, type StudioPhoto } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, albumsKey, studioApi } from '../api/studio';
 import { ApiError, errorMessage } from '../api/http';
 import { notificationsKey } from '../api/notifications';
@@ -15,6 +15,8 @@ import { ChevronLeftIcon, ImageIcon, LinkIcon, LockIcon, UnlockIcon } from '../u
 import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
+import { AlbumCoverPicker } from './AlbumCoverPicker';
+import { CoverPositionEditor } from './CoverPositionEditor';
 import { EditAlbumForm } from './AlbumForm';
 import { ExportDialog } from './ExportDialog';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
@@ -108,6 +110,10 @@ export function AlbumDetailPage() {
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState<Action | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [coverPickerAlbumId, setCoverPickerAlbumId] = useState<string | null>(null);
+  const [savingCover, setSavingCover] = useState(false);
+  const [coverDraft, setCoverDraft] = useState<{ albumId: string; photoId: string; position: CoverPosition } | null>(null);
+  const coverImage = useRef<HTMLImageElement>(null);
   const requestedFilter = params.get('filter');
   const filter = (Object.keys(FILTER_LABEL) as PhotoFilter[]).find((value) => value === requestedFilter) ?? 'all';
   const setFilter = (value: PhotoFilter) => setParams((p) => {
@@ -127,6 +133,22 @@ export function AlbumDetailPage() {
     refetchInterval: 30_000,
   });
 
+  const saveCover = async (photoId: string, position: CoverPosition) => {
+    if (savingCover) return;
+    setSavingCover(true);
+    try {
+      const saved = await studioApi.selectCover(albumId, { coverPhotoId: photoId, coverPosition: position });
+      await qc.cancelQueries({ queryKey: albumKey(albumId) });
+      qc.setQueryData<AlbumDetail>(albumKey(albumId), (current) => current && { ...current, ...saved });
+      setCoverDraft((draft) => draft?.albumId === albumId ? null : draft);
+      toast('Đã lưu ảnh bìa');
+      void qc.invalidateQueries({ queryKey: albumsKey });
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setSavingCover(false);
+    }
+  };
   const transition = useMutation({
     mutationFn: ({ action }: { action: Action; copy: ActionCopy }) => studioApi.transition(albumId, action),
     onSuccess: async (saved, { copy }) => {
@@ -211,13 +233,77 @@ export function AlbumDetailPage() {
   };
   const pendingAction = confirm && confirm !== 'delete' ? confirm : null;
   const pendingCopy = pendingAction ? copyFor(pendingAction, data) : null;
+  const coverPhotoId = data.coverPhotoId ?? data.photos[0]?.id;
+  const editingPhoto = !storageLocked && coverDraft?.albumId === albumId
+    ? data.photos.find((photo) => photo.id === coverDraft.photoId) : undefined;
+  const editingCover = editingPhoto?.previewUrl ? coverDraft : null;
+  const previewCover = (photoId: string) => {
+    setCoverPickerAlbumId(null);
+    setCoverDraft({ albumId, photoId, position: photoId === coverPhotoId ? data.coverPosition : DEFAULT_COVER_POSITION });
+  };
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
       <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
         <ChevronLeftIcon width={16} height={16} /> Danh sách album
       </Link>
-      <CoverHero coverUrl={data.coverUrl} className="mt-3 h-64 rounded-photo sm:h-80">
+      <CoverHero
+        coverUrl={editingPhoto?.previewUrl ?? data.coverUrl}
+        imageRef={coverImage}
+        position={editingCover?.position ?? data.coverPosition}
+        className="mt-3"
+        editor={editingCover && (
+          <CoverPositionEditor
+            image={coverImage}
+            position={editingCover.position}
+            saving={savingCover}
+            onChange={(position) => setCoverDraft({ ...editingCover, position })}
+            onCancel={() => setCoverDraft(null)}
+          />
+        )}
+        actions={!storageLocked && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {editingCover ? (
+              <>
+                <button type="button" className={btn.secondary} disabled={savingCover} onClick={() => setCoverDraft(null)}>Huỷ</button>
+                <button
+                  type="button"
+                  className={btn.primary}
+                  disabled={savingCover}
+                  onClick={() => void saveCover(editingCover.photoId, editingCover.position)}
+                >
+                  {savingCover ? 'Đang lưu…' : 'Lưu ảnh bìa'}
+                </button>
+              </>
+            ) : (
+              <>
+                {data.coverUrl && coverPhotoId && (
+                  <button
+                    type="button"
+                    className={`${btn.secondary} px-3 shadow-sm`}
+                    title="Kéo để chỉnh vùng ảnh khách nhìn thấy"
+                    disabled={savingCover}
+                    onClick={() => previewCover(coverPhotoId)}
+                  >
+                    Căn ảnh bìa
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`${btn.secondary} bg-white px-3 text-neutral-950 shadow-sm`}
+                  aria-haspopup="dialog"
+                  title="Chọn ảnh gốc trong album làm bìa"
+                  disabled={savingCover}
+                  onClick={() => setCoverPickerAlbumId(albumId)}
+                >
+                  <ImageIcon width={16} height={16} />
+                  {data.coverUrl ? 'Đổi ảnh bìa' : 'Chọn ảnh bìa'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      >
         <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight sm:text-4xl">
           {data.title}
           <span className={`rounded-sm px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
@@ -237,6 +323,10 @@ export function AlbumDetailPage() {
           <p className="text-sm text-white/80">Người chọn: {data.choosers.map((c) => c.displayName).join(', ')}</p>
         )}
       </CoverHero>
+      {editingCover && <p className="mt-2 text-sm text-neutral-600">Kéo ảnh để căn vùng hiển thị, hoặc dùng các phím mũi tên.</p>}
+      <span className="sr-only" role="status">
+        {savingCover && 'Đang lưu ảnh bìa'}
+      </span>
       {cleanup && (
         <section aria-label="Trạng thái lưu trữ ảnh" className="mt-4 rounded-panel border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <p className="font-semibold">{STORAGE_CLEANUP_LABEL[cleanup.state]}</p>
@@ -390,12 +480,26 @@ export function AlbumDetailPage() {
           comments={comments.data ?? []}
           order={(visible.some((p) => p.id === openPhotoId) ? visible : data.photos).map((p) => p.id)}
           photoId={openPhotoId}
+          coverBusy={savingCover}
+          onSetCover={(id) => {
+            setPhoto(null, true);
+            previewCover(id);
+          }}
           onNavigate={(id) => setPhoto(id, true)}
           onClose={() => setPhoto(null)}
         />
       )}
 
       <ExportDialog open={exporting} album={data} comments={comments.data ?? []} onClose={() => setExporting(false)} />
+
+      {!storageLocked && coverPickerAlbumId === albumId && (
+        <AlbumCoverPicker
+          photos={data.photos}
+          coverPhotoId={data.coverPhotoId}
+          onSelect={previewCover}
+          onClose={() => setCoverPickerAlbumId(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={pendingAction !== null}

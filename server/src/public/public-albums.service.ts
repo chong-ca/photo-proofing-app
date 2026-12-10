@@ -13,7 +13,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { verifySecret } from '../auth/password.js';
-import { coverUrl, photoUrls } from '../albums/photo-urls.js';
+import { coverPosition, coverUrl, photoUrls } from '../albums/photo-urls.js';
 import { hashDeviceToken, newDeviceToken } from './album-access.js';
 import { PinThrottleService } from './pin-throttle.service.js';
 import { toStudioProfile } from '../studio/studio-profile.js';
@@ -70,7 +70,8 @@ export class PublicAlbumsService {
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
       allowDownload: album.allowDownload,
       ...(this.email.origin ? { emailNotificationsEnabled: true } : {}),
-      coverUrl: await coverUrl(this.storage, album.id, album.coverPhotoId),
+      coverUrl: await coverUrl(this.storage, album, photos[0]?.id ?? null),
+      coverPosition: coverPosition(album),
       pickedCount: photos.filter((p) => p.picks.length > 0).length,
       selectionOpen: reason === null,
       closedReason: reason,

@@ -10,9 +10,10 @@ import {
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
-  albumCodePrefix, albumsPerMonthLimit, defaultStorageExpiry, nextAlbumCode, startOfVnMonth, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS,
+  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, nextAlbumCode, startOfVnMonth, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS,
 } from '@trap-anh/shared';
 import type {
+  AlbumCover,
   AlbumDetail,
   AlbumStatus,
   AlbumSummary,
@@ -23,20 +24,21 @@ import type {
   Photo,
   presignUploadRequestSchema,
   PresignUploadResponse,
+  SelectAlbumCover,
   updateAlbumRequestSchema,
 } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../storage/storage-keys.js';
 import type { Album, Photo as PhotoRow, Prisma } from '../generated/prisma/client.js';
-import { isRecordNotFound, isUniqueViolation } from '../common/prisma-errors.js';
+import { isForeignKeyViolation, isRecordNotFound, isUniqueViolation } from '../common/prisma-errors.js';
 import { hashSecret } from '../auth/password.js';
 import { findDefaultPlan } from '../admin/default-plan.js';
 import { enqueueAlbumEmail } from '../album-email/album-email-events.js';
 import { AlbumEmailTransport } from '../album-email/album-email.transport.js';
 import { closedReason } from '../public/selection-state.js';
 import { PhotoIngestService } from './photo-ingest.service.js';
-import { coverUrl, photoUrls } from './photo-urls.js';
+import { coverPosition, coverUrl, photoUrls } from './photo-urls.js';
 
 type CreateInput = z.output<typeof createAlbumRequestSchema>;
 type UpdateInput = z.output<typeof updateAlbumRequestSchema>;
@@ -187,6 +189,8 @@ export class AlbumsService {
     if (input.coverPhotoId !== undefined) {
       if (input.coverPhotoId !== null) await this.requireOriginal(album.id, input.coverPhotoId);
       data.coverPhotoId = input.coverPhotoId;
+      data.coverPositionX = DEFAULT_COVER_POSITION.x;
+      data.coverPositionY = DEFAULT_COVER_POSITION.y;
     }
 
     try {
@@ -212,6 +216,26 @@ export class AlbumsService {
       throw err;
     }
     return this.get(studioId, albumId);
+  }
+
+  async selectCover(studioId: string, albumId: string, input: SelectAlbumCover): Promise<AlbumCover> {
+    const { coverPhotoId, coverPosition = DEFAULT_COVER_POSITION } = input;
+    const album = await this.requireAlbum(studioId, albumId);
+    this.requireUploadable(album);
+    await this.requireOriginal(album.id, coverPhotoId);
+    const url = await coverUrl(this.storage, { id: album.id, coverPhotoId });
+    const saved = await this.prisma.album.updateMany({
+      where: { id: album.id, studioId, filesPurgeStartedAt: null },
+      data: { coverPhotoId, coverPositionX: coverPosition.x, coverPositionY: coverPosition.y },
+    }).catch((err: unknown) => {
+      if (isForeignKeyViolation(err)) throw new NotFoundException('Không tìm thấy ảnh');
+      throw err;
+    });
+    if (!saved.count) {
+      this.requireUploadable(await this.requireAlbum(album.studioId, album.id));
+      throw new ConflictException('Không thể lưu ảnh bìa, vui lòng thử lại');
+    }
+    return { coverPhotoId, coverUrl: url, coverPosition };
   }
 
   async remove(studioId: string, albumId: string): Promise<void> {
@@ -499,7 +523,8 @@ export class AlbumsService {
       pickedCount: stats.pickedCount,
       editedCount: stats.editedCount,
       coverPhotoId: album.coverPhotoId,
-      coverUrl: album.filesPurgeStartedAt ? null : await coverUrl(this.storage, album.id, album.coverPhotoId ?? stats.firstPhotoId),
+      coverUrl: album.filesPurgeStartedAt ? null : await coverUrl(this.storage, album, stats.firstPhotoId),
+      coverPosition: coverPosition(album),
       submittedAt: album.submittedAt?.toISOString() ?? null,
       createdAt: album.createdAt.toISOString(),
     };

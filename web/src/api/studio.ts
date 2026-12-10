@@ -1,4 +1,5 @@
 import {
+  albumCoverSchema,
   albumDetailSchema,
   albumSummarySchema,
   commentListSchema,
@@ -18,6 +19,7 @@ import {
   type PresignLogoRequest,
   type PresignUploadRequest,
   type RegisterRequest,
+  type SelectAlbumCover,
   type UpdateAlbumRequest,
   type UpdateStudioRequest,
 } from '@trap-anh/shared';
@@ -46,6 +48,8 @@ export const studioApi = {
   nextAlbumCode: (signal?: AbortSignal) => api('/api/albums/next-code', { schema: nextAlbumCodeSchema, signal }),
   createAlbum: (body: CreateAlbumRequest) => api('/api/albums', { method: 'POST', body, schema: albumDetailSchema }),
   updateAlbum: (id: string, body: UpdateAlbumRequest) => api(a(id), { method: 'PATCH', body, schema: albumDetailSchema }),
+  selectCover: (id: string, body: SelectAlbumCover) =>
+    api(`${a(id)}/cover`, { method: 'PATCH', body, schema: albumCoverSchema }),
   deleteAlbum: (id: string) => api(a(id), { method: 'DELETE' }),
   transition: (id: string, action: 'send' | 'lock' | 'unlock' | 'start-editing' | 'deliver') =>
     api(`${a(id)}/${action}`, { method: 'POST', schema: albumDetailSchema }),

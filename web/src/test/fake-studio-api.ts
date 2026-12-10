@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { albumSummarySchema } from '@trap-anh/shared';
+import { albumSummarySchema, DEFAULT_COVER_POSITION, selectAlbumCoverSchema } from '@trap-anh/shared';
 import type { AlbumDetail, AlbumStatus, Comment, SessionUser, StudioPhoto, StudioSettings } from '@trap-anh/shared';
 
 /** Server studio giả trong bộ nhớ: cùng URL và mã lỗi với API thật cho các màn hình studio. */
@@ -45,6 +45,7 @@ export function album(id: string, over: Partial<AlbumDetail> = {}): AlbumDetail 
     editedCount: photos.filter((p) => p.edited).length,
     coverPhotoId: null,
     coverUrl: null,
+    coverPosition: DEFAULT_COVER_POSITION,
     submittedAt: null,
     createdAt: '2026-12-01T00:00:00.000Z',
     folders: [{ id: 'f1', name: 'Ảnh', sortOrder: 0 }],
@@ -173,6 +174,15 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
     const rest = m[2] ?? '';
 
     if (rest === '' && method === 'GET') return json(a);
+    if (rest === '/cover' && method === 'PATCH') {
+      const input = selectAlbumCoverSchema.parse(body);
+      const photo = a.photos.find((p) => p.id === input.coverPhotoId);
+      if (!photo) return fail(404, 'Không tìm thấy ảnh');
+      a.coverPhotoId = photo.id;
+      a.coverUrl = photo.previewUrl;
+      a.coverPosition = input.coverPosition ?? DEFAULT_COVER_POSITION;
+      return json({ coverPhotoId: a.coverPhotoId, coverUrl: a.coverUrl, coverPosition: a.coverPosition });
+    }
     if (rest === '' && method === 'PATCH') {
       if ('coverPhotoId' in body) a.coverPhotoId = body.coverPhotoId as string | null;
       for (const k of ['code', 'title', 'quota', 'allowDownload', 'selectionDeadline', 'storageExpiresAt'] as const) {

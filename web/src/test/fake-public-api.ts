@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { DEFAULT_COVER_POSITION } from '@trap-anh/shared';
 import type { Comment, PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 
 /**
@@ -82,6 +83,7 @@ export function createFakeApi(opts: FakeOptions = {}) {
     allowDownload: opts.allowDownload ?? true,
     emailNotificationsEnabled: opts.emailNotificationsEnabled ?? false,
     coverUrl: null,
+    coverPosition: DEFAULT_COVER_POSITION,
     pickedCount: pickedCount(),
     selectionOpen: state.closedReason === null,
     closedReason: state.closedReason,

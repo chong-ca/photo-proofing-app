@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioSettings, TagPresets } from '@trap-anh/shared';
+import type { AlbumCover, AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioSettings, TagPresets } from '@trap-anh/shared';
 import { editedPrefix } from '../../src/storage/storage-keys.js';
 import {
   createSentAlbum,
@@ -75,22 +75,60 @@ describe('chi tiết album cho studio', () => {
 });
 
 describe('ảnh bìa', () => {
+  it('lưu vị trí ảnh bìa cho Studio và link khách, ảnh mới trở về giữa', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const g = guest(t, a.publicToken);
+    const path = `/albums/${a.id}/cover`;
+    const coverPosition = { x: 29.5, y: 15 };
+    await studio().patch(path, { coverPhotoId: a.photoIds[0], coverPosition: { x: -1, y: 50 } }).expect(400);
+    const saved = (await studio().patch(path, { coverPhotoId: a.photoIds[0], coverPosition }).expect(200)).body as AlbumCover;
+    expect(saved.coverPosition).toEqual(coverPosition);
+    expect((await detail(a.id)).coverPosition).toEqual(coverPosition);
+    expect(((await g.view().expect(200)).body as PublicAlbum).coverPosition).toEqual(coverPosition);
+
+    await studio().patch(path, { coverPhotoId: a.photoIds[1] }).expect(200);
+    expect(((await g.view().expect(200)).body as PublicAlbum).coverPosition).toEqual({ x: 50, y: 50 });
+  });
+
+  it('dùng ảnh gốc trên Studio và trang khách, kể cả khi album từng có bìa tải riêng', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const g = guest(t, a.publicToken);
+    const route = `/albums/${a.id}/cover`;
+    await t.prisma.album.update({ where: { id: a.id }, data: { coverKey: `albums/${a.id}/covers/legacy.webp` } });
+    await request(t.http()).post(`/api${route}`).set('Cookie', cookie).expect(404);
+    const view = (await g.view().expect(200)).body as PublicAlbum;
+    expect(view.coverUrl).toContain(a.photoIds[0]);
+    expect(view.photos.map((photo) => photo.id)).toEqual(a.photoIds);
+    expect((await detail(a.id)).coverUrl).toEqual(view.coverUrl);
+
+    const selected = (await studio().patch(route, { coverPhotoId: a.photoIds[1] }).expect(200)).body as AlbumCover;
+    expect(selected.coverPhotoId).toEqual(a.photoIds[1]);
+    expect(selected.coverUrl).toContain(a.photoIds[1]);
+    expect(((await g.view().expect(200)).body as PublicAlbum).coverUrl).toEqual(selected.coverUrl);
+  });
+
   it('chọn ảnh bìa, bỏ chọn thì về ảnh đầu tiên', async () => {
     const a = await createSentAlbum(t, cookie);
+    const g = guest(t, a.publicToken);
+    expect(((await g.view().expect(200)).body as PublicAlbum).coverUrl).toContain(a.photoIds[0]);
     const set = (await studio().patch(`/albums/${a.id}`, { coverPhotoId: a.photoIds[2] }).expect(200)).body as AlbumDetail;
     expect(set.coverPhotoId).toBe(a.photoIds[2]);
     expect(set.coverUrl).toContain(a.photoIds[2]);
+    expect(((await g.view().expect(200)).body as PublicAlbum).coverUrl).toContain(a.photoIds[2]);
     const cleared = (await studio().patch(`/albums/${a.id}`, { coverPhotoId: null }).expect(200)).body as AlbumDetail;
     expect(cleared.coverPhotoId).toBeNull();
     expect(cleared.coverUrl).toContain(a.photoIds[0]);
+    expect(((await g.view().expect(200)).body as PublicAlbum).coverUrl).toContain(a.photoIds[0]);
   });
 
   it('ảnh của album khác hoặc bản chỉnh sửa không làm ảnh bìa được (404)', async () => {
     const a = await createSentAlbum(t, cookie);
     const b = await createSentAlbum(t, cookie);
     await studio().patch(`/albums/${a.id}`, { coverPhotoId: b.photoIds[0] }).expect(404);
+    await studio().patch(`/albums/${a.id}/cover`, { coverPhotoId: b.photoIds[0] }).expect(404);
     const edited = (await (await uploadEdited(t, cookie, a.id, 'IMG_0001.png', await plainPng())).req().expect(201)).body as { id: string };
     await studio().patch(`/albums/${a.id}`, { coverPhotoId: edited.id }).expect(404);
+    await studio().patch(`/albums/${a.id}/cover`, { coverPhotoId: edited.id }).expect(404);
   });
 
   it('xoá ảnh đang làm bìa thì bìa về mặc định', async () => {

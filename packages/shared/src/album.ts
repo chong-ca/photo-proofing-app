@@ -6,6 +6,16 @@ export type AlbumStatus = z.infer<typeof albumStatusSchema>;
 
 const pin = z.string().regex(/^\d{4,6}$/, 'PIN gồm 4 đến 6 chữ số');
 
+export const DEFAULT_COVER_POSITION = { x: 50, y: 50 } as const;
+export const coverPositionSchema = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) });
+export type CoverPosition = z.infer<typeof coverPositionSchema>;
+
+export const selectAlbumCoverSchema = z.object({
+  coverPhotoId: z.uuid('Ảnh bìa không hợp lệ'),
+  coverPosition: coverPositionSchema.optional(),
+});
+export type SelectAlbumCover = z.infer<typeof selectAlbumCoverSchema>;
+
 const albumFields = {
   code: z.string().trim().min(1, 'Cần nhập mã album').max(60),
   title: z.string().trim().min(1, 'Cần nhập tên album').max(160),
@@ -111,10 +121,14 @@ export const albumSummarySchema = z.object({
   editedCount: z.number(),
   coverPhotoId: z.string().nullable(),
   coverUrl: z.string().nullable(),
+  coverPosition: coverPositionSchema.default(DEFAULT_COVER_POSITION),
   submittedAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type AlbumSummary = z.infer<typeof albumSummarySchema>;
+
+export const albumCoverSchema = albumSummarySchema.pick({ coverPhotoId: true, coverUrl: true, coverPosition: true });
+export type AlbumCover = z.infer<typeof albumCoverSchema>;
 
 export const chooserSchema = z.object({ id: z.string(), displayName: z.string() });
 export type Chooser = z.infer<typeof chooserSchema>;

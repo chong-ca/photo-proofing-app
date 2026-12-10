@@ -56,13 +56,13 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
   };
 
   return (
-    <header>
+    <header className="mx-auto max-w-7xl px-4">
       <div
         className={`fixed inset-x-0 top-0 z-30 h-14 transition-colors duration-200 ${
           solid ? 'bg-white/90 shadow-[0_1px_0_rgba(0,0,0,0.06)] backdrop-blur-xl' : 'bg-transparent'
         }`}
       >
-        <div className="mx-auto flex h-full max-w-[1600px] items-center gap-2 px-3 sm:px-6">
+        <div className="mx-auto flex h-full max-w-7xl items-center gap-2 px-7 sm:px-9">
           <p
             aria-hidden={!solid}
             className={`min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900 transition-opacity ${solid ? 'opacity-100' : 'opacity-0'}`}
@@ -92,7 +92,7 @@ export function AlbumHeader({ token, album, onRename, onSubmit, overQuota }: Alb
         </div>
       </div>
 
-      <CoverHero ref={heroRef} coverUrl={album.coverUrl} className="h-[52svh] min-h-72 sm:h-[60svh]">
+      <CoverHero ref={heroRef} coverUrl={album.coverUrl} position={album.coverPosition}>
         <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
           {album.studio.logoUrl && (
             <img src={album.studio.logoUrl} alt="" className="h-8 w-8 rounded-full bg-white object-contain ring-2 ring-white/40" />
