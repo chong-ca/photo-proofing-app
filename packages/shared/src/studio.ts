@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import { commentSchema } from './public.js';
+
+export const studioCommentSchema = commentSchema.extend({ resolved: z.boolean().default(false) });
+export type StudioComment = z.infer<typeof studioCommentSchema>;
+export const studioCommentListSchema = z.array(studioCommentSchema);
+
+export const updateCommentResolutionSchema = z.object({ resolved: z.boolean() });
+export type UpdateCommentResolution = z.infer<typeof updateCommentResolutionSchema>;
 
 export const TAG_PRESETS_MAX = 20;
 export const TAG_LABEL_MAX = 40;

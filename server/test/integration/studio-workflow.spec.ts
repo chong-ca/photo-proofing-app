@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { AlbumCover, AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioSettings, TagPresets } from '@trap-anh/shared';
+import type { AlbumCover, AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioComment, StudioSettings, TagPresets } from '@trap-anh/shared';
 import { editedPrefix } from '../../src/storage/storage-keys.js';
 import {
   createSentAlbum,
@@ -337,6 +337,28 @@ describe('góp ý phía studio', () => {
       [a.photoIds[0], 'chooser', false],
       [a.photoIds[1], 'studio', true],
     ]);
+  });
+
+  it('studio đánh dấu góp ý đã xử lý và mở lại; khách không thấy trạng thái nội bộ', async () => {
+    const album = await submittedAlbum();
+    const photoId = album.photoIds[0]!;
+    const comments = async () =>
+      (await studio().get(`/albums/${album.id}/comments`).expect(200)).body as StudioComment[];
+    const [comment] = await comments();
+    expect(comment?.resolved).toBe(false);
+
+    const path = `/albums/${album.id}/comments/${comment?.id}/resolution`;
+    const other = await registerStudio(t);
+    await request(t.http()).patch(`/api${path}`).set('Cookie', other.cookie).send({ resolved: true }).expect(404);
+    await studio().patch(path, { resolved: 'true' }).expect(400);
+    await studio().patch(path, { resolved: true }).expect(204);
+    await studio().patch(path, { resolved: true }).expect(204);
+    expect((await comments())[0]?.resolved).toBe(true);
+    const publicComments = (await guest(t, album.publicToken).comments(photoId).expect(200)).body as Comment[];
+    expect(publicComments[0]).not.toHaveProperty('resolved');
+
+    await studio().patch(path, { resolved: false }).expect(204);
+    expect((await comments())[0]?.resolved).toBe(false);
   });
 
   it('studio trả lời được cả khi album đã khoá; góp ý rỗng 400; ảnh album khác 404', async () => {

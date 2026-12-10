@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { COMMENT_BODY_MAX, type AlbumDetail, type Comment } from '@trap-anh/shared';
+import { COMMENT_BODY_MAX, type AlbumDetail, type Comment, type StudioComment } from '@trap-anh/shared';
 import { albumCommentsKey, albumKey, studioApi } from '../api/studio';
 import { errorMessage } from '../api/http';
 import { BeforeAfter } from '../ui/BeforeAfter';
@@ -17,7 +17,7 @@ import { STORAGE_CLEANUP_LABEL } from './status';
 
 interface ViewerProps {
   album: AlbumDetail;
-  comments: Comment[];
+  comments: StudioComment[];
   order: string[];
   photoId: string;
   coverBusy: boolean;
@@ -105,6 +105,12 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
       setReplyToId(null);
       await refresh();
     },
+    onError: (err) => toast(errorMessage(err), 'error'),
+  });
+  const resolveComment = useMutation({
+    mutationFn: (comment: StudioComment) =>
+      studioApi.setCommentResolution(album.id, comment.id, { resolved: !comment.resolved }),
+    onSuccess: async () => qc.invalidateQueries({ queryKey: albumCommentsKey(album.id) }),
     onError: (err) => toast(errorMessage(err), 'error'),
   });
   const removeComment = useMutation({
@@ -251,6 +257,19 @@ function ViewerInner({ album, comments, order, photoId, coverBusy, onSetCover, o
                   replying={replyToId === c.id}
                   replyToName={c.replyToId ? authors.get(c.replyToId) : undefined}
                   deleting={removeComment.isPending}
+                  extraActions={c.author.kind === 'chooser' && (
+                    <>
+                      {c.resolved && <span className="text-emerald-700">Đã xử lý</span>}
+                      <button
+                        type="button"
+                        disabled={resolveComment.isPending}
+                        className="min-h-8 enabled:hover:text-neutral-900 enabled:hover:underline disabled:opacity-50"
+                        onClick={() => resolveComment.mutate(c)}
+                      >
+                        {c.resolved ? 'Mở lại' : 'Đánh dấu đã xử lý'}
+                      </button>
+                    </>
+                  )}
                 />
               ))}
             </ul>

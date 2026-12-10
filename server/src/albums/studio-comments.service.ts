@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { z } from 'zod';
-import type { Comment, studioCommentRequestSchema } from '@trap-anh/shared';
+import type { Comment, StudioComment, studioCommentRequestSchema } from '@trap-anh/shared';
 import { enqueueAlbumEmail } from '../album-email/album-email-events.js';
 import { AlbumEmailTransport } from '../album-email/album-email.transport.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,14 +19,26 @@ export class StudioCommentsService {
     private readonly email: AlbumEmailTransport,
   ) {}
 
-  async list(studioId: string, albumId: string): Promise<Comment[]> {
+  async list(studioId: string, albumId: string): Promise<StudioComment[]> {
     await this.requireAlbum(studioId, albumId);
     const rows = await this.prisma.comment.findMany({
       where: { photo: { albumId, kind: 'ORIGINAL' } },
       orderBy: { createdAt: 'asc' },
       include: commentInclude,
     });
-    return rows.map((r) => toCommentDto(r, r.userId !== null));
+    return rows.map((row) => ({ ...toCommentDto(row, row.userId !== null), resolved: row.resolved }));
+  }
+
+  async setResolution(studioId: string, albumId: string, commentId: string, resolved: boolean): Promise<void> {
+    const result = await this.prisma.comment.updateMany({
+      where: {
+        id: commentId,
+        chooserId: { not: null },
+        photo: { albumId, kind: 'ORIGINAL', album: { studioId } },
+      },
+      data: { resolved },
+    });
+    if (result.count === 0) throw new NotFoundException('Không tìm thấy góp ý của khách');
   }
 
   async create(studioId: string, userId: string, albumId: string, photoId: string, input: CreateInput): Promise<Comment> {
