@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
-import { expect, fixturePath, openAsGuest, test } from '../support/fixtures.js';
+import { expect, fixturePath, openAsGuest, pick, test } from '../support/fixtures.js';
 
 interface StudioComment {
   body: string | null;
@@ -53,6 +53,54 @@ async function swipe(page: Page, target: Locator, dx: number): Promise<void> {
 }
 
 test.describe('khách dùng điện thoại', () => {
+  test('chạm được mọi bộ lọc và chọn thư mục trên album ở khung 320px', async ({ page, studio }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const album = await studio.createAlbum();
+    const folderName = 'Ảnh hậu trường và khoảnh khắc cùng gia đình';
+    const folderResponse = await studio.api.post(`/api/albums/${album.id}/folders`, {
+      data: { name: folderName },
+    });
+    expect(folderResponse.status()).toBe(201);
+    const { id: secondFolder } = (await folderResponse.json()) as { id: string };
+    await studio.upload(album, ['IMG_0001.jpg', 'IMG_0002.jpg']);
+    await studio.upload({ ...album, folderId: secondFolder }, ['IMG_0003.jpg']);
+    await studio.action(album, 'send');
+    await openAsGuest(page, album, 'Cô dâu');
+    await pick(page, 'IMG_0003.jpg');
+
+    const filters = page.getByRole('group', { name: 'Lọc ảnh' });
+    const folder = page.getByRole('combobox', { name: 'Thư mục' });
+    const sort = page.getByRole('combobox', { name: 'Sắp xếp' });
+    for (const filter of await filters.getByRole('button').all()) {
+      await expect(filter).toBeInViewport({ ratio: 1 });
+    }
+    await expect(folder).toBeInViewport({ ratio: 1 });
+    await expect(sort).toBeInViewport({ ratio: 1 });
+
+    await filters.getByRole('button', { name: /^Chưa chọn/ }).tap();
+    await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(2);
+    await filters.getByRole('button', { name: /^Tôi chọn/ }).tap();
+    await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0003.jpg' })).toBeVisible();
+    await filters.getByRole('button', { name: /^Tất cả/ }).tap();
+    await folder.tap();
+    const folderMenu = page.getByRole('listbox', { name: 'Thư mục' });
+    await expect(folderMenu).toBeInViewport({ ratio: 1 });
+    await folderMenu.getByRole('option', { name: folderName }).tap();
+    await expect(folder).toHaveText(folderName);
+    await expect(folderMenu).toBeHidden();
+
+    await sort.tap();
+    const sortMenu = page.getByRole('listbox', { name: 'Sắp xếp' });
+    await expect(sortMenu.getByRole('option', { selected: true })).toHaveText('Giờ chụp');
+    await sortMenu.getByRole('option', { name: 'Tên file' }).tap();
+    await expect(sort).toHaveText('Tên file');
+    await expect(sortMenu).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Xem ảnh IMG_/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0003.jpg' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
   test('lưới ảnh vừa màn hình; mở ảnh, vuốt qua ảnh sau, chọn ảnh ngay trong khung xem lớn', async ({ page, studio }) => {
     const album = await studio.sentAlbum();
     await openAsGuest(page, album, 'Cô dâu');

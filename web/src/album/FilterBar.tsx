@@ -1,7 +1,8 @@
 import type { PublicAlbum } from '@trap-anh/shared';
-import type { ComponentType, ReactNode, SVGProps } from 'react';
+import type { ComponentType, SVGProps } from 'react';
 import { chip } from '../ui/button';
-import { ChatIcon, ChevronDownIcon, FolderIcon, GridIcon, HeartIcon, SortIcon, UserIcon } from '../ui/icons';
+import { Dropdown } from '../ui/Dropdown';
+import { ChatIcon, FolderIcon, GridIcon, HeartIcon, SortIcon, UserIcon } from '../ui/icons';
 import type { PhotoQuery, PickFilter, SortOrder } from './photo-filters';
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -23,6 +24,11 @@ const PICK_LABELS: Record<PickFilter, string> = {
   unpicked: 'Chưa chọn',
   commented: 'Có góp ý',
 };
+
+const SORT_OPTIONS = [
+  { value: 'taken', label: 'Giờ chụp' },
+  { value: 'name', label: 'Tên file' },
+] as const;
 
 export function FilterBar({
   album,
@@ -48,12 +54,11 @@ export function FilterBar({
   return (
     // Dính ngay dưới thanh trên cùng (h-14).
     <div className="sticky top-14 z-20 bg-white/80 backdrop-blur-xl">
-      {/* Một dòng trên mọi màn hình: chip lọc cuộn ngang, ô chọn giữ cố định bên phải để thanh dính không che nhiều ảnh. */}
-      <div className="mx-auto flex max-w-[1600px] items-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+      <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-2.5 md:flex-row md:items-center md:px-4 md:py-3">
         <div
           role="group"
           aria-label="Lọc ảnh"
-          className="-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] sm:[mask-image:none]"
+          className="flex min-w-0 flex-wrap gap-1.5 md:-my-1 md:flex-1 md:flex-nowrap md:overflow-x-auto md:py-1 md:[scrollbar-width:none]"
         >
           {filters.map((f) => {
             const FilterIcon = PICK_ICONS[f];
@@ -63,7 +68,7 @@ export function FilterBar({
                 type="button"
                 aria-pressed={query.pick === f}
                 onClick={() => onChange({ ...query, pick: f })}
-                className={chip(query.pick === f)}
+                className={`${chip(query.pick === f)} max-md:min-h-9 max-md:px-2.5 max-md:text-xs`}
               >
                 <FilterIcon width={15} height={15} className={f === 'picked' ? 'text-rose-500' : ''} />
                 {PICK_LABELS[f]} <span className="text-xs opacity-60">{counts[f]}</span>
@@ -71,63 +76,32 @@ export function FilterBar({
             );
           })}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 md:shrink-0 md:gap-2">
           {album.folders.length > 1 && (
-            <Select icon={FolderIcon} className="max-w-36 sm:max-w-none">
-              <select
-                aria-label="Thư mục"
-                className={selectClass}
-                value={query.folderId ?? ''}
-                onChange={(e) => onChange({ ...query, folderId: e.target.value || null })}
-              >
-                <option value="">Mọi thư mục</option>
-                {album.folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </Select>
+            <Dropdown
+              label="Thư mục"
+              compact
+              className="w-40 md:w-48"
+              leadingIcon={<FolderIcon width={15} height={15} className="shrink-0 text-neutral-500" />}
+              value={query.folderId ?? ''}
+              options={[{ value: '', label: 'Tất cả' }, ...album.folders.map((folder) => ({ value: folder.id, label: folder.name }))]}
+              onChange={(value) => onChange({ ...query, folderId: value || null })}
+            />
           )}
-          <Select icon={SortIcon}>
-            <select
-              aria-label="Sắp xếp"
-              className={selectClass}
-              value={query.sort}
-              onChange={(e) => onChange({ ...query, sort: e.target.value as SortOrder })}
-            >
-              <option value="taken">Giờ chụp</option>
-              <option value="name">Tên file</option>
-            </select>
-          </Select>
+          <Dropdown<SortOrder>
+            label="Sắp xếp"
+            compact
+            className="w-32 shrink-0"
+            leadingIcon={<SortIcon width={15} height={15} className="shrink-0 text-neutral-500" />}
+            value={query.sort}
+            options={SORT_OPTIONS}
+            onChange={(sort) => onChange({ ...query, sort })}
+          />
         </div>
       </div>
       <p className="sr-only" aria-live="polite">
         Đang hiện {visibleCount} ảnh
       </p>
     </div>
-  );
-}
-
-// Bỏ mũi tên mặc định của trình duyệt (dính sát mép, mỗi trình duyệt một kiểu) và tự vẽ icon + chevron có khoảng đệm.
-const selectClass =
-  'w-full appearance-none truncate rounded-field border-0 bg-neutral-100 py-1.5 pl-8 pr-8 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-200';
-
-function Select({ children, icon: SelectIcon, className = '' }: { children: ReactNode; icon: Icon; className?: string }) {
-  return (
-    <span className={`relative inline-flex shrink-0 ${className}`}>
-      <SelectIcon
-        width={15}
-        height={15}
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500"
-      />
-      {children}
-      <ChevronDownIcon
-        width={14}
-        height={14}
-        strokeWidth={2.5}
-        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500"
-      />
-    </span>
   );
 }

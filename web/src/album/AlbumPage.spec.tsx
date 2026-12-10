@@ -230,7 +230,8 @@ describe('chọn ảnh', () => {
 
   it('nhiều thư mục thì lọc được theo thư mục', async () => {
     await asChooser({ folders: [{ id: 'f1', name: 'Lễ' }, { id: 'f2', name: 'Tiệc' }] });
-    fireEvent.change(screen.getByLabelText('Thư mục'), { target: { value: 'f2' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Thư mục' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Tiệc' }));
     expect(screen.getAllByRole('button', { name: /^Xem ảnh/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
       'Xem ảnh IMG_0002.jpg',
       'Xem ảnh IMG_0004.jpg',
