@@ -153,6 +153,23 @@ describe('upload bản chỉnh sửa', () => {
     expect(d.photos[0]?.edited).toBeNull();
   });
 
+  it('ghép hậu tố edit và final, ưu tiên tên chính xác trước khi bỏ hậu tố', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const [first, second, third] = a.photoIds;
+    const edited = await uploadEdited(t, cookie, a.id, 'img_0001-EDIT.png', await plainPng());
+    await edited.req().expect(201);
+    await t.prisma.photo.update({ where: { id: third! }, data: { fileName: 'IMG_0002-final.jpg' } });
+    const exact = await uploadEdited(t, cookie, a.id, 'img_0002-FINAL.png', await plainPng());
+    await exact.req().expect(201);
+    const fallback = await uploadEdited(t, cookie, a.id, 'IMG_0002-edit.png', await plainPng());
+    await fallback.req().expect(201);
+
+    const album = await detail(a.id);
+    expect(album.photos.find((photo) => photo.id === first)?.edited?.fileName).toBe('img_0001-EDIT.png');
+    expect(album.photos.find((photo) => photo.id === second)?.edited?.fileName).toBe('IMG_0002-edit.png');
+    expect(album.photos.find((photo) => photo.id === third)?.edited?.fileName).toBe('img_0002-FINAL.png');
+  });
+
   it('không có ảnh gốc cùng tên: 422 và file vừa upload bị xoá khỏi kho', async () => {
     const a = await createSentAlbum(t, cookie);
     const up = await uploadEdited(t, cookie, a.id, 'IMG_9999.png', await plainPng());
@@ -211,6 +228,8 @@ describe('upload bản chỉnh sửa', () => {
     const ambiguous = await uploadEdited(t, cookie, a.id, 'img_0001.png', await plainPng(), a.folderId);
     const conflict = await ambiguous.req().expect(409);
     expect(conflict.body).toMatchObject({ reason: 'EDITED_MATCH_REQUIRED' });
+    const fallback = await uploadEdited(t, cookie, a.id, 'img_0001-final.png', await plainPng());
+    expect((await fallback.req().expect(409)).body).toMatchObject({ reason: 'EDITED_MATCH_REQUIRED' });
 
     const first = await uploadEdited(t, cookie, a.id, 'final.png', await plainPng());
     const second = await uploadEdited(t, cookie, a.id, 'final.png', await plainPng());

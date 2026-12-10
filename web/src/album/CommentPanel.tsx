@@ -79,7 +79,7 @@ export function CommentPanel(props: CommentPanelProps) {
     <section aria-label="Góp ý cho ảnh" className="flex min-h-0 flex-1 flex-col">
       <CommentHeader count={comments.data?.length ?? 0} onClose={onClose} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 [&>*:first-child]:mt-4 [&>*:last-child]:mb-4">
         {comments.isPending && <p className="text-sm text-neutral-400">Đang tải góp ý…</p>}
         {comments.isError && <p className="text-sm text-red-600">{errorMessage(comments.error)}</p>}
         {comments.data?.length === 0 && <CommentsEmpty />}
@@ -103,7 +103,7 @@ export function CommentPanel(props: CommentPanelProps) {
 
       {album.selectionOpen ? (
         <form
-          className="flex flex-col gap-2.5 border-t border-neutral-100 px-4 py-3"
+          className="flex min-h-0 flex-col gap-2.5 overflow-y-auto border-t border-neutral-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           onSubmit={(e) => {
             e.preventDefault();
             if (!album.me) onNeedName();
@@ -118,7 +118,7 @@ export function CommentPanel(props: CommentPanelProps) {
           }}
         >
           {album.tagPresets.length > 0 && (
-            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Góp ý nhanh">
+            <div className="-mx-4 flex shrink-0 gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]" role="group" aria-label="Góp ý nhanh">
               {album.tagPresets.map((t) => (
                 <button
                   key={t}
@@ -135,7 +135,7 @@ export function CommentPanel(props: CommentPanelProps) {
             </div>
           )}
           {draft.strokes.length > 0 && (
-            <div className="flex items-center gap-1 text-xs text-neutral-500">
+            <div className="flex shrink-0 items-center gap-1 text-xs text-neutral-500">
               <span>
                 {draft.strokes.length}/{DRAWING_STROKES_MAX} nét
               </span>

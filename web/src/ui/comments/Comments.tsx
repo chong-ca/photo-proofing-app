@@ -8,7 +8,7 @@ import { ChatIcon, CloseIcon, PencilIcon, SendIcon } from '../icons';
 
 export function CommentHeader({ count, onClose }: { count: number; onClose: () => void }) {
   return (
-    <header className="flex items-center gap-2 border-b border-neutral-100 px-5 py-3.5">
+    <header className="flex shrink-0 items-center gap-2 border-b border-neutral-100 px-5 py-[clamp(0.375rem,calc(var(--viewer-height,100dvh)*0.04),0.875rem)]">
       <h2 className="text-base font-semibold text-neutral-900">Góp ý</h2>
       {count > 0 && <span className="text-sm text-neutral-400">{count}</span>}
       <button
@@ -123,14 +123,14 @@ interface CommentComposerProps {
 /** Ô nhập kiểu khung chat, nằm trong một <form>: Enter gửi (requestSubmit), Shift+Enter xuống dòng. */
 export function CommentComposer({ label, placeholder, value, maxLength, onChange, canSend, sending, authorName }: CommentComposerProps) {
   return (
-    <div className="flex items-end gap-2">
+    <div className="flex min-w-0 shrink-0 items-end gap-2">
       {authorName ? <Avatar name={authorName} size={40} /> : null}
       {/* 1 dòng cao đúng bằng nút gửi nên chữ gợi ý nằm giữa; gõ dài thì tự cao lên. */}
       <div className="flex min-w-0 flex-1 items-end rounded-field bg-neutral-100 pl-3.5 pr-1 focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-300">
         <textarea
           aria-label={label}
           rows={1}
-          className="block max-h-32 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-sm leading-5 outline-none [field-sizing:content] placeholder:text-neutral-500"
+          className="block max-h-[min(8rem,max(2.5rem,calc(var(--viewer-height,100dvh)*0.25)))] min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-5 outline-none [field-sizing:content] placeholder:text-neutral-500 md:text-sm pointer-coarse:text-base"
           placeholder={placeholder}
           value={value}
           maxLength={maxLength}

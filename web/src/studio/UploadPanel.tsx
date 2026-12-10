@@ -12,12 +12,14 @@ import { IMAGE_PICKER_ACCEPT } from './upload-queue';
 import type { useUploader, UploadKind } from './use-uploader';
 import { DriveImportPanel, useDriveImportStatus } from './DriveImportPanel';
 import { EditedMatchDialog, UploadFeedback } from './EditedUploadDialogs';
+import type { PhotoFingerprintCache } from './photo-similarity';
 
 export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader: ReturnType<typeof useUploader> }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [kind, setKind] = useState<UploadKind>('ORIGINAL');
   const [matchingId, setMatchingId] = useState<string>();
+  const [fingerprints] = useState<PhotoFingerprintCache>(() => new Map());
   const [selectedFolderId, setFolderId] = useState<string>();
   const folderId = (showAlbumFolders ? selectedFolderId : undefined) ?? album.folders[0]?.id ?? '';
   const [newFolder, setNewFolder] = useState('');
@@ -104,7 +106,7 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
       )}
       {kind === 'EDITED' && (
         <p className="rounded-panel bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          File chỉ khớp tên với một ảnh gốc sẽ tự ghép, kể cả khi khác đuôi file. Với file đổi tên hoặc trùng tên,
+          File khớp tên với một ảnh gốc sẽ tự ghép, kể cả khi khác đuôi file hoặc có thêm -edit hay -final. Với file đổi tên hoặc trùng tên,
           chọn ảnh gốc trong danh sách chờ. Bản tải lên sẽ thay bản sửa hiện tại của ảnh đã ghép.
         </p>
       )}
@@ -200,7 +202,7 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
         </div>
       )}
       {matching && (
-        <EditedMatchDialog key={matching.id} album={album} item={matching} onClose={() => setMatchingId(undefined)}
+        <EditedMatchDialog key={matching.id} album={album} item={matching} fingerprints={fingerprints} onClose={() => setMatchingId(undefined)}
           onMatch={(originalId) => {
             uploader.match(matching, originalId);
             setMatchingId(undefined);

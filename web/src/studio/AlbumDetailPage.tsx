@@ -484,7 +484,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
                           alt=""
                           loading="lazy"
                           decoding="async"
-                          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                          className="h-full w-full object-cover"
                         />
                       ) : (
                         <ImageIcon width={32} height={32} className="text-neutral-500" />
@@ -498,7 +498,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
                     <TileFooter pickedBy={p.pickedBy.map((id) => chooserName.get(id) ?? '?')} commentCount={p.commentCount} reserveRight={!storageLocked} />
                     {!storageLocked && (
                       <button type="button"
-                        className="absolute bottom-2 right-2 z-10 grid size-9 place-items-center rounded-full bg-neutral-950/75 text-white hover:bg-neutral-950 focus-visible:outline-2 focus-visible:outline-white"
+                        className="pointer-events-none absolute bottom-2 right-2 z-10 grid size-9 translate-y-1.5 place-items-center rounded-full bg-neutral-950/75 text-white opacity-0 transition-[opacity,translate,background-color] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 hover:bg-neutral-950 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [@media(hover:none)]:hidden"
                         aria-label={`Tải bản chỉnh sửa cho ${p.fileName}`} title="Tải bản chỉnh sửa"
                         onClick={() => setEditedUpload({ photoId: p.id })}>
                         <UploadIcon width={17} height={17} />

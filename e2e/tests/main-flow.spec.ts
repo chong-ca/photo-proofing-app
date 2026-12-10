@@ -125,22 +125,51 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     await page.getByRole('dialog', { name: 'Chuyển sang khâu chỉnh sửa?' }).getByRole('button', { name: 'Bắt đầu chỉnh sửa' }).click();
     await expect(page.getByRole('button', { name: 'Đánh dấu đã giao' })).toBeVisible();
 
-    // Tên khớp thì tự ghép, file đổi tên được chọn ảnh gốc qua thumbnail.
+    // Hậu tố -FINAL vẫn tự ghép, file đổi tên được gợi ý ảnh gốc qua thumbnail.
     await page.getByRole('tab', { name: 'Upload' }).click();
     await page.getByRole('radio', { name: 'Bản chỉnh sửa' }).click();
-    await page.locator('input[type=file]').setInputFiles([fixturePath('img_0001.png'), fixturePath('KHONG_KHOP.jpg')]);
+    const renamedEdit = await page.evaluate(async (image) => {
+      const original = new Image();
+      original.src = `data:image/jpeg;base64,${image}`;
+      await original.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = Math.round(original.naturalHeight * (canvas.width / original.naturalWidth));
+      const ctx = canvas.getContext('2d')!;
+      ctx.filter = 'brightness(1.12)';
+      ctx.drawImage(original, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.8).split(',')[1]!;
+    }, readFileSync(fixturePath('IMG_0003.jpg')).toString('base64'));
+    await page.locator('input[type=file]').setInputFiles([
+      { name: 'img_0001-FINAL.png', mimeType: 'image/png', buffer: readFileSync(fixturePath('img_0001.png')) },
+      { name: 'KHONG_KHOP.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(renamedEdit, 'base64') },
+    ]);
     await expect(page.getByText('Xong 1/2 · 1 chờ ghép')).toBeVisible();
     await expect(page.getByText(/1 bản sửa/)).toBeVisible();
     await page.getByRole('button', { name: 'Chọn ảnh gốc cho KHONG_KHOP.jpg' }).click();
     const match = page.getByRole('dialog', { name: 'Chọn ảnh gốc để ghép' });
-    const original = match.getByRole('button', { name: /IMG_0003\.jpg/ });
+    const original = match.getByRole('button', { name: /Gợi ý IMG_0003\.jpg/ });
+    await expect(match.getByRole('list').getByRole('button').first()).toHaveAccessibleName(/Gợi ý IMG_0003\.jpg/);
     await expect(original.locator('img')).toBeVisible();
+    await expect(original).toHaveAttribute('aria-pressed', 'false');
+    await expect(match.getByRole('button', { name: 'Ghép và tải lên' })).toBeDisabled();
     await original.click();
     await match.getByRole('button', { name: 'Ghép và tải lên' }).click();
     await expect(page.getByText('Xong 2/2')).toBeVisible();
 
     await page.getByRole('tab', { name: 'Ảnh', exact: true }).click();
-    await page.getByRole('button', { name: 'Tải bản chỉnh sửa cho IMG_0001.jpg' }).click();
+    const uploadEdit = page.getByRole('button', { name: 'Tải bản chỉnh sửa cho IMG_0001.jpg' });
+    const tile = page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' });
+    await expect(uploadEdit).toHaveCSS('opacity', '0');
+    await expect(uploadEdit).toHaveCSS('translate', '0px 6px');
+    await tile.hover();
+    await expect(uploadEdit).toHaveCSS('opacity', '1');
+    await expect(uploadEdit).toHaveCSS('translate', '0px');
+    await expect(tile.locator('img')).toHaveCSS('scale', 'none');
+    await page.getByRole('tab', { name: 'Ảnh', exact: true }).hover();
+    await expect(uploadEdit).toHaveCSS('opacity', '0');
+    await tile.hover();
+    await uploadEdit.click();
     const singleUpload = page.getByRole('dialog', { name: 'Tải bản chỉnh sửa' });
     await singleUpload.getByLabel('Chọn file bản sửa').setInputFiles(fixturePath('KHONG_KHOP.jpg'));
     await expect(singleUpload.getByText('Xong')).toBeVisible();

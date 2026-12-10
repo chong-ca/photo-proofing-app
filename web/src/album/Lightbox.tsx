@@ -7,6 +7,7 @@ import { FlyingHeart } from '../ui/FlyingHeart';
 import { ChatIcon, DownloadIcon, HeartIcon, PencilIcon } from '../ui/icons';
 import { isControl, SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
 import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
+import { useViewerViewport, viewerCommentsClass, viewerViewportClass } from '../ui/viewer/use-viewer-viewport';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { useToast } from '../ui/toast';
@@ -55,6 +56,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
   }, [photoId]);
 
   const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
+  const viewerRef = useViewerViewport(commentsOpen && Boolean(photo));
   const meId = album.me?.id ?? null;
   const mine = meId !== null && (photo?.pickedBy.includes(meId) ?? false);
   // Ảnh có bản sửa dùng thanh kéo so sánh, còn lúc vẽ thì nét vẽ phải khớp ảnh gốc: hai lúc đó không phóng.
@@ -151,11 +153,12 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
   };
   return (
     <div
+      ref={viewerRef}
       role="dialog"
       aria-label={`Ảnh ${photo.fileName}`}
-      className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row"
+      className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row`}
     >
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={zoomable ? zoom : undefined} />
 
         <div
@@ -257,7 +260,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
       </div>
 
       {commentsOpen && (
-        <aside className="flex max-h-[45dvh] min-h-0 animate-sheet-in flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none">
+        <aside className={`flex animate-sheet-in ${viewerCommentsClass}`}>
           <CommentPanel
             key={photo.id}
             focusCommentId={focusCommentId}

@@ -478,6 +478,33 @@ describe('lightbox kiểu mạng xã hội', () => {
     expect(within(viewer).queryByLabelText('Nội dung góp ý')).not.toBeInTheDocument();
   });
 
+  it('khung góp ý bám vùng nhìn thấy khi bàn phím di động mở rồi đóng', async () => {
+    const viewport = Object.assign(new EventTarget(), { height: 700, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    const { viewer } = await openFirst();
+    openComments(viewer);
+    const composer = within(viewer).getByLabelText('Nội dung góp ý');
+    composer.focus();
+
+    viewport.height = 320;
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.offsetTop = 110;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(viewer.style.getPropertyValue('--viewer-height')).toBe('320px');
+    expect(viewer.style.getPropertyValue('--viewer-top')).toBe('110px');
+    expect(composer).toHaveFocus();
+
+    composer.blur();
+    Object.assign(viewport, { height: 700, offsetTop: 0 });
+    viewport.dispatchEvent(new Event('resize'));
+    expect(viewer.style.getPropertyValue('--viewer-height')).toBe('700px');
+    expect(viewer.style.getPropertyValue('--viewer-top')).toBe('0px');
+
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Đóng góp ý' }));
+    viewport.dispatchEvent(new Event('resize'));
+    expect(viewer.style.getPropertyValue('--viewer-height')).toBe('');
+  });
+
   it('nút góp ý hiện số góp ý của ảnh', async () => {
     const { viewer } = await openFirst();
     openComments(viewer);

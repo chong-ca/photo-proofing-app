@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { uploadNameStem, type PresignUploadRequest } from '@trap-anh/shared';
+import { editedNameStems, uploadNameStem, type PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
 import { normalizeImageFile, runUploads, validateFile, xhrPut, type UploadItem, type UploadTransport } from './upload-queue';
 
@@ -92,7 +92,9 @@ export function useUploader(albumId: string) {
         const queuedNames = new Set<string>();
         for (const item of added) {
           if (item.status !== 'queued') continue;
-          const stem = uploadNameStem(item.file.name);
+          const [exact, fallback] = editedNameStems(item.file.name);
+          const exactStem = exact.toLowerCase();
+          const stem = !counts.has(exactStem) && fallback ? fallback.toLowerCase() : exactStem;
           if (counts.get(stem) !== 1 || queuedNames.has(stem)) item.status = 'needs-match';
           else queuedNames.add(stem);
         }

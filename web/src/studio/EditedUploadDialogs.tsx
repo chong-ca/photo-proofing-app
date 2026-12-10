@@ -1,26 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { uploadNameStem, type AlbumDetail, type StudioPhoto } from '@trap-anh/shared';
+import { editedNameStems, uploadNameStem, type AlbumDetail, type StudioPhoto } from '@trap-anh/shared';
 import { btn, input } from '../ui/button';
 import { Dialog } from '../ui/Dialog';
 import { CheckIcon, ImageIcon, UploadIcon } from '../ui/icons';
 import { IMAGE_PICKER_ACCEPT, type UploadItem } from './upload-queue';
+import { suggestSimilarPhotos, type PhotoFingerprintCache } from './photo-similarity';
 
-export function EditedMatchDialog({ album, item, onMatch, onClose }: {
+export function EditedMatchDialog({ album, item, fingerprints, onMatch, onClose }: {
   album: AlbumDetail;
   item: UploadItem;
+  fingerprints: PhotoFingerprintCache;
   onMatch: (originalId: string) => void;
   onClose: () => void;
 }) {
   const preview = useRef<HTMLImageElement>(null);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string>();
+  const [suggestions, setSuggestions] = useState<string[]>();
   const selected = album.photos.find((photo) => photo.id === selectedId);
   const folders = new Map(album.folders.map((folder) => [folder.id, folder.name]));
-  const stem = uploadNameStem(item.file.name);
+  const stems = editedNameStems(item.file.name).map((stem) => stem?.toLowerCase());
+  const suggestionRanks = new Map(suggestions?.map((id, rank) => [id, rank]));
   const query = search.trim().toLowerCase();
   const matches = album.photos.filter((photo) =>
     photo.fileName.toLowerCase().includes(query) || folders.get(photo.folderId)?.toLowerCase().includes(query));
-  matches.sort((a, b) => Number(uploadNameStem(b.fileName) === stem) - Number(uploadNameStem(a.fileName) === stem));
+  const rank = (photo: StudioPhoto) =>
+    suggestionRanks.get(photo.id) ?? suggestionRanks.size + Number(!stems.includes(uploadNameStem(photo.fileName)));
+  matches.sort((a, b) => rank(a) - rank(b));
 
   useEffect(() => {
     const url = URL.createObjectURL(item.file);
@@ -28,6 +34,16 @@ export function EditedMatchDialog({ album, item, onMatch, onClose }: {
     if (image) image.src = url;
     return () => URL.revokeObjectURL(url);
   }, [item.file]);
+
+  const photos = album.photos;
+  useEffect(() => {
+    if (photos.length === 0) return;
+    const controller = new AbortController();
+    void suggestSimilarPhotos(item.file, photos, fingerprints, controller.signal).catch(() => []).then((ids) => {
+      if (!controller.signal.aborted) setSuggestions(ids);
+    });
+    return () => controller.abort();
+  }, [item.file, photos, fingerprints]);
 
   return (
     <Dialog open title="Chọn ảnh gốc để ghép" onClose={onClose}>
@@ -45,6 +61,13 @@ export function EditedMatchDialog({ album, item, onMatch, onClose }: {
       </div>
       <input type="search" className={`${input} mb-2 w-full`} placeholder="Tìm theo tên ảnh hoặc thư mục"
         aria-label="Tìm ảnh gốc" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {photos.length > 0 && (
+        <p role="status" className="mb-2 text-xs text-neutral-600">
+          {!suggestions ? 'Đang tìm ảnh tương tự…' : suggestions.length > 0
+            ? 'Chọn thumbnail để xác nhận ảnh gốc.'
+            : 'Chưa có gợi ý phù hợp. Hãy chọn ảnh gốc bên dưới.'}
+        </p>
+      )}
       {matches.length === 0 ? (
         <p className="my-4 text-sm text-neutral-600">
           {album.photos.length === 0 ? 'Hãy tải ảnh gốc vào album trước.' : 'Không tìm thấy ảnh gốc phù hợp.'}
@@ -56,6 +79,11 @@ export function EditedMatchDialog({ album, item, onMatch, onClose }: {
               <button type="button" aria-pressed={photo.id === selectedId} onClick={() => setSelectedId(photo.id)}
                 className={`relative w-full overflow-hidden rounded-photo bg-neutral-100 text-left ring-1 ${photo.id === selectedId ? 'ring-2 ring-primary' : 'ring-neutral-200 hover:ring-primary'}`}>
                 <PhotoThumbnail photo={photo} className="aspect-square w-full" />
+                {suggestionRanks.has(photo.id) && (
+                  <span className="absolute left-1.5 top-1.5 rounded-sm bg-white/95 px-1.5 py-0.5 text-xs font-semibold text-neutral-900">
+                    Gợi ý
+                  </span>
+                )}
                 {photo.id === selectedId && <CheckIcon className="absolute right-1.5 top-1.5 rounded-full bg-white p-0.5 text-primary" />}
                 <div className="px-2 py-1.5 text-xs">
                   <span className="block truncate" title={photo.fileName}>{photo.fileName}</span>

@@ -12,6 +12,7 @@ import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
 import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
+import { useViewerViewport, viewerCommentsClass, viewerViewportClass } from '../ui/viewer/use-viewer-viewport';
 import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { DrawingLayer } from '../album/DrawingLayer';
@@ -51,6 +52,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
   }
 
   const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
+  const viewerRef = useViewerViewport(commentsOpen && Boolean(photo));
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
   const hasPreview = Boolean(photo?.previewUrl);
@@ -90,8 +92,8 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
   const coverLabel = isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa';
 
   return (
-    <div role="dialog" aria-label={`Ảnh ${photo.fileName}`} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row">
-      <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={viewerRef} role="dialog" aria-label={`Ảnh ${photo.fileName}`} className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row`}>
+      <div className="group/viewer relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={hasPreview && !showCompare ? zoom : undefined} />
 
         <div
@@ -145,7 +147,8 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
           </span>
           {onUploadEdited && (
             <button type="button" aria-label="Tải bản chỉnh sửa" title="Tải bản chỉnh sửa"
-              className={`${barIcon} text-white hover:bg-white/10`} onClick={() => onUploadEdited(photo.id)}>
+              className={`${barIcon} pointer-events-none translate-y-1.5 text-white opacity-0 duration-200 ease-out group-hover/viewer:pointer-events-auto group-hover/viewer:translate-y-0 group-hover/viewer:opacity-100 hover:bg-white/10 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100`}
+              onClick={() => onUploadEdited(photo.id)}>
               <UploadIcon width={24} height={24} />
             </button>
           )}
@@ -200,7 +203,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
 
       <aside
         hidden={!commentsOpen}
-        className={`${commentsOpen ? 'flex animate-sheet-in' : 'hidden'} max-h-[45dvh] min-h-0 flex-col rounded-t-panel bg-white text-neutral-900 md:max-h-none md:w-96 md:rounded-none`}
+        className={`${commentsOpen ? 'flex animate-sheet-in' : 'hidden'} ${viewerCommentsClass}`}
       >
         <StudioViewerComments
           key={photo.id}
@@ -290,7 +293,7 @@ function StudioViewerComments({ open, albumId, photoId, photoComments, shownId, 
   return (
     <>
       <CommentHeader count={photoComments.length} onClose={onClose} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 [&>*:first-child]:mt-4 [&>*:last-child]:mb-4">
         {photoComments.length === 0 && <CommentsEmpty />}
         <ul className="flex flex-col gap-3.5" aria-label="Góp ý">
           {photoComments.map((c) => (
@@ -324,7 +327,7 @@ function StudioViewerComments({ open, albumId, photoId, photoComments, shownId, 
         </ul>
       </div>
       <form
-        className="border-t border-neutral-100 px-4 py-3"
+        className="min-h-0 overflow-y-auto border-t border-neutral-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         onSubmit={(e) => {
           e.preventDefault();
           if (canSend) addReply.mutate(reply.trim());

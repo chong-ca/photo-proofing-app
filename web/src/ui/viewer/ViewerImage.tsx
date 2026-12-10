@@ -13,9 +13,10 @@ interface ViewerImageProps {
 export const viewerPhotoClass = 'block h-full w-full max-h-(--viewer-photo-max-h) max-w-full rounded-photo object-contain';
 
 export function viewerPhotoHeight(commentsOpen: boolean) {
-  return commentsOpen
+  const fallback = commentsOpen
     ? '[--viewer-photo-max-h:calc(55dvh-7.5rem)] md:[--viewer-photo-max-h:calc(100dvh-8rem)]'
     : '[--viewer-photo-max-h:calc(100dvh-8rem)]';
+  return `${fallback} supports-[height:1cqh]:[container-type:size] supports-[height:1cqh]:[--viewer-photo-max-h:100cqh]`;
 }
 
 export function viewerPhotoSize(width: number, height: number): CSSProperties | undefined {

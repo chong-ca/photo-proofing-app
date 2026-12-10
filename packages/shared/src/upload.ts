@@ -17,8 +17,19 @@ export const PHOTO_KINDS = ['ORIGINAL', 'EDITED'] as const;
 const photoKind = z.enum(PHOTO_KINDS).default('ORIGINAL');
 export const EDITED_MATCH_REQUIRED = 'EDITED_MATCH_REQUIRED';
 
+function fileNameStem(fileName: string): string {
+  return fileName.trim().replace(/\.[^.]+$/, '');
+}
+
 export function uploadNameStem(fileName: string): string {
-  return fileName.trim().replace(/\.[^.]+$/, '').toLowerCase();
+  return fileNameStem(fileName).toLowerCase();
+}
+
+/** Ưu tiên tên đầy đủ. Chỉ thử bỏ hậu tố khi không có ảnh gốc cùng tên. */
+export function editedNameStems(fileName: string): readonly [exact: string, fallback?: string] {
+  const exact = fileNameStem(fileName);
+  const fallback = exact.replace(/-(?:edit|final)$/i, '');
+  return fallback && fallback !== exact ? [exact, fallback] : [exact];
 }
 // Bản chỉnh sửa tự ghép với ảnh gốc cùng tên nên không bắt chọn thư mục;
 // folderId chỉ dùng để phân xử khi nhiều thư mục có ảnh gốc trùng tên.

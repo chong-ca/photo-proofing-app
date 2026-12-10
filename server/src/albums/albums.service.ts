@@ -10,7 +10,7 @@ import {
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
-  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, EDITED_MATCH_REQUIRED, nextAlbumCode, startOfVnMonth, templateSelectionDeadline, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS, uploadNameStem,
+  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, EDITED_MATCH_REQUIRED, editedNameStems, nextAlbumCode, startOfVnMonth, templateSelectionDeadline, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS, uploadNameStem,
 } from '@trap-anh/shared';
 import type {
   AlbumCover,
@@ -460,8 +460,7 @@ export class AlbumsService {
   }
 
   /**
-   * Ảnh gốc ứng với một bản chỉnh sửa: cùng tên bỏ đuôi file, không phân biệt hoa thường
-   * (IMG_0001.jpg ↔ img_0001.JPG/.png). Không có thì bỏ file vừa upload và báo lỗi.
+   * Ghép theo tên cùng album, ưu tiên tên nguyên vẹn trước khi thử bỏ hậu tố xuất ảnh.
    */
   private async findOriginalFor(
     albumId: string,
@@ -469,14 +468,17 @@ export class AlbumsService {
     folderId: string | undefined,
     key: string,
   ): Promise<{ id: string; folderId: string }> {
-    const shown = fileName.replace(/\.[^.]+$/, '');
-    const base = uploadNameStem(fileName);
-    const candidates = (
-      await this.prisma.photo.findMany({
-        where: { albumId, kind: 'ORIGINAL', fileName: { startsWith: shown, mode: 'insensitive' } },
-        select: { id: true, folderId: true, fileName: true },
-      })
-    ).filter((p) => uploadNameStem(p.fileName) === base);
+    const [shown, fallback] = editedNameStems(fileName);
+    const rows = await this.prisma.photo.findMany({
+      where: { albumId, kind: 'ORIGINAL', fileName: { startsWith: fallback ?? shown, mode: 'insensitive' } },
+      select: { id: true, folderId: true, fileName: true },
+    });
+    const matchingStem = (stem: string) => {
+      const base = stem.toLowerCase();
+      return rows.filter((photo) => uploadNameStem(photo.fileName) === base);
+    };
+    const exact = matchingStem(shown);
+    const candidates = exact.length === 0 && fallback ? matchingStem(fallback) : exact;
     const narrowed = candidates.length === 1 || !folderId ? candidates : candidates.filter((p) => p.folderId === folderId);
     const [match] = narrowed;
     if (match && narrowed.length === 1) return match;
