@@ -12,6 +12,7 @@ const envSchema = z.object({
   S3_BUCKET: z.string().min(3),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
+  GOOGLE_DRIVE_API_KEY: z.string().trim().transform((key) => key || undefined).optional(),
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   ALBUM_EMAIL_FROM: z.string().trim().min(1).optional(),
   ALBUM_EMAIL_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AlbumDetail } from '@trap-anh/shared';
 import { albumKey, studioApi } from '../api/studio';
@@ -8,6 +8,7 @@ import { UploadIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { IMAGE_PICKER_ACCEPT } from './upload-queue';
 import { useUploader, type UploadKind } from './use-uploader';
+import { DriveImportPanel, useDriveImportStatus } from './DriveImportPanel';
 
 export function UploadPanel({ album }: { album: AlbumDetail }) {
   const qc = useQueryClient();
@@ -17,6 +18,10 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
   const [folderId, setFolderId] = useState(album.folders[0]?.id ?? '');
   const [newFolder, setNewFolder] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [driveExpanded, setDriveExpanded] = useState<boolean | null>(null);
+  const drivePanelId = useId();
+  const driveStatus = useDriveImportStatus(album.id, kind === 'ORIGINAL');
+  const driveOpen = driveExpanded ?? Boolean(driveStatus.data?.job);
 
   const createFolder = useMutation({
     mutationFn: (name: string) => studioApi.createFolder(album.id, name),
@@ -119,20 +124,34 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           <span className="hidden sm:inline">Kéo thả ảnh vào đây · </span>
           JPEG, PNG, WebP, HEIC/HEIF · tối đa 50MB/ảnh
         </p>
-        <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2`}>
-          Chọn ảnh từ máy
-          <input
-            type="file"
-            multiple
-            className="sr-only"
-            accept={IMAGE_PICKER_ACCEPT}
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </label>
+        <div className="flex flex-wrap justify-center gap-2">
+          <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2`}>
+            Chọn ảnh từ máy
+            <input
+              type="file"
+              multiple
+              className="sr-only"
+              accept={IMAGE_PICKER_ACCEPT}
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {kind === 'ORIGINAL' && (
+            <button type="button" className={btn.secondary} aria-expanded={driveOpen} aria-controls={drivePanelId}
+              onClick={() => setDriveExpanded(!driveOpen)}>
+              Nhập từ Google Drive
+            </button>
+          )}
+        </div>
       </div>
+
+      {kind === 'ORIGINAL' && (
+        <div id={drivePanelId} hidden={!driveOpen}>
+          <DriveImportPanel album={album} folderId={folderId} status={driveStatus} />
+        </div>
+      )}
 
       {uploader.items.length > 0 && (
         <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-neutral-900/5 p-4">

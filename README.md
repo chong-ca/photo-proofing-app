@@ -17,6 +17,12 @@ npm run dev:server
 npm run dev:web           # http://localhost:4101
 ```
 
+## Nhập ảnh từ Google Drive
+
+Bật Google Drive API trong Google Cloud và tạo API key giới hạn cho Drive API. Đặt key vào `GOOGLE_DRIVE_API_KEY` trong `.env` hoặc cấu hình môi trường của server. Áp dụng migration bằng `npm run db:deploy` rồi khởi động lại server.
+
+Trong album, mở tab **Upload**, chọn **Ảnh gốc cho khách chọn** và thư mục đích. Dán link một ảnh hoặc thư mục Drive đã bật **Bất kỳ ai có đường liên kết** và cho phép tải xuống. Bấm **Kiểm tra link** để xem trước, sau đó bấm **Nhập ảnh**. Mỗi lượt đọc tối đa 1.000 mục cấp đầu tiên. Studio có thể tải lại trang để theo dõi tiến độ.
+
 ## Email thông báo cho khách
 
 Áp dụng migration bằng `npm run db:deploy`. Đặt `RESEND_API_KEY`, `ALBUM_EMAIL_FROM` (địa chỉ thuộc domain gửi đã xác minh) và `ALBUM_EMAIL_ORIGIN` (địa chỉ web khách mở được), rồi khởi động lại server. Lúc đó album khách hiện nút **Nhận thông báo qua email**. [Tài liệu cấu hình tên miền gửi của Resend](https://resend.com/docs/dashboard/domains/introduction)

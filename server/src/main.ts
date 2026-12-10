@@ -8,9 +8,11 @@ import { API_PREFIX, configureApp } from './configure-app.js';
 import { ENV, type Env } from './config/env.js';
 import { StoragePurgeService } from './storage/storage-purge.service.js';
 import { StorageService } from './storage/storage.service.js';
+import { DriveImportService } from './albums/drive-import.service.js';
 import { AlbumEmailWorker } from './album-email/album-email-worker.service.js';
 
 async function bootstrap(): Promise<void> {
+  // Biến trong .env được nạp khi khởi động. Sau khi đổi API key, khởi động lại server.
   const rootEnv = new URL('../../.env', import.meta.url);
   if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
@@ -41,6 +43,7 @@ async function bootstrap(): Promise<void> {
     await app.listen(apiPort);
   }
   app.get(StoragePurgeService).start();
+  app.get(DriveImportService).start();
   app.get(AlbumEmailWorker).start();
 }
 

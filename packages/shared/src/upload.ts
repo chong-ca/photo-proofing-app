@@ -6,7 +6,7 @@ export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'im
 export const ALLOWED_IMAGE_TYPES_MESSAGE = 'Chỉ nhận ảnh JPEG, PNG, WebP hoặc HEIC/HEIF';
 
 // Tên file đi thẳng vào danh sách xuất cho Lightroom: chặn ký tự đường dẫn và ký tự điều khiển.
-const fileName = z
+export const uploadFileNameSchema = z
   .string()
   .trim()
   .min(1)
@@ -29,7 +29,7 @@ export const presignUploadRequestSchema = z
     files: z
       .array(
         z.object({
-          fileName,
+          fileName: uploadFileNameSchema,
           contentType: z.enum(ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE),
           sizeBytes: z.number().int().positive('File rỗng').max(MAX_UPLOAD_BYTES, 'Ảnh vượt quá 50MB'),
         }),
@@ -50,7 +50,7 @@ export const finalizeUploadRequestSchema = z
     kind: photoKind,
     folderId: z.uuid().optional(),
     key: z.string().min(1).max(512),
-    fileName,
+    fileName: uploadFileNameSchema,
   })
   .refine(needsFolder.check, needsFolder.issue);
 export type FinalizeUploadRequest = z.input<typeof finalizeUploadRequestSchema>;

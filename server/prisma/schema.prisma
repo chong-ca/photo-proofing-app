@@ -114,6 +114,7 @@ model Album {
   pinAttempts PinAttempt[]
   notifications StudioNotification[]
   notificationReads StudioNotificationRead[]
+  driveImports DriveImport[]
 
   emailSubscriptions AlbumEmailSubscription[]
 
@@ -170,9 +171,61 @@ model Folder {
 
   album  Album   @relation(fields: [albumId], references: [id], onDelete: Cascade)
   photos Photo[]
+  driveImports DriveImport[]
 
   @@unique([albumId, name])
   @@map("folder")
+}
+
+enum DriveImportStatus {
+  PREVIEW
+  RUNNING
+  DONE
+}
+
+enum DriveImportItemStatus {
+  PENDING
+  IMPORTED
+  SKIPPED
+  FAILED
+}
+
+model DriveImport {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  albumId           String            @map("album_id") @db.Uuid
+  folderId          String            @map("folder_id") @db.Uuid
+  sourceName        String            @map("source_name")
+  status            DriveImportStatus @default(PREVIEW)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt        DateTime?         @map("finished_at") @db.Timestamptz(3)
+
+  album  Album             @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  folder Folder            @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  items  DriveImportItem[]
+
+  @@index([albumId, createdAt])
+  @@index([status, createdAt])
+  @@map("drive_import")
+}
+
+model DriveImportItem {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  jobId              String                @map("job_id") @db.Uuid
+  position           Int
+  fileName           String                @map("file_name")
+  driveId            String                @map("drive_id")
+  resourceKeys       String?               @map("resource_keys")
+  mimeType           String                @map("mime_type")
+  status             DriveImportItemStatus @default(PENDING)
+  message            String?
+  attempts           Int                   @default(0)
+  availableAt        DateTime              @default(now()) @map("available_at") @db.Timestamptz(3)
+
+  job DriveImport @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, position])
+  @@index([status, availableAt])
+  @@map("drive_import_item")
 }
 
 model Photo {

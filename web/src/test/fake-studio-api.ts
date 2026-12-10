@@ -206,6 +206,7 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       a.status = action.to;
       return json(a);
     }
+    if (rest === '/drive-imports' && method === 'GET') return json({ enabled: false, job: null });
     if (rest === '/comments' && method === 'GET') return json(state.comments.filter((c) => a.photos.some((p) => p.id === c.photoId)));
     const reply = /^\/photos\/([^/]+)\/comments$/.exec(rest);
     if (reply && method === 'POST') {
