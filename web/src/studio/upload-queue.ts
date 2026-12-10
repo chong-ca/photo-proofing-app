@@ -1,7 +1,7 @@
-import { ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE, MAX_FILES_PER_PRESIGN, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
+import { ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE, EDITED_MATCH_REQUIRED, MAX_FILES_PER_PRESIGN, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
 
-export type UploadStatus = 'queued' | 'uploading' | 'processing' | 'done' | 'error';
+export type UploadStatus = 'needs-match' | 'queued' | 'uploading' | 'processing' | 'done' | 'error';
 
 export interface UploadItem {
   id: string;
@@ -121,7 +121,8 @@ export async function runUploads(items: UploadItem[], transport: UploadTransport
           await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
           continue;
         }
-        onUpdate(item.id, { status: 'error', error: messageOf(err) });
+        const needsMatch = err instanceof ApiError && err.body.reason === EDITED_MATCH_REQUIRED;
+        onUpdate(item.id, { status: needsMatch ? 'needs-match' : 'error', error: messageOf(err) });
         return;
       }
     }

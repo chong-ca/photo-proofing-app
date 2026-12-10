@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_UPLOAD_BYTES } from '@trap-anh/shared';
+import { EDITED_MATCH_REQUIRED, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { ApiError } from '../api/http';
 import { normalizeImageFile, PutError, runUploads, validateFile, type UploadItem, type UploadTransport } from './upload-queue';
 
@@ -139,6 +139,15 @@ describe('runUploads', () => {
     await runUploads([item('a.jpg')], transport({ finalize }), { onUpdate, retryDelayMs: 0 });
     expect(finalize).toHaveBeenCalledTimes(1);
     expect(state.get('a.jpg')).toMatchObject({ status: 'error', error: 'Thư mục đã có ảnh tên "a.jpg"' });
+  });
+
+  it('chuyển file sang chờ ghép thủ công nếu server báo tên không còn khớp duy nhất', async () => {
+    const error = new ApiError(409, { message: 'Có nhiều ảnh gốc cùng tên', reason: EDITED_MATCH_REQUIRED });
+    const finalize = vi.fn().mockRejectedValue(error);
+    const { state, onUpdate } = collect();
+    await runUploads([item('a.jpg')], transport({ finalize }), { onUpdate, retryDelayMs: 0 });
+    expect(finalize).toHaveBeenCalledTimes(1);
+    expect(state.get('a.jpg')).toMatchObject({ status: 'needs-match', error: error.message });
   });
 
   it('bỏ qua ảnh không ở trạng thái chờ (đã xong hoặc lỗi kiểm tra trước)', async () => {

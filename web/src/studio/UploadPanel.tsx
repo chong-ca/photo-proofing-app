@@ -9,14 +9,15 @@ import { Dropdown } from '../ui/Dropdown';
 import { DownloadIcon, EyeOffIcon, ImageIcon, PencilIcon, PlusIcon, UploadIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { IMAGE_PICKER_ACCEPT } from './upload-queue';
-import { useUploader, type UploadKind } from './use-uploader';
+import type { useUploader, UploadKind } from './use-uploader';
 import { DriveImportPanel, useDriveImportStatus } from './DriveImportPanel';
+import { EditedMatchDialog, UploadFeedback } from './EditedUploadDialogs';
 
-export function UploadPanel({ album }: { album: AlbumDetail }) {
+export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader: ReturnType<typeof useUploader> }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const uploader = useUploader(album.id);
   const [kind, setKind] = useState<UploadKind>('ORIGINAL');
+  const [matchingId, setMatchingId] = useState<string>();
   const [selectedFolderId, setFolderId] = useState<string>();
   const folderId = (showAlbumFolders ? selectedFolderId : undefined) ?? album.folders[0]?.id ?? '';
   const [newFolder, setNewFolder] = useState('');
@@ -38,12 +39,15 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
 
   const addFiles = (list: FileList | null) => {
     if (!list || list.length === 0) return;
-    // Bản sửa tự ghép theo tên nên không cần thư mục; ảnh gốc thì vào thư mục đang chọn.
-    uploader.add([...list], kind, kind === 'ORIGINAL' ? folderId : undefined);
+    uploader.add([...list], kind === 'ORIGINAL'
+      ? { kind, folderId }
+      : { kind, originalNames: album.photos.map((photo) => photo.fileName) });
   };
 
   const done = uploader.items.filter((i) => i.status === 'done').length;
   const failed = uploader.items.filter((i) => i.status === 'error');
+  const awaitingMatch = uploader.items.filter((i) => i.status === 'needs-match');
+  const matching = awaitingMatch.find((i) => i.id === matchingId);
 
   return (
     <section className="flex flex-col gap-4">
@@ -100,8 +104,8 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
       )}
       {kind === 'EDITED' && (
         <p className="rounded-panel bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          Bản sửa tự ghép với ảnh gốc cùng tên (khác đuôi file vẫn được, vd IMG_0001.jpg ↔ IMG_0001.png). Upload lại cùng tên sẽ
-          thay bản cũ. Khách chỉ thấy bản sửa khi bạn bấm “Đánh dấu đã giao”.
+          File chỉ khớp tên với một ảnh gốc sẽ tự ghép, kể cả khi khác đuôi file. Với file đổi tên hoặc trùng tên,
+          chọn ảnh gốc trong danh sách chờ. Bản tải lên sẽ thay bản sửa hiện tại của ảnh đã ghép.
         </p>
       )}
 
@@ -157,11 +161,12 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
       )}
 
       {uploader.items.length > 0 && (
-        <div className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm">
+        <div className="rounded-panel bg-white p-4 shadow-sm ring-1 ring-neutral-900/5">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <span aria-live="polite">
               Xong {done}/{uploader.items.length}
               {failed.length > 0 && <span className="text-red-600"> · {failed.length} lỗi</span>}
+              {awaitingMatch.length > 0 && <span className="text-amber-800"> · {awaitingMatch.length} chờ ghép</span>}
               {uploader.running && ' · đang upload…'}
             </span>
             {done > 0 && (
@@ -172,21 +177,34 @@ export function UploadPanel({ album }: { album: AlbumDetail }) {
           </div>
           <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
             {uploader.items.map((i) => (
-              <li key={i.id} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">{i.file.name}</span>
-                {i.status === 'error' ? (
-                  <span className="max-w-[65%] text-xs text-red-600">{i.error}</span>
-                ) : i.status === 'processing' ? (
-                  <span className="shrink-0 text-xs text-neutral-600">Đang xử lý ảnh…</span>
-                ) : i.status === 'done' ? (
-                  <span className="shrink-0 text-xs text-emerald-700">Xong</span>
+              <li key={i.id} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 truncate" title={i.file.name}>{i.file.name}</span>
+                {i.status === 'needs-match' ? (
+                  <>
+                    {i.error && <p className="basis-full text-xs text-amber-800">{i.error}</p>}
+                    <button type="button" className={btn.secondary} aria-label={`Chọn ảnh gốc cho ${i.file.name}`}
+                      onClick={() => setMatchingId(i.id)}>
+                      Chọn ảnh gốc
+                    </button>
+                    <button type="button" className={btn.ghost} aria-label={`Bỏ qua ${i.file.name}`}
+                      onClick={() => uploader.skip(i.id)}>
+                      Bỏ qua
+                    </button>
+                  </>
                 ) : (
-                  <progress className="h-1.5 w-28 shrink-0 accent-neutral-900" max={1} value={i.progress} aria-label={`Tiến độ ${i.file.name}`} />
+                  <UploadFeedback item={i} />
                 )}
               </li>
             ))}
           </ul>
         </div>
+      )}
+      {matching && (
+        <EditedMatchDialog key={matching.id} album={album} item={matching} onClose={() => setMatchingId(undefined)}
+          onMatch={(originalId) => {
+            uploader.match(matching, originalId);
+            setMatchingId(undefined);
+          }} />
       )}
     </section>
   );

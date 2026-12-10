@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import sharp from 'sharp';
 import exifr from 'exifr';
-import { MAX_UPLOAD_BYTES } from '@trap-anh/shared';
+import { EDITED_MATCH_REQUIRED, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { MOBILE_PREVIEW_WIDTH, THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
@@ -80,6 +80,15 @@ export class PhotoIngestService {
         // Job mồ côi có thể xoá file sau bước đọc ban đầu, lúc giải mã ảnh chưa giữ khoá album.
         if (await this.storage.headSize(input.key, signal) === null) return null;
 
+        if (input.pairedPhotoId) {
+          // Kiểm tra lại ảnh gốc sau khi khoá album và xử lý lần lượt các lượt thay cùng một bản sửa.
+          const [original] = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM photo
+            WHERE id = ${input.pairedPhotoId}::uuid AND album_id = ${input.albumId}::uuid AND kind = 'ORIGINAL'
+            FOR NO KEY UPDATE`;
+          if (!original) return { kind: 'missing-original' as const };
+        }
+
         // Thay bản chỉnh sửa trong cùng transaction. Giữ bản cũ nếu file mới bị xoá hoặc xử lý lỗi.
         const previous = input.pairedPhotoId
           ? await tx.photo.findUnique({ where: { pairedPhotoId: input.pairedPhotoId } })
@@ -113,6 +122,10 @@ export class PhotoIngestService {
         return { kind: 'created' as const, photo: created, replaced: previous };
       }, { timeout: 60_000 });
       if (!saved) return { kind: 'missing' };
+      if (saved.kind === 'missing-original') {
+        await this.discard([input.key]);
+        throw new NotFoundException({ message: 'Không tìm thấy ảnh gốc trong album', reason: EDITED_MATCH_REQUIRED });
+      }
       if (saved.replaced) {
         const { id, storageKey } = saved.replaced;
         await this.discard([storageKey, ...THUMB_WIDTHS.map((width) => thumbKey(input.albumId, id, width))]);

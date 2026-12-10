@@ -204,6 +204,32 @@ describe('upload bản chỉnh sửa', () => {
     expect((res.body as { folderId: string }).folderId).toBe(folder.id);
   });
 
+  it('chọn ảnh gốc bằng ID khi tên trùng, kể cả khi hai bản sửa có cùng tên', async () => {
+    const a = await createSentAlbum(t, cookie, { photoCount: 2 });
+    const [firstId, secondId] = a.photoIds;
+    await t.prisma.photo.update({ where: { id: secondId! }, data: { fileName: 'IMG_0001.jpg' } });
+    const ambiguous = await uploadEdited(t, cookie, a.id, 'img_0001.png', await plainPng(), a.folderId);
+    const conflict = await ambiguous.req().expect(409);
+    expect(conflict.body).toMatchObject({ reason: 'EDITED_MATCH_REQUIRED' });
+
+    const first = await uploadEdited(t, cookie, a.id, 'final.png', await plainPng());
+    const second = await uploadEdited(t, cookie, a.id, 'final.png', await plainPng());
+    const firstEdit = (await first.req(firstId).expect(201)).body as { id: string };
+    const secondEdit = (await second.req(secondId).expect(201)).body as { id: string };
+    await second.req(secondId).expect(200);
+    await second.req(firstId).expect(409);
+
+    const album = await detail(a.id);
+    expect(album.photos.find((p) => p.id === firstId)?.edited).toMatchObject({ id: firstEdit.id, fileName: 'final.png' });
+    expect(album.photos.find((p) => p.id === secondId)?.edited).toMatchObject({ id: secondEdit.id, fileName: 'final.png' });
+
+    const other = await createSentAlbum(t, cookie, { photoCount: 1 });
+    const wrongAlbum = await uploadEdited(t, cookie, other.id, 'final.png', await plainPng());
+    await wrongAlbum.req(firstId).expect(404);
+    const wrongKind = await uploadEdited(t, cookie, a.id, 'final.png', await plainPng());
+    await wrongKind.req(firstEdit.id).expect(404);
+  });
+
   it('key bản sửa phải nằm trong thư mục edited của đúng album', async () => {
     const a = await createSentAlbum(t, cookie);
     const original = await t.prisma.photo.findUniqueOrThrow({ where: { id: a.photoIds[0] ?? '' } });

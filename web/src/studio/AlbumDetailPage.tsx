@@ -22,6 +22,8 @@ import { ExportDialog } from './ExportDialog';
 import { ExtraPhotosPanel } from './ExtraPhotosPanel';
 import { StudioPhotoViewer } from './StudioPhotoViewer';
 import { UploadPanel } from './UploadPanel';
+import { SingleEditedUploadDialog } from './EditedUploadDialogs';
+import { useUploader } from './use-uploader';
 import { albumListPath, isManuallyLocked, isStorageLocked, STATUS_LABEL, STATUS_TONE, STORAGE_CLEANUP_LABEL } from './status';
 
 type Tab = 'photos' | 'upload' | 'settings';
@@ -115,12 +117,18 @@ function actionsFor(album: AlbumDetail): Action[] {
 
 export function AlbumDetailPage() {
   const { albumId = '' } = useParams();
+  return <StudioAlbumDetail key={albumId} albumId={albumId} />;
+}
+
+function StudioAlbumDetail({ albumId }: { albumId: string }) {
   const [params, setParams] = useSearchParams();
   const state: unknown = useLocation().state;
   const listPath = albumListPath(state);
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
+  const uploader = useUploader(albumId);
+  const [editedUpload, setEditedUpload] = useState<{ photoId: string; itemId?: string }>();
   const [confirm, setConfirm] = useState<Action | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
   const [coverPickerAlbumId, setCoverPickerAlbumId] = useState<string | null>(null);
@@ -216,6 +224,7 @@ export function AlbumDetailPage() {
   }
 
   const storageLocked = isStorageLocked(data);
+  const editedUploadPhoto = !storageLocked && data.photos.find((photo) => photo.id === editedUpload?.photoId);
   const cleanup = data.storageCleanup;
   const requestedTab = params.get('tab');
   const tab: Tab = requestedTab === 'settings' ? 'settings'
@@ -486,14 +495,22 @@ export function AlbumDetailPage() {
                     <span className="pointer-events-none absolute right-2.5 top-2.5 max-w-[60%] truncate text-[11px] font-medium text-white drop-shadow">
                       {p.fileName}
                     </span>
-                    <TileFooter pickedBy={p.pickedBy.map((id) => chooserName.get(id) ?? '?')} commentCount={p.commentCount} />
+                    <TileFooter pickedBy={p.pickedBy.map((id) => chooserName.get(id) ?? '?')} commentCount={p.commentCount} reserveRight={!storageLocked} />
+                    {!storageLocked && (
+                      <button type="button"
+                        className="absolute bottom-2 right-2 z-10 grid size-9 place-items-center rounded-full bg-neutral-950/75 text-white hover:bg-neutral-950 focus-visible:outline-2 focus-visible:outline-white"
+                        aria-label={`Tải bản chỉnh sửa cho ${p.fileName}`} title="Tải bản chỉnh sửa"
+                        onClick={() => setEditedUpload({ photoId: p.id })}>
+                        <UploadIcon width={17} height={17} />
+                      </button>
+                    )}
                   </div>
                 )}
               />
             )}
           </>
         )}
-        {tab === 'upload' && <UploadPanel album={data} />}
+        {tab === 'upload' && <UploadPanel album={data} uploader={uploader} />}
         {tab === 'settings' && (
           <div className="flex max-w-2xl flex-col gap-8">
             <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
@@ -518,6 +535,7 @@ export function AlbumDetailPage() {
           order={(visible.some((p) => p.id === openPhotoId) ? visible : data.photos).map((p) => p.id)}
           photoId={openPhotoId}
           coverBusy={savingCover}
+          onUploadEdited={storageLocked ? undefined : (photoId) => setEditedUpload({ photoId })}
           onSetCover={(id) => {
             setPhoto(null, true);
             previewCover(id);
@@ -525,6 +543,16 @@ export function AlbumDetailPage() {
           onNavigate={(id) => setPhoto(id, true)}
           onClose={() => setPhoto(null)}
         />
+      )}
+
+      {editedUploadPhoto && (
+        <SingleEditedUploadDialog photo={editedUploadPhoto}
+          item={uploader.items.find((item) => item.id === editedUpload?.itemId)}
+          onClose={() => setEditedUpload(undefined)}
+          onUpload={(file) => {
+            const [itemId] = uploader.add([file], { kind: 'EDITED', originalPhotoId: editedUploadPhoto.id });
+            if (itemId) setEditedUpload({ photoId: editedUploadPhoto.id, itemId });
+          }} />
       )}
 
       <ExportDialog open={exporting} album={data} comments={comments.data ?? []} onClose={() => setExporting(false)} />

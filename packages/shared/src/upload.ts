@@ -15,6 +15,11 @@ export const uploadFileNameSchema = z
 
 export const PHOTO_KINDS = ['ORIGINAL', 'EDITED'] as const;
 const photoKind = z.enum(PHOTO_KINDS).default('ORIGINAL');
+export const EDITED_MATCH_REQUIRED = 'EDITED_MATCH_REQUIRED';
+
+export function uploadNameStem(fileName: string): string {
+  return fileName.trim().replace(/\.[^.]+$/, '').toLowerCase();
+}
 // Bản chỉnh sửa tự ghép với ảnh gốc cùng tên nên không bắt chọn thư mục;
 // folderId chỉ dùng để phân xử khi nhiều thư mục có ảnh gốc trùng tên.
 const needsFolder = {
@@ -51,6 +56,11 @@ export const finalizeUploadRequestSchema = z
     folderId: z.uuid().optional(),
     key: z.string().min(1).max(512),
     fileName: uploadFileNameSchema,
+    originalPhotoId: z.uuid().optional(),
+  })
+  .refine((v) => v.originalPhotoId === undefined || v.kind === 'EDITED', {
+    message: 'Chỉ bản chỉnh sửa mới được ghép với ảnh gốc',
+    path: ['originalPhotoId'],
   })
   .refine(needsFolder.check, needsFolder.issue);
 export type FinalizeUploadRequest = z.input<typeof finalizeUploadRequestSchema>;

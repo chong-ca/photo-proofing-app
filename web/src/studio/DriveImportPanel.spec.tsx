@@ -5,6 +5,7 @@ import type { DriveImportJob } from '@trap-anh/shared';
 import { album } from '../test/fake-studio-api';
 import { ToastProvider } from '../ui/toast';
 import { UploadPanel } from './UploadPanel';
+import { useUploader } from './use-uploader';
 
 const folderId = '46a7cf7d-dab5-41dc-8f1d-aebe0aeed2c7';
 const detail = album('a1', { folders: [
@@ -23,9 +24,13 @@ const job: DriveImportJob = {
 
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function Panel() {
+    const uploader = useUploader(detail.id);
+    return <UploadPanel album={detail} uploader={uploader} />;
+  }
   return render(
     <QueryClientProvider client={client}>
-      <ToastProvider><UploadPanel album={detail} /></ToastProvider>
+      <ToastProvider><Panel /></ToastProvider>
     </QueryClientProvider>,
   );
 }

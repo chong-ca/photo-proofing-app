@@ -10,7 +10,7 @@ import {
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
-  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, nextAlbumCode, startOfVnMonth, templateSelectionDeadline, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS,
+  albumCodePrefix, albumsPerMonthLimit, DEFAULT_COVER_POSITION, defaultStorageExpiry, EDITED_MATCH_REQUIRED, nextAlbumCode, startOfVnMonth, templateSelectionDeadline, STORAGE_NOTICE_MS, STORAGE_RETENTION_MS, uploadNameStem,
 } from '@trap-anh/shared';
 import type {
   AlbumCover,
@@ -388,8 +388,22 @@ export class AlbumsService {
     if (input.kind === 'EDITED') {
       // Client gọi lại cùng key (retry): trả bản đã ghép, đừng xoá nhầm nó như "bản cũ".
       const existing = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
-      if (existing) return { created: false, photo: await this.toPhoto(existing) };
-      const original = await this.findOriginalFor(album.id, input.fileName, input.folderId, input.key);
+      if (existing) {
+        if (input.originalPhotoId && existing.pairedPhotoId !== input.originalPhotoId) {
+          throw new ConflictException('File đã được ghép với ảnh gốc khác');
+        }
+        return { created: false, photo: await this.toPhoto(existing) };
+      }
+      const original = input.originalPhotoId
+        ? await this.prisma.photo.findFirst({
+            where: { id: input.originalPhotoId, albumId, kind: 'ORIGINAL' },
+            select: { id: true, folderId: true },
+          })
+        : await this.findOriginalFor(album.id, input.fileName, input.folderId, input.key);
+      if (!original) {
+        await this.discardUnmatchedEdit(input.key);
+        throw new NotFoundException({ message: 'Không tìm thấy ảnh gốc trong album', reason: EDITED_MATCH_REQUIRED });
+      }
       target = { folderId: original.folderId, pairedPhotoId: original.id };
     } else {
       if (input.folderId === undefined) throw new NotFoundException('Không tìm thấy thư mục trong album');
@@ -410,6 +424,9 @@ export class AlbumsService {
         throw new ConflictException(`Thư mục đã có ảnh tên "${input.fileName}"`);
       case 'created':
       case 'existing':
+        if (input.originalPhotoId && result.photo.pairedPhotoId !== input.originalPhotoId) {
+          throw new ConflictException('File đã được ghép với ảnh gốc khác');
+        }
         return { created: result.kind === 'created', photo: await this.toPhoto(result.photo) };
     }
   }
@@ -452,24 +469,35 @@ export class AlbumsService {
     folderId: string | undefined,
     key: string,
   ): Promise<{ id: string; folderId: string }> {
-    const base = baseName(fileName);
+    const shown = fileName.replace(/\.[^.]+$/, '');
+    const base = uploadNameStem(fileName);
     const candidates = (
       await this.prisma.photo.findMany({
-        where: { albumId, kind: 'ORIGINAL', fileName: { startsWith: fileName.slice(0, base.length), mode: 'insensitive' } },
+        where: { albumId, kind: 'ORIGINAL', fileName: { startsWith: shown, mode: 'insensitive' } },
         select: { id: true, folderId: true, fileName: true },
       })
-    ).filter((p) => baseName(p.fileName) === base);
-    const match = candidates.length === 1 ? candidates[0] : candidates.find((p) => p.folderId === folderId);
-    if (match) return match;
+    ).filter((p) => uploadNameStem(p.fileName) === base);
+    const narrowed = candidates.length === 1 || !folderId ? candidates : candidates.filter((p) => p.folderId === folderId);
+    const [match] = narrowed;
+    if (match && narrowed.length === 1) return match;
 
+    await this.discardUnmatchedEdit(key);
+    if (candidates.length > 1) {
+      throw new ConflictException({
+        message: `Có nhiều ảnh gốc tên "${shown}", hãy chọn ảnh gốc để ghép`,
+        reason: EDITED_MATCH_REQUIRED,
+      });
+    }
+    throw new UnprocessableEntityException({
+      message: `Không có ảnh gốc tên "${shown}" để ghép bản chỉnh sửa`,
+      reason: EDITED_MATCH_REQUIRED,
+    });
+  }
+
+  private async discardUnmatchedEdit(key: string): Promise<void> {
     await this.storage.deleteKeys([key]).catch((err: unknown) => {
       this.logger.warn(`Không xoá được bản sửa không ghép được ${key}: ${String(err)}`);
     });
-    const shown = fileName.replace(/\.[^.]+$/, '');
-    if (candidates.length > 1) {
-      throw new ConflictException(`Nhiều thư mục có ảnh gốc tên "${shown}", hãy chọn thư mục khi upload bản sửa`);
-    }
-    throw new UnprocessableEntityException(`Không có ảnh gốc tên "${shown}" để ghép bản chỉnh sửa`);
   }
 
   // Album của studio khác trả 404 chứ không phải 403, để không lộ việc album đó tồn tại.
@@ -598,10 +626,6 @@ function storageCleanup(album: Album): AlbumSummary['storageCleanup'] {
 
 function emptyStats(): AlbumStats {
   return { photoCount: 0, pickedCount: 0, editedCount: 0, firstPhotoId: null };
-}
-
-function baseName(fileName: string): string {
-  return fileName.replace(/\.[^.]+$/, '').toLowerCase();
 }
 
 function toFolder(f: { id: string; name: string; sortOrder: number }): Folder {

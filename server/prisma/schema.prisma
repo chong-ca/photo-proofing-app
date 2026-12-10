@@ -2,6 +2,7 @@
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 // URL do prisma.config.ts (CLI) và driver adapter (runtime) cung cấp.
@@ -314,8 +315,8 @@ model Photo {
   comments    Comment[]
   notifications StudioNotification[]
 
-  // Trùng tên file trong cùng folder là lỗi upload; khác folder thì hợp lệ.
-  @@unique([folderId, fileName, kind])
+  // Chỉ tên ảnh gốc cần duy nhất trong thư mục. Bản chỉnh sửa được phân biệt theo ảnh gốc.
+  @@unique([folderId, fileName], map: "photo_original_folder_id_file_name_key", where: { kind: "ORIGINAL" })
   @@index([albumId, takenAt])
   @@map("photo")
 }

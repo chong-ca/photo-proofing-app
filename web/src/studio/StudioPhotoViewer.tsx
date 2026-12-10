@@ -7,7 +7,7 @@ import { BeforeAfter } from '../ui/BeforeAfter';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CommentComposer, CommentHeader, CommentItem, CommentsEmpty } from '../ui/comments/Comments';
 import { useEscapeLayer } from '../ui/escape-stack';
-import { ChatIcon, CheckIcon, CloseIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon, UndoIcon } from '../ui/icons';
+import { ChatIcon, CheckIcon, CloseIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon, UndoIcon, UploadIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
@@ -24,6 +24,7 @@ interface ViewerProps {
   photoId: string;
   coverBusy: boolean;
   onSetCover: (id: string) => void;
+  onUploadEdited?: ((id: string) => void) | undefined;
   initiallyShowComments?: boolean;
   onNavigate: (photoId: string) => void;
   onClose: () => void;
@@ -32,7 +33,7 @@ interface ViewerProps {
 // Màn rộng có chỗ đặt khung góp ý cạnh ảnh nên mở sẵn; điện thoại thì để ảnh chiếm hết.
 const wideScreen = () => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
 
-export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, onSetCover, onNavigate, onClose, initiallyShowComments }: ViewerProps) {
+export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, onSetCover, onUploadEdited, onNavigate, onClose, initiallyShowComments }: ViewerProps) {
   // Giữ trạng thái đóng / mở góp ý khi chuyển ảnh; phần còn lại làm mới theo từng ảnh.
   const [commentsOpen, setCommentsOpen] = useState(() => initiallyShowComments === true || wideScreen());
   const [activePhotoId, setActivePhotoId] = useState(photoId);
@@ -142,6 +143,12 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
             <HeartIcon filled={pickedNames.length > 0} width={28} height={28} />
             {pickedNames.length > 0 && <span className="text-sm font-medium tabular-nums text-white">{pickedNames.length}</span>}
           </span>
+          {onUploadEdited && (
+            <button type="button" aria-label="Tải bản chỉnh sửa" title="Tải bản chỉnh sửa"
+              className={`${barIcon} text-white hover:bg-white/10`} onClick={() => onUploadEdited(photo.id)}>
+              <UploadIcon width={24} height={24} />
+            </button>
+          )}
           {editedPreview && (
             <button
               type="button"

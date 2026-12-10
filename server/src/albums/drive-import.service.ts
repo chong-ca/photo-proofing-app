@@ -262,8 +262,8 @@ export class DriveImportService implements OnModuleDestroy {
   }
 
   private findDuplicate(item: WorkItem) {
-    return this.prisma.photo.findUnique({
-      where: { folderId_fileName_kind: { folderId: item.job.folderId, fileName: item.fileName, kind: 'ORIGINAL' } },
+    return this.prisma.photo.findFirst({
+      where: { folderId: item.job.folderId, fileName: item.fileName, kind: 'ORIGINAL' },
       select: { storageKey: true },
     });
   }

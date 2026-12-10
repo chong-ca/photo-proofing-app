@@ -125,13 +125,26 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     await page.getByRole('dialog', { name: 'Chuyển sang khâu chỉnh sửa?' }).getByRole('button', { name: 'Bắt đầu chỉnh sửa' }).click();
     await expect(page.getByRole('button', { name: 'Đánh dấu đã giao' })).toBeVisible();
 
-    // Bản sửa khác hoa/thường và đuôi file vẫn ghép được; file không có ảnh gốc thì báo lỗi rõ.
+    // Tên khớp thì tự ghép, file đổi tên được chọn ảnh gốc qua thumbnail.
     await page.getByRole('tab', { name: 'Upload' }).click();
     await page.getByRole('radio', { name: 'Bản chỉnh sửa' }).click();
     await page.locator('input[type=file]').setInputFiles([fixturePath('img_0001.png'), fixturePath('KHONG_KHOP.jpg')]);
-    await expect(page.getByText('Xong 1/2 · 1 lỗi')).toBeVisible();
-    await expect(page.getByText('Không có ảnh gốc tên "KHONG_KHOP" để ghép bản chỉnh sửa')).toBeVisible();
+    await expect(page.getByText('Xong 1/2 · 1 chờ ghép')).toBeVisible();
     await expect(page.getByText(/1 bản sửa/)).toBeVisible();
+    await page.getByRole('button', { name: 'Chọn ảnh gốc cho KHONG_KHOP.jpg' }).click();
+    const match = page.getByRole('dialog', { name: 'Chọn ảnh gốc để ghép' });
+    const original = match.getByRole('button', { name: /IMG_0003\.jpg/ });
+    await expect(original.locator('img')).toBeVisible();
+    await original.click();
+    await match.getByRole('button', { name: 'Ghép và tải lên' }).click();
+    await expect(page.getByText('Xong 2/2')).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Ảnh', exact: true }).click();
+    await page.getByRole('button', { name: 'Tải bản chỉnh sửa cho IMG_0001.jpg' }).click();
+    const singleUpload = page.getByRole('dialog', { name: 'Tải bản chỉnh sửa' });
+    await singleUpload.getByLabel('Chọn file bản sửa').setInputFiles(fixturePath('KHONG_KHOP.jpg'));
+    await expect(singleUpload.getByText('Xong')).toBeVisible();
+    await singleUpload.getByRole('button', { name: 'Đóng' }).click();
 
     await page.getByRole('button', { name: 'Đánh dấu đã giao' }).click();
     await page.getByRole('dialog', { name: 'Giao ảnh chỉnh sửa cho khách?' }).getByRole('button', { name: 'Đánh dấu đã giao' }).click();
@@ -140,7 +153,7 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     // ---- Khách: thấy đã giao, so sánh trước/sau, đọc trả lời, tải zip bản sửa ----
     await guest.reload();
     await expect(guest.getByText(/đã giao ảnh chỉnh sửa/)).toBeVisible();
-    await expect(guest.getByText('Đã sửa', { exact: true })).toHaveCount(1);
+    await expect(guest.getByText('Đã sửa', { exact: true })).toHaveCount(2);
     await guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
     const delivered = guest.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
     await expect(delivered.getByRole('slider')).toBeVisible();
@@ -154,9 +167,10 @@ test('studio gửi album → khách chọn, góp ý, chốt → studio sửa, gi
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/chinh-sua\.zip$/);
     const zip = readFileSync(await download.path());
-    // Chữ ký "PK\x03\x04" ở đầu file zip; chứa đúng 1 bản sửa với tên gốc kèm hậu tố.
+    // Cả hai bản sửa trùng tên đều có trong zip.
     expect(zip.subarray(0, 4).toString('hex')).toBe('504b0304');
-    expect(zip.toString('latin1')).toContain('img_0001');
+    expect(zip.toString('latin1')).toContain('KHONG_KHOP.jpg');
+    expect(zip.toString('latin1')).toMatch(/KHONG_KHOP[^.]+\.jpg/);
     await guestContext.close();
   } finally {
     if (albumId) await page.request.delete(`/api/albums/${albumId}`);

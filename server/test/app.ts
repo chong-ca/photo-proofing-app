@@ -234,10 +234,10 @@ export async function uploadEdited(
   const put = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(bytes) });
   if (!put.ok) throw new Error(`PUT lên S3 lỗi ${put.status}`);
   // Trả request chưa chạy (không await) để test tự chọn mã HTTP cần kiểm.
-  const req = () =>
+  const req = (originalPhotoId?: string) =>
     request(t.http())
       .post(`/api/albums/${albumId}/photos`)
       .set('Cookie', cookie)
-      .send({ kind: 'EDITED', key: upload.key, fileName, ...(folderId ? { folderId } : {}) });
+      .send({ kind: 'EDITED', key: upload.key, fileName, ...(folderId ? { folderId } : {}), ...(originalPhotoId ? { originalPhotoId } : {}) });
   return { key: upload.key, req };
 }

@@ -1,10 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { PresignUploadRequest } from '@trap-anh/shared';
+import { uploadNameStem, type PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
 import { normalizeImageFile, runUploads, validateFile, xhrPut, type UploadItem, type UploadTransport } from './upload-queue';
 
 export type UploadKind = 'ORIGINAL' | 'EDITED';
+
+type UploadTarget =
+  | { kind: 'ORIGINAL'; folderId: string }
+  | { kind: 'EDITED'; originalNames: readonly string[] }
+  | { kind: 'EDITED'; originalPhotoId: string };
 
 let nextId = 0;
 
@@ -22,7 +27,7 @@ export function useUploader(albumId: string) {
   }, []);
 
   const transportFor = useCallback(
-    (kind: UploadKind, folderId: string | undefined): UploadTransport => ({
+    (kind: UploadKind, folderId?: string, originalPhotoId?: string): UploadTransport => ({
       presign: async (files) => {
         const res = await studioApi.presign(albumId, {
           kind,
@@ -38,7 +43,11 @@ export function useUploader(albumId: string) {
       },
       put: xhrPut,
       finalize: async (key, fileName) => {
-        await studioApi.finalize(albumId, { kind, key, fileName, ...(folderId ? { folderId } : {}) });
+        await studioApi.finalize(albumId, {
+          kind, key, fileName,
+          ...(folderId ? { folderId } : {}),
+          ...(originalPhotoId ? { originalPhotoId } : {}),
+        });
       },
     }),
     [albumId],
@@ -47,30 +56,67 @@ export function useUploader(albumId: string) {
   const drain = useCallback(async () => {
     draining.current = true;
     setRunning(true);
-    for (let batch = pending.current.shift(); batch; batch = pending.current.shift()) {
-      await runUploads(batch.items, batch.transport, { onUpdate: update });
-      // Làm mới sau mỗi lô để ảnh hiện dần, không đợi cả trăm ảnh xong.
-      await qc.invalidateQueries({ queryKey: albumKey(albumId) });
+    try {
+      while (pending.current.length > 0) {
+        for (let batch = pending.current.shift(); batch; batch = pending.current.shift()) {
+          await runUploads(batch.items, batch.transport, { onUpdate: update });
+          // Làm mới sau mỗi lô để ảnh hiện dần, không đợi cả trăm ảnh xong.
+          await qc.invalidateQueries({ queryKey: albumKey(albumId) });
+        }
+        await qc.invalidateQueries({ queryKey: albumsKey });
+      }
+    } finally {
+      draining.current = false;
+      setRunning(false);
     }
-    await qc.invalidateQueries({ queryKey: albumsKey });
-    draining.current = false;
-    setRunning(false);
   }, [albumId, qc, update]);
 
+  const enqueue = useCallback((queued: UploadItem[], transport: UploadTransport) => {
+    if (queued.length === 0) return;
+    pending.current.push({ items: queued, transport });
+    if (!draining.current) void drain();
+  }, [drain]);
+
   const add = useCallback(
-    (files: File[], kind: UploadKind, folderId: string | undefined) => {
+    (files: File[], target: UploadTarget) => {
       const added = files.map(normalizeImageFile).map<UploadItem>((file) => {
         const error = validateFile(file);
         return { id: `u${++nextId}`, file, status: error ? 'error' : 'queued', progress: 0, error };
       });
+      if ('originalNames' in target) {
+        const counts = new Map<string, number>();
+        for (const name of target.originalNames) {
+          const stem = uploadNameStem(name);
+          counts.set(stem, (counts.get(stem) ?? 0) + 1);
+        }
+        const queuedNames = new Set<string>();
+        for (const item of added) {
+          if (item.status !== 'queued') continue;
+          const stem = uploadNameStem(item.file.name);
+          if (counts.get(stem) !== 1 || queuedNames.has(stem)) item.status = 'needs-match';
+          else queuedNames.add(stem);
+        }
+      }
       setItems((list) => [...list, ...added]);
-      pending.current.push({ items: added, transport: transportFor(kind, folderId) });
-      if (!draining.current) void drain();
+      const folderId = target.kind === 'ORIGINAL' ? target.folderId : undefined;
+      const originalPhotoId = 'originalPhotoId' in target ? target.originalPhotoId : undefined;
+      enqueue(added.filter((item) => item.status === 'queued'), transportFor(target.kind, folderId, originalPhotoId));
+      return added.map((item) => item.id);
     },
-    [drain, transportFor],
+    [enqueue, transportFor],
   );
+
+  const match = useCallback((item: UploadItem, originalPhotoId: string) => {
+    if (item.status !== 'needs-match') return;
+    const queued: UploadItem = { ...item, status: 'queued', progress: 0, error: null };
+    update(item.id, queued);
+    enqueue([queued], transportFor('EDITED', undefined, originalPhotoId));
+  }, [enqueue, transportFor, update]);
+
+  const skip = useCallback((id: string) =>
+    setItems((list) => list.filter((item) => item.id !== id || item.status !== 'needs-match')), []);
 
   const clearFinished = useCallback(() => setItems((list) => list.filter((i) => i.status !== 'done')), []);
 
-  return { items, running, add, clearFinished };
+  return { items, running, add, match, skip, clearFinished };
 }
