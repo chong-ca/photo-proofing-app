@@ -70,7 +70,7 @@ export function CommentItem({
           {c.tags.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {c.tags.map((t) => (
-                <span key={t} className="rounded-sm bg-white px-2 py-0.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
+                <span key={t} className="rounded-sm bg-surface px-2 py-0.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-200">
                   {t}
                 </span>
               ))}
@@ -97,7 +97,7 @@ export function CommentItem({
             </button>
           )}
           {onDelete && (
-            <button type="button" className="hover:text-red-600 hover:underline" disabled={deleting} onClick={onDelete}>
+            <button type="button" className="hover:text-error hover:underline" disabled={deleting} onClick={onDelete}>
               Xoá
             </button>
           )}
@@ -146,7 +146,7 @@ export function CommentComposer({ label, placeholder, value, maxLength, onChange
           type="submit"
           aria-label="Gửi góp ý"
           title="Gửi"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-rose-500 transition hover:bg-rose-50 disabled:text-neutral-300 disabled:hover:bg-transparent"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-primary transition hover:bg-primary-soft disabled:text-neutral-300 disabled:hover:bg-transparent"
           disabled={!canSend}
         >
           <SendIcon width={19} height={19} className={sending ? 'animate-pulse' : ''} />

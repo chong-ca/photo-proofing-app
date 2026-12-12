@@ -10,6 +10,13 @@ export type UpdateCommentResolution = z.infer<typeof updateCommentResolutionSche
 
 export const TAG_PRESETS_MAX = 20;
 export const TAG_LABEL_MAX = 40;
+export const DEFAULT_TAG_PRESETS = [
+  'Chỉnh sáng',
+  'Chỉnh màu',
+  'Làm mịn da',
+  'Xoá vật thể thừa',
+  'Cắt lại khung ảnh',
+] as const;
 
 // Số điện thoại hiện cho khách liên hệ: chỉ cần đọc được, không ép một định dạng nhà mạng nào.
 const phone = z

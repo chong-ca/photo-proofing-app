@@ -207,6 +207,67 @@ describe('chọn ảnh', () => {
 });
 
 describe('chốt', () => {
+  it('lưu ảnh in cùng lần chốt, tách riêng ảnh thả tim và giữ nhãn khi bỏ tim', async () => {
+    const a = await createSentAlbum(t, cookie, { body: { quota: 2, gatePhotoCount: 1, tablePhotoCount: 2 } });
+    const [first, second, unpicked] = a.photoIds as [string, string, string];
+    const g = guest(t, a.publicToken);
+    const other = guest(t, a.publicToken, '203.0.113.11');
+    await g.join('Cô dâu').expect(201);
+    await other.join('Chú rể').expect(201);
+    await g.pick(first).expect(204);
+    await other.pick(second).expect(204);
+
+    await g.submit({ printSelection: { gatePhotoIds: [first, second], tablePhotoIds: [] } }).expect(422);
+    await g.submit({ printSelection: { gatePhotoIds: [first], tablePhotoIds: ['00000000-0000-4000-8000-000000000001'] } }).expect(422);
+    expect(await status(a.id)).toBe('SELECTING');
+    expect(await t.prisma.photo.count({ where: { albumId: a.id, OR: [{ gatePrint: true }, { tablePrint: true }] } })).toBe(0);
+
+    const selection = { gatePhotoIds: [second], tablePhotoIds: [second, unpicked] };
+    const submitted = await g.submit({ printSelection: selection }).expect(200);
+    expect(submitted.body).toMatchObject({ pickedCount: 2 });
+    await other.submit({ printSelection: { gatePhotoIds: [], tablePhotoIds: [] } }).expect(200);
+    const detail = (await request(t.http()).get(`/api/albums/${a.id}`).set('Cookie', cookie).expect(200)).body as AlbumDetail;
+    expect(detail.photos.find((photo) => photo.id === second)).toMatchObject({ gatePrint: true, tablePrint: true });
+    expect(detail.photos.find((photo) => photo.id === unpicked)).toMatchObject({ gatePrint: false, tablePrint: true, pickedBy: [] });
+
+    const { viewOnlyToken } = (await g.view().expect(200)).body as PublicAlbum;
+    const readOnly = (await guest(t, viewOnlyToken ?? '').view().expect(200)).body as PublicAlbum;
+    expect(readOnly.gatePhotoCount).toBeUndefined();
+    expect(readOnly.photos.find((photo) => photo.id === second)?.gatePrint).toBeUndefined();
+
+    await request(t.http()).post(`/api/albums/${a.id}/unlock`).set('Cookie', cookie).expect(200);
+    await other.unpick(second).expect(204);
+    const reopened = (await g.view().expect(200)).body as PublicAlbum;
+    expect(reopened.photos.find((photo) => photo.id === second)).toMatchObject({ gatePrint: true, tablePrint: true, pickedBy: [] });
+  });
+
+  it('đánh dấu ảnh in khi chưa thả tim, giới hạn riêng khi bấm đồng thời và cho chốt ảnh in', async () => {
+    const album = await createSentAlbum(t, cookie, { body: { quota: 2, gatePhotoCount: 1, tablePhotoCount: 1 } });
+    const [first, second] = album.photoIds as [string, string];
+    const g = guest(t, album.publicToken);
+    const other = guest(t, album.publicToken, '203.0.113.11');
+    await g.markPrint(first, 'gate', true).expect(401);
+    await g.join('Cô dâu').expect(201);
+    await other.join('Chú rể').expect(201);
+    const results = await Promise.all([g.markPrint(first, 'gate', true), other.markPrint(second, 'gate', true)]);
+    expect(results.map((response) => response.status).sort()).toEqual([204, 422]);
+    const winner = results[0]?.status === 204 ? first : second;
+    await g.markPrint(winner, 'gate', true).expect(204);
+    await g.markPrint(winner, 'table', true).expect(204);
+    const view = (await g.view()).body as PublicAlbum;
+    expect(view.pickedCount).toBe(0);
+    expect(view.photos.find((photo) => photo.id === winner)).toMatchObject({ pickedBy: [], gatePrint: true, tablePrint: true });
+    await request(t.http()).patch(`/api/albums/${album.id}`).set('Cookie', cookie).send({ tablePhotoCount: 0 }).expect(200);
+    await g.submit().expect(422);
+    await g.markPrint(winner, 'table', false).expect(204);
+    expect((await g.submit().expect(200)).body).toMatchObject({ pickedCount: 0 });
+    expect(await status(album.id)).toBe('SUBMITTED');
+    await g.markPrint(winner, 'gate', false).expect(423);
+    const notifications = await request(t.http()).get('/api/studio/notifications').set('Cookie', cookie).expect(200);
+    const { items } = notifications.body as { items: { kind: string; pickedCount?: number }[] };
+    expect(items.some((item) => item.kind === 'SUBMITTED' && item.pickedCount === 0)).toBe(true);
+  });
+
   it('chưa chọn ảnh nào thì chốt trả 422, album vẫn mở', async () => {
     const a = await createSentAlbum(t, cookie);
     const g = guest(t, a.publicToken);

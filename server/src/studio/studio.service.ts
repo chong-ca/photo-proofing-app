@@ -98,13 +98,14 @@ export class StudioService {
     return { labels: rows.map((r) => r.label) };
   }
 
-  /** Thay cả danh sách một lần: giao diện sửa/sắp xếp/xoá tag rồi lưu, đơn giản hơn API từng tag. */
+  /** Ghi cả danh sách theo thứ tự trong một giao dịch. */
   async replaceTagPresets(studioId: string, labels: string[]): Promise<TagPresets> {
-    await this.prisma.$transaction([
-      this.prisma.tagPreset.deleteMany({ where: { studioId } }),
-      this.prisma.tagPreset.createMany({ data: labels.map((label, sortOrder) => ({ studioId, label, sortOrder })) }),
-    ]);
-    return this.tagPresets(studioId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM studio WHERE id = ${studioId}::uuid FOR UPDATE`;
+      await tx.tagPreset.deleteMany({ where: { studioId } });
+      await tx.tagPreset.createMany({ data: labels.map((label, sortOrder) => ({ studioId, label, sortOrder })) });
+    });
+    return { labels };
   }
 
   // DB đã không còn trỏ tới file: xoá hỏng thì chỉ để lại file mồ côi trên S3, không báo lỗi cho studio.

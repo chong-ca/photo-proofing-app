@@ -1,4 +1,7 @@
-import type { AlbumDetail, Comment } from '@trap-anh/shared';
+import type { AlbumDetail, Comment, PrintMark } from '@trap-anh/shared';
+import { printOptions } from '../album/print-photos';
+
+export type ExportScope = 'picked' | 'all' | PrintMark['kind'];
 
 export interface ExportRow {
   fileName: string;
@@ -8,20 +11,23 @@ export interface ExportRow {
   hasEdited: boolean;
 }
 
-export function buildExportRows(album: AlbumDetail, comments: Comment[], scope: 'picked' | 'all'): ExportRow[] {
+export function buildExportRows(album: AlbumDetail, comments: Comment[], scope: ExportScope): ExportRow[] {
   const folders = new Map(album.folders.map((f) => [f.id, f.name]));
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const byPhoto = new Map<string, Comment[]>();
   for (const c of comments) byPhoto.set(c.photoId, [...(byPhoto.get(c.photoId) ?? []), c]);
-  return album.photos
-    .filter((p) => scope === 'all' || p.pickedBy.length > 0)
-    .map((p) => ({
-      fileName: p.fileName,
-      folder: folders.get(p.folderId) ?? '',
-      pickedBy: p.pickedBy.map((id) => names.get(id) ?? '?'),
-      comments: byPhoto.get(p.id) ?? [],
-      hasEdited: p.edited !== null,
-    }));
+  const printOption = printOptions.find(({ kind }) => kind === scope);
+  const photos = album.photos.filter((photo) => {
+    if (printOption) return photo[printOption.flag] === true;
+    return scope === 'all' || photo.pickedBy.length > 0;
+  });
+  return photos.map((p) => ({
+    fileName: p.fileName,
+    folder: folders.get(p.folderId) ?? '',
+    pickedBy: p.pickedBy.map((id) => names.get(id) ?? '?'),
+    comments: byPhoto.get(p.id) ?? [],
+    hasEdited: p.edited !== null,
+  }));
 }
 
 function displayName(fileName: string, withExtension: boolean): string {

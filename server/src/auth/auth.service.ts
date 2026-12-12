@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
+import { DEFAULT_TAG_PRESETS } from '@trap-anh/shared';
 import type { LoginRequest, RegisterRequest, SessionUser } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -33,7 +34,14 @@ export class AuthService {
       try {
         const user = await this.prisma.$transaction(async (tx) => {
           const plan = await findDefaultPlan(tx);
-          const studio = await tx.studio.create({ data: { name: input.studioName, slug, planId: plan?.id ?? null } });
+          const studio = await tx.studio.create({
+            data: {
+              name: input.studioName,
+              slug,
+              planId: plan?.id ?? null,
+              tagPresets: { create: DEFAULT_TAG_PRESETS.map((label, sortOrder) => ({ label, sortOrder })) },
+            },
+          });
           return tx.user.create({
             data: { studioId: studio.id, email: input.email, passwordHash, role: 'OWNER' },
             include: { studio: true },

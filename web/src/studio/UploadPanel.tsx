@@ -66,7 +66,7 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
             role="radio"
             aria-checked={kind === value}
             onClick={() => setKind(value)}
-            className={`inline-flex items-center gap-1.5 rounded-button px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`inline-flex items-center gap-1.5 rounded-button px-4 py-1.5 text-sm font-medium transition ${kind === value ? 'bg-surface text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             <Icon width={16} height={16} /> {label}
           </button>
@@ -123,7 +123,7 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
           addFiles(e.dataTransfer.files);
         }}
         className={`flex flex-col items-center gap-3 rounded-panel border-2 border-dashed px-8 py-14 text-center transition ${
-          dragging ? 'border-neutral-900 bg-neutral-100' : 'border-neutral-200 bg-white'
+          dragging ? 'border-neutral-900 bg-neutral-100' : 'border-neutral-200 bg-surface'
         }`}
       >
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-600" aria-hidden="true">
@@ -163,11 +163,11 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
       )}
 
       {uploader.items.length > 0 && (
-        <div className="rounded-panel bg-white p-4 shadow-sm ring-1 ring-neutral-900/5">
+        <div className="rounded-panel bg-surface p-4 shadow-sm ring-1 ring-neutral-900/5">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <span aria-live="polite">
               Xong {done}/{uploader.items.length}
-              {failed.length > 0 && <span className="text-red-600"> · {failed.length} lỗi</span>}
+              {failed.length > 0 && <span className="text-error"> · {failed.length} lỗi</span>}
               {awaitingMatch.length > 0 && <span className="text-amber-800"> · {awaitingMatch.length} chờ ghép</span>}
               {uploader.running && ' · đang upload…'}
             </span>

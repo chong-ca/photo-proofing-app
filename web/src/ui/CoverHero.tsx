@@ -15,7 +15,7 @@ interface CoverHeroProps {
 /** Studio và trang khách dùng cùng cách căn và cắt ảnh bìa. */
 export function CoverHero({ coverUrl, className = '', ref, imageRef, position = DEFAULT_COVER_POSITION, editor, actions, children }: CoverHeroProps) {
   return (
-    <div ref={ref} className={`relative h-64 w-full overflow-hidden rounded-photo bg-neutral-900 sm:h-80 ${className}`}>
+    <div ref={ref} className={`relative h-64 w-full overflow-hidden rounded-photo bg-[#171717] sm:h-80 ${className}`}>
       {coverUrl && (
         <img
           ref={imageRef}

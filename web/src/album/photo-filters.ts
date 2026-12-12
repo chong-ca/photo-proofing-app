@@ -1,7 +1,8 @@
 import type { PublicPhoto } from '@trap-anh/shared';
+import { sortPhotos, type SortOrder } from '../ui/photo/sort-photos';
+import { isPrintPhoto } from './print-photos';
 
-export type PickFilter = 'all' | 'picked' | 'mine' | 'unpicked' | 'commented';
-export type SortOrder = 'taken' | 'name';
+export type PickFilter = 'all' | 'picked' | 'mine' | 'unpicked' | 'commented' | 'prints';
 
 export interface PhotoQuery {
   pick: PickFilter;
@@ -9,9 +10,7 @@ export interface PhotoQuery {
   sort: SortOrder;
 }
 
-export const DEFAULT_QUERY: PhotoQuery = { pick: 'all', folderId: null, sort: 'taken' };
-
-const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+export const DEFAULT_QUERY: PhotoQuery = { pick: 'all', folderId: null, sort: 'oldest' };
 
 export function applyPhotoQuery(photos: PublicPhoto[], q: PhotoQuery, meId: string | null): PublicPhoto[] {
   const kept = photos.filter((p) => {
@@ -25,21 +24,11 @@ export function applyPhotoQuery(photos: PublicPhoto[], q: PhotoQuery, meId: stri
         return p.pickedBy.length === 0;
       case 'commented':
         return p.commentCount > 0;
+      case 'prints':
+        return isPrintPhoto(p);
       case 'all':
         return true;
     }
   });
-  return kept.sort(q.sort === 'name' ? byName : byTakenAt);
-}
-
-function byName(a: PublicPhoto, b: PublicPhoto): number {
-  return collator.compare(a.fileName, b.fileName);
-}
-
-// Ảnh không có giờ chụp (ảnh scan, ảnh đã xoá EXIF) xếp cuối, giữa chúng thì theo tên.
-function byTakenAt(a: PublicPhoto, b: PublicPhoto): number {
-  if (a.takenAt === b.takenAt) return byName(a, b);
-  if (a.takenAt === null) return 1;
-  if (b.takenAt === null) return -1;
-  return Date.parse(a.takenAt) - Date.parse(b.takenAt) || byName(a, b);
+  return sortPhotos(kept, q.sort);
 }

@@ -21,6 +21,7 @@ import type {
   createAlbumRequestSchema,
   finalizeUploadRequestSchema,
   Folder,
+  NextAlbumCode,
   Photo,
   presignUploadRequestSchema,
   PresignUploadResponse,
@@ -56,6 +57,20 @@ const EXT_BY_TYPE: Record<PresignInput['files'][number]['contentType'], string> 
 };
 
 const ALBUM_NOT_FOUND = 'Không tìm thấy album';
+const ALBUM_PACKAGE_NOT_FOUND = 'Không tìm thấy gói chụp';
+const newestAlbumFirst = [{ createdAt: 'desc' }, { id: 'desc' }] satisfies Prisma.AlbumOrderByWithRelationInput[];
+const albumPackageInclude = { albumTemplate: { select: { id: true, name: true, color: true } } } satisfies Prisma.AlbumInclude;
+type AlbumWithPackage = Prisma.AlbumGetPayload<{ include: typeof albumPackageInclude }>;
+
+async function findAlbumPackage(db: Pick<Prisma.TransactionClient, 'albumTemplate'>, studioId: string, id?: string | null) {
+  if (!id) return null;
+  const template = await db.albumTemplate.findFirst({
+    where: { id, studioId },
+    select: { id: true, quota: true, gatePhotoCount: true, tablePhotoCount: true },
+  });
+  if (!template) throw new NotFoundException(ALBUM_PACKAGE_NOT_FOUND);
+  return template;
+}
 
 const studioPhotoInclude = {
   picks: { select: { chooserId: true } },
@@ -86,7 +101,8 @@ export class AlbumsService {
   async list(studioId: string, status?: AlbumStatus): Promise<AlbumSummary[]> {
     const albums = await this.prisma.album.findMany({
       where: { studioId, ...(status ? { status } : {}) },
-      orderBy: { createdAt: 'desc' },
+      orderBy: newestAlbumFirst,
+      include: albumPackageInclude,
     });
     const stats = await this.statsFor(albums.map((a) => a.id));
     return Promise.all(albums.map((a) => this.toSummary(a, stats.get(a.id) ?? emptyStats())));
@@ -96,6 +112,7 @@ export class AlbumsService {
     const album = await this.prisma.album.findFirst({
       where: { id: albumId, studioId },
       include: {
+        ...albumPackageInclude,
         folders: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
         choosers: { orderBy: { createdAt: 'asc' } },
         extraPhotoRequests: latestExtraPhotoRequest,
@@ -115,6 +132,8 @@ export class AlbumsService {
     };
     return {
       ...(await this.toSummary(album, stats)),
+      gatePhotoCount: album.gatePhotoCount,
+      tablePhotoCount: album.tablePhotoCount,
       welcomeMessage: album.welcomeMessage,
       ...(album.extraPhotoRequests[0] ? { extraPhotoRequest: toExtraPhotoRequest(album.extraPhotoRequests[0]) } : {}),
       folders: album.folders.map(toFolder),
@@ -123,13 +142,31 @@ export class AlbumsService {
     };
   }
 
-  /** Mã gợi ý cho form tạo album; studio sửa được nên chỉ là gợi ý, trùng thì create báo 409. */
-  async nextCode(studioId: string, now: Date): Promise<string> {
-    const rows = await this.prisma.album.findMany({
-      where: { studioId, code: { startsWith: albumCodePrefix(now) } },
-      select: { code: true },
-    });
-    return nextAlbumCode(now, rows.map((r) => r.code));
+  /** Mã và thiết lập điền sẵn cho form tạo album. */
+  async nextCode(studioId: string, now: Date): Promise<NextAlbumCode> {
+    const [rows, latest] = await Promise.all([
+      this.prisma.album.findMany({
+        where: { studioId, code: { startsWith: albumCodePrefix(now) } },
+        select: { code: true },
+      }),
+      this.prisma.album.findFirst({
+        where: { studioId },
+        orderBy: newestAlbumFirst,
+        select: { quota: true, selectionDeadline: true, storageExpiresAt: true, allowDownload: true, createdAt: true },
+      }),
+    ]);
+    const code = nextAlbumCode(now, rows.map((row) => row.code));
+    if (!latest) return { code };
+    return {
+      code,
+      defaults: {
+        quota: latest.quota,
+        selectionDeadline: latest.selectionDeadline?.toISOString() ?? null,
+        storageExpiresAt: latest.storageExpiresAt?.toISOString() ?? null,
+        allowDownload: latest.allowDownload,
+        createdAt: latest.createdAt.toISOString(),
+      },
+    };
   }
 
   async create(studioId: string, input: CreateInput, now: Date): Promise<AlbumDetail> {
@@ -144,6 +181,7 @@ export class AlbumsService {
     try {
       const album = await this.prisma.$transaction(async (tx) => {
         await assertAlbumQuota(tx, studioId, now);
+        const template = await findAlbumPackage(tx, studioId, input.albumTemplateId);
         const created = await tx.album.create({
           data: {
             studioId,
@@ -151,6 +189,10 @@ export class AlbumsService {
             title: input.title,
             welcomeMessage: input.welcomeMessage ?? null,
             quota: input.quota,
+            gatePhotoCount: input.gatePhotoCount ?? template?.gatePhotoCount ?? 0,
+            tablePhotoCount: input.tablePhotoCount ?? template?.tablePhotoCount ?? 0,
+            albumTemplateId: template?.id ?? null,
+            appliedPackageQuota: template?.quota ?? null,
             selectionDeadline: selection,
             storageExpiresAt: storage,
             allowDownload: input.allowDownload,
@@ -168,6 +210,7 @@ export class AlbumsService {
       return this.get(studioId, album.id);
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('Mã album đã tồn tại trong studio');
+      if (input.albumTemplateId && isForeignKeyViolation(err)) throw new NotFoundException(ALBUM_PACKAGE_NOT_FOUND);
       throw err;
     }
   }
@@ -190,6 +233,13 @@ export class AlbumsService {
     if (input.title !== undefined) data.title = input.title;
     if (input.welcomeMessage !== undefined) data.welcomeMessage = input.welcomeMessage;
     if (input.quota !== undefined) data.quota = input.quota;
+    if (input.gatePhotoCount !== undefined) data.gatePhotoCount = input.gatePhotoCount;
+    if (input.tablePhotoCount !== undefined) data.tablePhotoCount = input.tablePhotoCount;
+    if (input.albumTemplateId !== undefined && input.albumTemplateId !== album.albumTemplateId) {
+      const template = await findAlbumPackage(this.prisma, studioId, input.albumTemplateId);
+      data.albumTemplateId = template?.id ?? null;
+      data.appliedPackageQuota = template?.quota ?? null;
+    }
     if (input.allowDownload !== undefined) data.allowDownload = input.allowDownload;
     if (input.selectionDeadline !== undefined) data.selectionDeadline = selection;
     if (input.storageExpiresAt !== undefined) data.storageExpiresAt = storage;
@@ -217,6 +267,7 @@ export class AlbumsService {
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('Mã album đã tồn tại trong studio');
+      if (input.albumTemplateId && isForeignKeyViolation(err)) throw new NotFoundException(ALBUM_PACKAGE_NOT_FOUND);
       if (isRecordNotFound(err)) {
         // Album có thể đã bị xoá, hoặc đã bị đánh dấu trong lúc request đang chạy.
         const current = await this.requireAlbum(studioId, albumId);
@@ -553,13 +604,18 @@ export class AlbumsService {
     if (!folder) throw new NotFoundException('Không tìm thấy thư mục trong album');
   }
 
-  private async toSummary(album: Album, stats: AlbumStats): Promise<AlbumSummary> {
+  private async toSummary(album: AlbumWithPackage, stats: AlbumStats): Promise<AlbumSummary> {
     return {
       id: album.id,
       code: album.code,
       title: album.title,
       status: album.status,
       quota: album.quota,
+      albumPackage: album.albumTemplate ? {
+        ...album.albumTemplate,
+        quota: album.appliedPackageQuota,
+        customized: album.quota !== album.appliedPackageQuota,
+      } : null,
       selectionDeadline: album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
       storageCleanup: storageCleanup(album),
@@ -592,6 +648,8 @@ export class AlbumsService {
       ...photoMetadata(p),
       ...(await urls(p)),
       pickedBy: p.picks.map((x) => x.chooserId),
+      gatePrint: p.gatePrint,
+      tablePrint: p.tablePrint,
       commentCount: p._count.comments,
       edited: edited
         ? { id: edited.id, fileName: edited.fileName, ...(await urls(edited)) }

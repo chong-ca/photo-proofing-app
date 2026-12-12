@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { albumKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
+import { ThemeToggle } from '../ui/Theme';
 import { useNow } from '../ui/use-now';
 
 export function PinGate({ token }: { token: string }) {
@@ -31,6 +32,7 @@ export function PinGate({ token }: { token: string }) {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
+      <ThemeToggle corner />
       <div className="text-center">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-2xl" aria-hidden="true">
           🔒
@@ -62,7 +64,7 @@ export function PinGate({ token }: { token: string }) {
           />
         </label>
         {mutation.isError && (
-          <p role="alert" className="text-center text-sm text-red-600">
+          <p role="alert" className="text-center text-sm text-error">
             {locked
               ? `Nhập sai quá nhiều lần. Thử lại sau ${formatWait(waitSeconds)}.`
               : errorMessage(mutation.error)}

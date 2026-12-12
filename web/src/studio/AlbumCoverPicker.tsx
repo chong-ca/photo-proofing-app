@@ -37,7 +37,7 @@ export function AlbumCoverPicker({ photos, coverPhotoId, onSelect, onClose }: Al
                   onClick={() => onSelect(photo.id)}
                 >
                   <img src={photo.thumbUrl ?? undefined} alt="" loading="lazy" className="aspect-square w-full bg-neutral-100 object-cover" />
-                  {current && <CheckIcon className="absolute right-1.5 top-1.5 rounded-full bg-white p-0.5 text-primary" />}
+                  {current && <CheckIcon className="absolute right-1.5 top-1.5 rounded-full bg-surface p-0.5 text-primary" />}
                   <span className="block truncate px-2 py-1.5 text-xs">{photo.fileName}</span>
                 </button>
               </li>

@@ -22,7 +22,7 @@ export function extraPhotosNotice(album: PublicAlbum): string | null {
 
 export function QuotaNotice({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="max-w-[min(22rem,calc(100vw-2rem))] rounded-panel bg-white px-3 py-2 text-sm text-neutral-800 shadow-sm">
+    <p role="status" className="max-w-[min(22rem,calc(100vw-2rem))] rounded-panel bg-surface px-3 py-2 text-sm text-neutral-800 shadow-sm">
       {children}
     </p>
   );
@@ -73,7 +73,7 @@ export function ExtraPhotosPrompt({ token, album, notice }: { token: string; alb
   return (
     <button
       type="button"
-      className={`${btn.secondary} bg-white shadow-sm`}
+      className={`${btn.secondary} bg-surface shadow-sm`}
       disabled={send.isPending}
       onClick={() => send.mutate()}
     >

@@ -49,10 +49,13 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
 
     const fitToViewport = () => {
       const viewportWidth = document.documentElement.clientWidth;
-      panel.style.maxWidth = `${viewportWidth - 2 * VIEWPORT_GUTTER}px`;
+      const dialog = anchor.closest('[data-scrollable-dialog]')?.getBoundingClientRect();
+      const leftEdge = Math.max(0, dialog?.left ?? 0) + VIEWPORT_GUTTER;
+      const rightEdge = Math.min(viewportWidth, dialog?.right ?? viewportWidth) - VIEWPORT_GUTTER;
+      panel.style.maxWidth = `${rightEdge - leftEdge}px`;
       const anchorLeft = anchor.getBoundingClientRect().left;
-      const rightmostLeft = viewportWidth - VIEWPORT_GUTTER - panel.getBoundingClientRect().width;
-      const panelLeft = Math.max(VIEWPORT_GUTTER, Math.min(anchorLeft, rightmostLeft));
+      const rightmostLeft = rightEdge - panel.getBoundingClientRect().width;
+      const panelLeft = Math.max(leftEdge, Math.min(anchorLeft, rightmostLeft));
       panel.style.left = `${panelLeft - anchorLeft}px`;
     };
 
@@ -104,7 +107,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
         <CalendarIcon width={18} height={18} className="shrink-0 text-neutral-400" />
       </button>
       {hint && !error && <span className="text-xs font-normal text-neutral-500">{hint}</span>}
-      {error && <span className="text-xs font-normal text-red-600">{error}</span>}
+      {error && <span className="text-xs font-normal text-error">{error}</span>}
 
       {open && !disabled && (
         <div
@@ -112,7 +115,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
           id={popoverId}
           role="dialog"
           aria-label={`Chọn ${label.toLowerCase()}`}
-          className="@container absolute left-0 top-full z-30 mt-2 w-72 animate-fade-in rounded-panel bg-white p-3 font-normal shadow-xl ring-1 ring-neutral-900/10"
+          className="@container absolute left-0 top-full z-30 mt-2 w-72 animate-fade-in rounded-panel bg-surface p-3 font-normal shadow-xl ring-1 ring-neutral-900/10"
         >
           <div className="mb-2 flex items-center gap-1">
             <button type="button" aria-label="Tháng trước" className="shrink-0 rounded-button p-1.5 text-neutral-600 hover:bg-neutral-100 @max-[15rem]:p-0.5" onClick={() => shift(-1)}>
@@ -181,7 +184,7 @@ export function DatePicker({ label, value, onChange, hint, error, placeholder = 
             {value && (
               <button
                 type="button"
-                className="rounded-button px-2.5 py-1 font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
+                className="rounded-button px-2.5 py-1 font-medium text-neutral-500 hover:bg-neutral-100 hover:text-error"
                 onClick={() => {
                   onChange(null);
                   close();

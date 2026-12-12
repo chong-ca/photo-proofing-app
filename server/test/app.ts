@@ -187,7 +187,12 @@ export function guest(t: TestApp, publicToken: string, ip = '203.0.113.10') {
     rename: (displayName: string) => agent.patch(`${base}/choosers/me`).set('X-Forwarded-For', ip).send({ displayName }),
     pick: (photoId: string) => agent.put(`${base}/picks/${photoId}`).set('X-Forwarded-For', ip),
     unpick: (photoId: string) => agent.delete(`${base}/picks/${photoId}`).set('X-Forwarded-For', ip),
-    submit: () => agent.post(`${base}/submit`).set('X-Forwarded-For', ip),
+    markPrint: (photoId: string, kind: 'gate' | 'table', selected: boolean) =>
+      agent.put(`${base}/photos/${photoId}/print-pick`).set('X-Forwarded-For', ip).send({ kind, selected }),
+    submit: (body?: Record<string, unknown>) => {
+      const req = agent.post(`${base}/submit`).set('X-Forwarded-For', ip);
+      return body ? req.send(body) : req;
+    },
     comments: (photoId: string) => agent.get(`${base}/photos/${photoId}/comments`).set('X-Forwarded-For', ip),
     comment: (photoId: string, body: Record<string, unknown>) =>
       agent.post(`${base}/photos/${photoId}/comments`).set('X-Forwarded-For', ip).send(body),

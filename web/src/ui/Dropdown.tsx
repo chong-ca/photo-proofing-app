@@ -10,12 +10,13 @@ interface DropdownProps<T extends string | number> {
   placeholder?: string;
   showLabel?: boolean;
   compact?: boolean;
+  bordered?: boolean;
   leadingIcon?: ReactNode;
   className?: string;
 }
 
 export function Dropdown<T extends string | number>({
-  label, value, options, onChange, placeholder = 'Chọn một mục', showLabel = false, compact = false, leadingIcon, className = '',
+  label, value, options, onChange, placeholder = 'Chọn một mục', showLabel = false, compact = false, bordered = true, leadingIcon, className = '',
 }: DropdownProps<T>) {
   const id = useId();
   const listId = `${id}-list`;
@@ -105,7 +106,7 @@ export function Dropdown<T extends string | number>({
             if (expanded) setOpen(false);
             else show(Math.max(0, selectedIndex));
           }}
-          className={`flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-field border border-neutral-200 bg-neutral-50 text-left text-sm font-medium text-neutral-900 outline-none transition enabled:hover:border-neutral-300 focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:text-neutral-400 ${compact ? 'min-h-9 px-2 py-1.5' : 'min-h-10 px-3.5 py-2'}`}
+          className={`flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-field text-left text-sm font-medium text-neutral-900 outline-none transition disabled:cursor-not-allowed disabled:text-neutral-400 ${bordered ? 'border border-neutral-200 bg-neutral-50 enabled:hover:border-neutral-300 focus:border-primary focus:bg-surface focus:ring-4 focus:ring-primary/10' : 'border-0 bg-neutral-100 enabled:hover:bg-neutral-200 focus-visible:bg-neutral-200'} ${compact ? 'min-h-9 px-2 py-1.5' : 'min-h-10 px-3.5 py-2'}`}
         >
           {leadingIcon}
           <span className="flex-1 truncate">{options[selectedIndex]?.label ?? placeholder}</span>
@@ -117,7 +118,7 @@ export function Dropdown<T extends string | number>({
             id={listId}
             role="listbox"
             aria-label={label}
-            className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-60 overflow-y-auto overscroll-contain rounded-field bg-white p-1 shadow-lg ring-1 ring-neutral-900/10"
+            className={`absolute inset-x-0 top-full z-40 mt-1.5 max-h-60 overflow-y-auto overscroll-contain rounded-field bg-surface p-1 shadow-lg ${bordered ? 'ring-1 ring-neutral-900/10' : ''}`}
           >
             {options.map((option, index) => {
               const selected = option.value === value;

@@ -57,7 +57,7 @@ function RequestCard({ album, request }: { album: AlbumDetail; request: ExtraPho
       className={`relative mt-5 flex flex-col gap-4 rounded-panel p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 ${status.background}`}
     >
       <div className={`flex min-w-0 items-center gap-3 ${decided ? 'pr-12' : ''}`}>
-        <span className={`grid size-10 shrink-0 place-items-center rounded-field bg-white/75 ${status.icon}`} aria-hidden="true">
+        <span className={`grid size-10 shrink-0 place-items-center rounded-field bg-surface/75 ${status.icon}`} aria-hidden="true">
           <ImageIcon width={20} height={20} />
         </span>
         <div className="min-w-0">
@@ -73,7 +73,7 @@ function RequestCard({ album, request }: { album: AlbumDetail; request: ExtraPho
       </div>
       {active && (
         <div className="flex flex-wrap justify-end gap-2 sm:shrink-0">
-          <button type="button" className={`${btn.ghost} min-h-10 px-4 hover:bg-white/60`} disabled={decide.isPending} onClick={() => decide.mutate({ action: 'decline' })}>
+          <button type="button" className={`${btn.ghost} min-h-10 px-4 hover:bg-surface/60`} disabled={decide.isPending} onClick={() => decide.mutate({ action: 'decline' })}>
             <CloseIcon width={16} height={16} /> Từ chối
           </button>
           {open && (
@@ -90,7 +90,7 @@ function RequestCard({ album, request }: { album: AlbumDetail; request: ExtraPho
         </div>
       )}
       {decided && (
-        <button type="button" aria-label="Ẩn kết quả yêu cầu" onClick={() => setDismissed(true)} className="absolute top-1/2 right-3 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-button text-neutral-700 hover:bg-white/70">
+        <button type="button" aria-label="Ẩn kết quả yêu cầu" onClick={() => setDismissed(true)} className="absolute top-1/2 right-3 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-button text-neutral-700 hover:bg-surface/70">
           <CloseIcon />
         </button>
       )}

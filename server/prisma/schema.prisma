@@ -48,6 +48,7 @@ model Studio {
   contactEmail String?  @map("contact_email")
   // "#rrggbb"; null = màu mặc định của app.
   primaryColor String?  @map("primary_color")
+  messageTemplates Json? @map("message_templates")
   // null = chưa gán gói: không áp giới hạn nào (studio có từ trước khi có bảng plan).
   planId        String?   @map("plan_id") @db.Uuid
   // Qua mốc này studio rơi về gói mặc định. null = gói không hết hạn.
@@ -90,6 +91,8 @@ model User {
 model Album {
   id                String      @id @default(uuid(7)) @db.Uuid
   studioId          String      @map("studio_id") @db.Uuid
+  albumTemplateId   String?     @map("album_template_id") @db.Uuid
+  appliedPackageQuota Int?     @map("applied_package_quota")
   // Mã nội bộ của studio (vd "DH CD TRANG"), tách khỏi tên hiển thị cho khách.
   code              String
   title             String
@@ -97,6 +100,8 @@ model Album {
   status            AlbumStatus @default(DRAFT)
   // null = không giới hạn số ảnh được chọn.
   quota             Int?
+  gatePhotoCount    Int         @default(0) @map("gate_photo_count")
+  tablePhotoCount   Int         @default(0) @map("table_photo_count")
   selectionDeadline DateTime?   @map("selection_deadline") @db.Timestamptz(3)
   storageExpiresAt  DateTime?   @map("storage_expires_at") @db.Timestamptz(3)
   filesPurgeNoticeAt  DateTime? @map("files_purge_notice_at") @db.Timestamptz(3)
@@ -124,6 +129,7 @@ model Album {
   updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   studio      Studio       @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  albumTemplate AlbumTemplate? @relation(fields: [albumTemplateId], references: [id], onDelete: SetNull)
   coverPhoto  Photo?       @relation("AlbumCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
   folders     Folder[]
   photos      Photo[]      @relation("AlbumPhotos")
@@ -138,6 +144,7 @@ model Album {
 
   @@unique([studioId, code])
   @@index([studioId, status])
+  @@index([albumTemplateId])
   @@map("album")
 }
 
@@ -145,12 +152,16 @@ model AlbumTemplate {
   id            String   @id @default(uuid(7)) @db.Uuid
   studioId      String   @map("studio_id") @db.Uuid
   name          String
+  color         String   @db.VarChar(7)
   quota         Int?
   selectionDays Int?     @map("selection_days")
+  gatePhotoCount  Int    @default(0) @map("gate_photo_count")
+  tablePhotoCount Int    @default(0) @map("table_photo_count")
   welcomeMessage String? @map("welcome_message")
   folderNames   String[] @map("folder_names")
 
   studio Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  albums Album[]
 
   @@unique([studioId, name])
   @@map("album_template")
@@ -300,6 +311,8 @@ model Photo {
   takenAt       DateTime? @map("taken_at") @db.Timestamptz(3)
   sizeBytes     BigInt    @map("size_bytes")
   kind          PhotoKind @default(ORIGINAL)
+  gatePrint     Boolean   @default(false) @map("gate_print")
+  tablePrint    Boolean   @default(false) @map("table_print")
   // Bản EDITED trỏ về bản ORIGINAL của nó để khách so sánh trước/sau.
   pairedPhotoId String?   @unique @map("paired_photo_id") @db.Uuid
   // Dữ liệu duyệt cũ, chỉ giữ để bảo toàn các bản ghi đã có.

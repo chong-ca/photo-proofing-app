@@ -38,26 +38,26 @@ describe('isTooLight', () => {
 describe('useBrandColor', () => {
   const root = () => document.documentElement.style;
   afterEach(() => {
-    root().removeProperty('--color-primary');
-    root().removeProperty('--color-on-primary');
+    root().removeProperty('--brand-primary');
+    root().removeProperty('--brand-on-primary');
   });
 
   it('đặt biến CSS khi có màu; unmount thì gỡ', () => {
     const { unmount } = renderHook(() => useBrandColor('#facc15'));
-    expect(root().getPropertyValue('--color-primary')).toBe('#facc15');
-    expect(root().getPropertyValue('--color-on-primary')).toBe('#171717');
+    expect(root().getPropertyValue('--brand-primary')).toBe('#facc15');
+    expect(root().getPropertyValue('--brand-on-primary')).toBe('#171717');
     unmount();
-    expect(root().getPropertyValue('--color-primary')).toBe('');
+    expect(root().getPropertyValue('--brand-primary')).toBe('');
   });
 
   it('null thì giữ màu mặc định của app', () => {
     renderHook(() => useBrandColor(null));
-    expect(root().getPropertyValue('--color-primary')).toBe('');
+    expect(root().getPropertyValue('--brand-primary')).toBe('');
   });
 
   it('đổi màu thì cập nhật theo', () => {
     const { rerender } = renderHook(({ hex }) => useBrandColor(hex), { initialProps: { hex: '#1d4ed8' } });
     rerender({ hex: '#e11d48' });
-    expect(root().getPropertyValue('--color-primary')).toBe('#e11d48');
+    expect(root().getPropertyValue('--brand-primary')).toBe('#e11d48');
   });
 });

@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createFakeApi, photoId, TOKEN, type FakeOptions } from '../test/fake-public-api';
 import { renderApp } from '../test/render-app';
+import { downloadReminderKey } from './AlbumDownloadReminder';
 
-function setup(opts: FakeOptions = {}, { path = `/a/${TOKEN}` } = {}) {
+function setup(opts: FakeOptions = {}, { path = `/a/${TOKEN}`, skipDownloadReminder = true } = {}) {
+  if (skipDownloadReminder) localStorage.setItem(downloadReminderKey(TOKEN), String(Date.now()));
   const fake = createFakeApi(opts);
   vi.stubGlobal('fetch', fake.fetchMock);
   const app = renderApp(path);
@@ -82,6 +84,56 @@ describe('mở album', () => {
       'Xem ảnh IMG_0003.jpg',
       'Xem ảnh IMG_0004.jpg',
     ]);
+  });
+});
+
+describe('nhắc tải ảnh', () => {
+  const reminder = () => screen.findByRole('dialog', { name: 'Nhắc tải ảnh về lưu' });
+
+  it('hiện ngay lần đầu, nhớ đủ 3 ngày và cho xem lại bằng nút chuông', async () => {
+    const now = Date.parse('2026-12-12T03:00:00Z');
+    const threeDays = 3 * 24 * 60 * 60 * 1000;
+    vi.setSystemTime(now);
+    localStorage.removeItem(downloadReminderKey(TOKEN));
+    const first = setup({ storageExpiresAt: '2027-06-12T10:00:00Z', studio: { phone: '0901 234 567' } }, { skipDownloadReminder: false });
+    const dialog = within(await reminder());
+    expect(dialog.getByText(/17:00.*12\/06\/2027/)).toBeInTheDocument();
+    expect(dialog.getByRole('link', { name: 'Gọi 0901 234 567' })).toHaveAttribute('href', 'tel:0901234567');
+    fireEvent.click(dialog.getByRole('button', { name: 'Đã hiểu' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    first.unmount();
+
+    vi.setSystemTime(now + threeDays - 1);
+    const early = setup({}, { skipDownloadReminder: false });
+    const bell = await screen.findByRole('button', { name: 'Xem lại nhắc nhở tải ảnh' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(bell);
+    expect(await reminder()).toBeInTheDocument();
+    early.unmount();
+
+    vi.setSystemTime(now + threeDays);
+    setup({}, { skipDownloadReminder: false });
+    expect(await reminder()).toBeInTheDocument();
+  });
+
+  it('mở lựa chọn tải từ lời nhắc, rồi tiếp tục mở ảnh trong link', async () => {
+    localStorage.removeItem(downloadReminderKey(TOKEN));
+    setup({ delivered: true }, { path: `/a/${TOKEN}?photo=${photoId(1)}`, skipDownloadReminder: false });
+    const dialog = await reminder();
+    expect(screen.queryByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tải ảnh ngay' }));
+    const options = within(await screen.findByRole('dialog', { name: 'Tải ảnh về máy' }));
+    expect(options.getByRole('link', { name: /Ảnh đã chỉnh sửa/ })).toHaveAttribute('href', expect.stringContaining('size=edited'));
+    fireEvent.click(options.getByRole('button', { name: 'Đóng' }));
+    expect(await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).toBeInTheDocument();
+  });
+
+  it('chỉ nhắc khi album cho phép tải', async () => {
+    localStorage.removeItem(downloadReminderKey(TOKEN));
+    setup({ allowDownload: false }, { skipDownloadReminder: false });
+    await screen.findByRole('heading', { name: 'Cưới Trang & Tín' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xem lại nhắc nhở tải ảnh' })).not.toBeInTheDocument();
   });
 });
 
@@ -228,6 +280,79 @@ describe('chọn ảnh', () => {
 });
 
 describe('chốt', () => {
+  it('hộp chốt gộp danh sách ảnh, xếp ảnh in trước và hiện số lượng theo loại', async () => {
+    const { fake } = setup({
+      quota: 2, gatePhotoCount: 1, tablePhotoCount: 2,
+      choosers: [{ id: 'ch-me', displayName: 'Tôi' }],
+      picks: { [photoId(1)]: ['ch-me'], [photoId(2)]: ['ch-me'] },
+    });
+    fake.state.me = 'ch-me';
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0003.jpg' }));
+    const viewer = within(screen.getByRole('dialog', { name: 'Ảnh IMG_0003.jpg' }));
+    const gate = viewer.getByRole('button', { name: 'Ảnh cổng' });
+    const table = viewer.getByRole('button', { name: 'Ảnh để bàn' });
+    fireEvent.click(gate);
+    await waitFor(() => expect(gate).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(table).toBeEnabled());
+    fireEvent.click(table);
+    await waitFor(() => expect(table).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(viewer.getByRole('button', { name: 'Đóng' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chốt' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' }));
+    expect(dialog.getByText('Ảnh cổng: 1 · Ảnh để bàn: 1 · Ảnh thả tim: 2')).toBeInTheDocument();
+    expect(dialog.getByRole('status')).toHaveTextContent('Còn thiếu 1 ảnh để bàn. Bạn vẫn có thể chốt danh sách.');
+    expect(dialog.getAllByRole('heading')).toHaveLength(1);
+    expect(dialog.queryByRole('button', { name: /Ảnh cổng|Ảnh để bàn/ })).not.toBeInTheDocument();
+    const selected = within(dialog.getByRole('list', { name: 'Ảnh đã chọn' }));
+    expect(selected.getAllByRole('figure').map((tile) => tile.getAttribute('aria-label'))).toEqual(['IMG_0003.jpg', 'IMG_0001.jpg', 'IMG_0002.jpg']);
+    expect(selected.getByRole('figure', { name: 'IMG_0003.jpg' })).toHaveAccessibleDescription('Ảnh cổng Ảnh để bàn');
+    expect(selected.getByRole('figure', { name: 'IMG_0001.jpg' })).toHaveAccessibleDescription('Đã thả tim');
+    expect(fake.callsTo('POST', '/submit')).toHaveLength(0);
+    fireEvent.click(dialog.getByRole('button', { name: 'Chốt và gửi studio' }));
+    await screen.findByText(/Đã chốt 2 ảnh/);
+    expect(fake.state.printSelection).toEqual({ gatePhotoIds: [photoId(3)], tablePhotoIds: [photoId(3)] });
+    expect(fake.state.picks.get(photoId(3))?.size).toBe(0);
+  });
+
+  it('hiện nhãn trên ảnh và gom ảnh in vào một bộ lọc, giữ số lượt thả tim bằng 0', async () => {
+    const { fake } = setup({ quota: 5, gatePhotoCount: 1, tablePhotoCount: 2 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }));
+    const viewer = within(screen.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' }));
+    fireEvent.click(viewer.getByRole('button', { name: 'Ảnh cổng' }));
+    await joinAs('Cô dâu');
+    await waitFor(() => expect(viewer.getByRole('button', { name: 'Ảnh cổng' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(viewer.getByRole('button', { name: 'Chọn ảnh' })).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(viewer.getByRole('button', { name: 'Ảnh để bàn' })).toBeEnabled());
+    fireEvent.click(viewer.getByRole('button', { name: 'Ảnh để bàn' }));
+    await waitFor(() => expect(viewer.getByRole('button', { name: 'Ảnh để bàn' })).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(viewer.getByRole('button', { name: 'Đóng' }));
+    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toHaveAccessibleDescription('Ảnh cổng Ảnh để bàn');
+    fireEvent.click(screen.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' }));
+    const second = within(screen.getByRole('dialog', { name: 'Ảnh IMG_0002.jpg' }));
+    await waitFor(() => expect(second.getByRole('button', { name: 'Ảnh để bàn' })).toBeEnabled());
+    fireEvent.click(second.getByRole('button', { name: 'Ảnh để bàn' }));
+    await waitFor(() => expect(second.getByRole('button', { name: 'Ảnh để bàn' })).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(second.getByRole('button', { name: 'Đóng' }));
+    const filters = within(screen.getByRole('group', { name: 'Lọc ảnh' }));
+    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' })).toHaveAccessibleDescription('Ảnh để bàn');
+    fireEvent.click(filters.getByRole('button', { name: 'Ảnh in 2' }));
+    expect(screen.getAllByRole('button', { name: /^Xem ảnh/ }).map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Xem ảnh IMG_0001.jpg', 'Xem ảnh IMG_0002.jpg',
+    ]);
+    fireEvent.click(filters.getByRole('button', { name: 'Đã chọn 0' }));
+    expect(screen.queryByRole('button', { name: /^Xem ảnh/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Đã chọn 0\/5 ảnh/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Chốt' }));
+    const confirm = within(await screen.findByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' }));
+    expect(confirm.getByText('Ảnh cổng: 1 · Ảnh để bàn: 2 · Ảnh thả tim: 0')).toBeInTheDocument();
+    expect(confirm.getByRole('figure', { name: 'IMG_0001.jpg' })).toHaveAccessibleDescription('Ảnh cổng Ảnh để bàn');
+    fireEvent.click(confirm.getByRole('button', { name: 'Chốt và gửi studio' }));
+    await screen.findByText('Đã chốt ảnh in và gửi studio.');
+    expect(fake.state.picks.get(photoId(1))?.size).toBe(0);
+    fireEvent.click(filters.getByRole('button', { name: 'Ảnh in 2' }));
+    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' })).toBeInTheDocument();
+  });
+
   it('chưa chọn ảnh nào thì chưa có nút Chốt', async () => {
     setup({ quota: 5 });
     expect(await screen.findByRole('button', { name: /^Đã chọn 0\/5 ảnh/ })).toHaveTextContent('0/5');
@@ -235,7 +360,7 @@ describe('chốt', () => {
     expect(screen.queryByRole('button', { name: 'Chốt danh sách' })).not.toBeInTheDocument();
   });
 
-  it('xác nhận trước khi chốt, nhắc số ảnh còn được chọn; chốt xong thì khoá album', async () => {
+  it('xác nhận số ảnh trước khi chốt; chốt xong thì khoá album', async () => {
     const { fake } = setup({ quota: 5 });
     fake.state.choosers.push({ id: 'ch-me', displayName: 'Tôi' });
     fake.state.me = 'ch-me';
@@ -245,8 +370,12 @@ describe('chốt', () => {
     await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(2));
 
     fireEvent.click(screen.getByRole('button', { name: 'Chốt danh sách' }));
-    const dialog = screen.getByRole('dialog', { name: 'Chốt 2 ảnh?' });
-    expect(dialog).toHaveTextContent('còn được chọn thêm 3 ảnh');
+    const dialog = screen.getByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' });
+    const picked = within(dialog).getByRole('list', { name: 'Ảnh đã chọn' });
+    expect(within(picked).getAllByRole('figure')).toHaveLength(2);
+    expect(dialog).toHaveTextContent('Ảnh cổng: 0 · Ảnh để bàn: 0 · Ảnh thả tim: 2');
+    expect(dialog).toHaveTextContent('Bạn còn được chọn thêm 3 ảnh nữa.');
+    expect(dialog).toHaveTextContent('Sau khi chốt, cả nhà không thay đổi được nữa.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xem lại' }));
     expect(fake.callsTo('POST', '/submit')).toHaveLength(0);
 
@@ -694,7 +823,7 @@ describe('pill số ảnh đã chọn', () => {
     fireEvent.click(pickButton(2));
     await waitFor(() => expect(fake.callsTo('PUT', '/picks')).toHaveLength(2));
     fireEvent.click(await screen.findByRole('button', { name: 'Chốt' }));
-    expect(screen.getByRole('dialog', { name: 'Chốt 2 ảnh?' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' })).toBeInTheDocument();
   });
 
   it('album không giới hạn: chọn ít nhất 1 ảnh là pill có nút Chốt', async () => {
@@ -721,7 +850,7 @@ describe('pill số ảnh đã chọn', () => {
     expect(screen.queryByText('Vượt 1 ảnh')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chốt' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Chốt danh sách' }));
-    expect(screen.getByRole('dialog', { name: 'Chốt 2 ảnh?' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' })).toBeInTheDocument();
   });
 
   it('pill đếm cả album; rê chuột vào thì hiện số ảnh của chính mình', async () => {
@@ -831,12 +960,30 @@ describe('nhận diện studio', () => {
   });
 
   it('studio có màu chủ đạo: trang khách dùng màu đó, rời trang thì gỡ', async () => {
-    const { unmount } = setup({ studio: { primaryColor: '#facc15' } });
+    const { fake, unmount } = setup({ quota: 1, studio: { primaryColor: '#facc15' } });
+    fake.state.choosers.push({ id: 'ch-me', displayName: 'Tôi' });
+    fake.state.me = 'ch-me';
+    fake.state.picks.set(photoId(1), new Set(['ch-me']));
     await screen.findByRole('heading', { name: 'Cưới Trang & Tín' });
-    const style = document.documentElement.style;
-    expect(style.getPropertyValue('--color-primary')).toBe('#facc15');
-    expect(style.getPropertyValue('--color-on-primary')).toBe('#171717');
+    const root = document.documentElement;
+    const { style } = root;
+    expect(style.getPropertyValue('--brand-primary')).toBe('#facc15');
+    expect(style.getPropertyValue('--brand-on-primary')).toBe('#171717');
+    expect(root).toHaveAttribute('data-theme-scope', 'album');
+
+    const headerSubmit = screen.getByRole('button', { name: 'Chốt danh sách' });
+    const stickySubmit = screen.getByRole('button', { name: 'Chốt' });
+    const bell = screen.getByRole('button', { name: 'Xem lại nhắc nhở tải ảnh' });
+    for (const button of [headerSubmit, stickySubmit, bell]) {
+      expect(button).toHaveClass('bg-primary-fill', 'text-on-primary-fill', 'hover:bg-primary-fill-hover');
+    }
+    fireEvent.click(headerSubmit);
+    const dialog = await screen.findByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' });
+    expect(within(dialog).getByRole('button', { name: 'Chốt và gửi studio' }))
+      .toHaveClass('bg-primary-fill', 'text-on-primary-fill', 'hover:bg-primary-fill-hover');
+
     unmount();
-    expect(style.getPropertyValue('--color-primary')).toBe('');
+    expect(style.getPropertyValue('--brand-primary')).toBe('');
+    expect(root).not.toHaveAttribute('data-theme-scope');
   });
 });

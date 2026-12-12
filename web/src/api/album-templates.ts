@@ -1,4 +1,5 @@
 import { albumTemplateSchema, type AlbumTemplateInput } from '@trap-anh/shared';
+import { queryOptions } from '@tanstack/react-query';
 import { api } from './http';
 
 const path = '/api/studio/album-templates';
@@ -11,3 +12,8 @@ export const albumTemplatesApi = {
   update: (id: string, body: AlbumTemplateInput) => api(`${path}/${id}`, { method: 'PUT', body, schema: albumTemplateSchema }),
   remove: (id: string) => api(`${path}/${id}`, { method: 'DELETE' }),
 };
+
+export const albumTemplatesQuery = queryOptions({
+  queryKey: albumTemplatesKey,
+  queryFn: ({ signal }) => albumTemplatesApi.list(signal),
+});

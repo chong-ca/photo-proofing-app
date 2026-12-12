@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CommentComposer, CommentHeader, CommentItem, CommentsEmpty } from '../ui/comments/Comments';
 import { useEscapeLayer } from '../ui/escape-stack';
 import { ChatIcon, CheckIcon, CloseIcon, CompareIcon, HeartIcon, ImageIcon, TrashIcon, UndoIcon, UploadIcon } from '../ui/icons';
+import { PrintBadge } from '../ui/photo/TileBadges';
 import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
@@ -16,6 +17,7 @@ import { useViewerViewport, viewerCommentsClass, viewerViewportClass } from '../
 import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { DrawingLayer } from '../album/DrawingLayer';
+import { printOptions } from '../album/print-photos';
 import { STORAGE_CLEANUP_LABEL } from './status';
 
 interface ViewerProps {
@@ -87,12 +89,13 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
 
   if (!photo) return null;
 
+  const printLabels = printOptions.filter(({ flag }) => photo[flag]);
   const pickedNames = photo.pickedBy.map((id) => names.get(id) ?? '?');
   const isCover = album.coverPhotoId === photo.id;
   const coverLabel = isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa';
 
   return (
-    <div ref={viewerRef} role="dialog" aria-label={`Ảnh ${photo.fileName}`} className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row`}>
+    <div ref={viewerRef} role="dialog" aria-label={`Ảnh ${photo.fileName}`} className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-[#0a0a0a] text-white md:flex-row`}>
       <div className="group/viewer relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={hasPreview && !showCompare ? zoom : undefined} />
 
@@ -135,6 +138,11 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
           <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} />
         </div>
 
+        {printLabels.length > 0 && (
+          <div role="group" aria-label="Ảnh in" className="flex flex-wrap justify-center gap-1.5 px-2 py-1.5">
+            {printLabels.map(({ kind, label }) => <PrintBadge key={kind} kind={kind} label={label} />)}
+          </div>
+        )}
         <ViewerActionBar>
           <span
             role="img"
@@ -185,7 +193,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
             >
               {isCover ? <CheckIcon width={26} height={26} /> : <ImageIcon width={26} height={26} />}
             </button>
-            <span aria-hidden="true" className="pointer-events-none absolute bottom-full right-0 z-10 mb-2 whitespace-nowrap rounded-sm bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-full right-0 z-10 mb-2 whitespace-nowrap rounded-sm bg-[#262626] px-2 py-1 text-xs text-white opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
               {coverLabel}
             </span>
           </span>

@@ -34,7 +34,7 @@ export function BillingPage() {
   const data = billing.data;
   const pending = data?.orders.find((order) => order.status === 'PENDING');
   return (
-    <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-7xl space-y-8 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Gói &amp; thanh toán</h1>
       {billing.isPending && <p role="status" className="text-sm text-neutral-600">Đang tải thông tin gói…</p>}
       {billing.isError && (
@@ -45,7 +45,7 @@ export function BillingPage() {
       )}
       {data && (
         <>
-          <section className="rounded-panel border border-neutral-200 bg-white p-5 sm:p-6">
+          <section className="rounded-panel border border-neutral-200 bg-surface p-5 sm:p-6">
             <h2 className="text-sm font-medium text-neutral-600">Gói hiện tại</h2>
             <p className="mt-1 text-xl font-semibold">{data.currentPlan?.name ?? 'Chưa gán gói'}</p>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-neutral-600">
@@ -67,7 +67,7 @@ export function BillingPage() {
               {!data.plans.length && <p className="text-sm text-neutral-600">Hiện chưa có gói trả phí để chọn.</p>}
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {data.plans.map((plan) => (
-                  <li key={plan.code} className="flex flex-col gap-2 rounded-panel border border-neutral-200 bg-white p-5">
+                  <li key={plan.code} className="flex flex-col gap-2 rounded-panel border border-neutral-200 bg-surface p-5">
                     <h3 className="font-semibold">{plan.name}</h3>
                     <p className="text-2xl font-semibold">{formatVnd(plan.priceVnd)} <span className="text-sm font-normal text-neutral-600">/ năm</span></p>
                     <p className="mb-2 text-sm text-neutral-600">
@@ -90,7 +90,7 @@ export function BillingPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-semibold tracking-tight">Lịch sử thanh toán</h2>
             {!data.orders.length ? <p className="text-sm text-neutral-600">Chưa có giao dịch.</p> : (
-              <ul className="divide-y divide-neutral-100 rounded-panel border border-neutral-200 bg-white px-5">
+              <ul className="divide-y divide-neutral-100 rounded-panel border border-neutral-200 bg-surface px-5">
                 {data.orders.map((order) => (
                   <li key={order.id} className="flex flex-wrap justify-between gap-x-4 gap-y-2 py-4">
                     <div>
@@ -143,7 +143,7 @@ function TransferInstructions({ order }: { order: TransferOrder }) {
   }
 
   return (
-    <section className="rounded-panel border border-neutral-200 bg-white p-5 sm:p-6">
+    <section className="rounded-panel border border-neutral-200 bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold tracking-tight">Thông tin chuyển khoản</h2>
         <TransferStatus status={order.status} />

@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { PublicAlbum } from '@trap-anh/shared';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { PrintMark, PublicAlbum } from '@trap-anh/shared';
 import { albumKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { useToast } from '../ui/toast';
 import { withPick } from './album-cache';
 
-type PendingAction = { kind: 'pick'; photoId: string } | { kind: 'submit' } | { kind: 'name-only' };
+interface PrintAction { photoId: string; mark: PrintMark }
+type PendingAction = { kind: 'pick'; photoId: string } | ({ kind: 'print' } & PrintAction) | { kind: 'submit' } | { kind: 'name-only' };
 
 /**
  * Chọn/bỏ chọn ảnh với cập nhật lạc quan, và gom luồng "chưa khai tên": mở hộp nhập tên,
@@ -16,6 +17,9 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
   const qc = useQueryClient();
   const toast = useToast();
   const key = albumKey(token);
+  const picking = useIsMutating({ mutationKey: ['pick', token] }) > 0;
+  const printMutationKey = ['print-pick', token] as const;
+  const printing = useIsMutating({ mutationKey: printMutationKey }) > 0;
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
 
@@ -29,6 +33,13 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
     },
     [toast],
   );
+
+  function refreshAfterSelections() {
+    // Chờ cả hai loại thao tác lưu xong để lần tải lại không đè lên lượt chọn đang chờ.
+    const pendingPicks = qc.isMutating({ mutationKey: ['pick', token] });
+    const pendingPrints = qc.isMutating({ mutationKey: printMutationKey });
+    if (pendingPicks + pendingPrints === 1) void qc.invalidateQueries({ queryKey: key });
+  }
 
   const pickMutation = useMutation({
     mutationKey: ['pick', token],
@@ -45,20 +56,34 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
       if (ctx?.previous) qc.setQueryData(key, ctx.previous);
       handleError(err, { kind: 'pick', photoId });
     },
-    onSettled: () => {
-      // Đang bấm nhanh nhiều ảnh: chỉ tải lại khi lượt cuối xong, kẻo dữ liệu cũ đè lên lượt đang chờ.
-      if (qc.isMutating({ mutationKey: ['pick', token] }) === 1) void qc.invalidateQueries({ queryKey: key });
+    onSettled: refreshAfterSelections,
+  });
+
+  const printMutation = useMutation({
+    mutationKey: printMutationKey,
+    mutationFn: ({ photoId, mark }: PrintAction) => publicApi.markPrint(token, photoId, mark),
+    onSuccess: async (_result, { photoId, mark }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const flag = mark.kind === 'gate' ? 'gatePrint' : 'tablePrint';
+      qc.setQueryData<PublicAlbum>(key, (current) => current && ({
+        ...current,
+        photos: current.photos.map((photo) => photo.id === photoId ? { ...photo, [flag]: mark.selected } : photo),
+      }));
     },
+    onError: (err, action) => {
+      handleError(err, { kind: 'print', ...action });
+    },
+    onSettled: refreshAfterSelections,
   });
 
   const submitMutation = useMutation({
     mutationFn: () => publicApi.submit(token),
     onSuccess: (res) => {
       setConfirmSubmit(false);
-      toast(`Đã chốt ${res.pickedCount} ảnh. Studio sẽ nhận được danh sách của bạn.`);
+      toast(res.pickedCount > 0 ? `Đã chốt ${res.pickedCount} ảnh. Studio sẽ nhận được danh sách của bạn.` : 'Đã chốt ảnh in và gửi studio.');
     },
     onError: (err) => {
-      setConfirmSubmit(false);
+      if (err instanceof ApiError && err.status === 401 && err.body.needsName) setConfirmSubmit(false);
       handleError(err, { kind: 'submit' });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
@@ -79,6 +104,13 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
     [album, key, pickMutation, qc],
   );
 
+  function markPrint(photoId: string, mark: PrintMark) {
+    if (qc.isMutating({ mutationKey: printMutationKey }) > 0) return;
+    const current = qc.getQueryData<PublicAlbum>(key) ?? album;
+    if (!current.me) setPending({ kind: 'print', photoId, mark });
+    else printMutation.mutate({ photoId, mark });
+  }
+
   const requestSubmit = useCallback(() => {
     if (!album.me) setPending({ kind: 'submit' });
     else setConfirmSubmit(true);
@@ -89,13 +121,17 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
     const action = pending;
     setPending(null);
     if (action?.kind === 'pick') togglePick(action.photoId);
+    if (action?.kind === 'print') printMutation.mutate(action);
     if (action?.kind === 'submit') setConfirmSubmit(true);
-  }, [pending, togglePick]);
+  }, [pending, printMutation, togglePick]);
 
   return {
     togglePick,
+    markPrint,
     requestSubmit,
     submit: () => submitMutation.mutate(),
+    picking,
+    printing,
     submitting: submitMutation.isPending,
     confirmSubmit,
     cancelSubmit: () => setConfirmSubmit(false),

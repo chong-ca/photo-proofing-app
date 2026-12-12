@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { DEFAULT_COVER_POSITION } from '@trap-anh/shared';
-import type { Comment, PublicAlbum, PublicPhoto } from '@trap-anh/shared';
+import type { Comment, PrintMark, PrintSelection, PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 
 /**
  * Server giả trong bộ nhớ cho test giao diện khách: cùng URL, cùng mã lỗi với API thật
@@ -9,9 +9,12 @@ import type { Comment, PublicAlbum, PublicPhoto } from '@trap-anh/shared';
 export interface FakeOptions {
   photoCount?: number;
   quota?: number | null;
+  gatePhotoCount?: number;
+  tablePhotoCount?: number;
   pin?: string | null;
   closedReason?: PublicAlbum['closedReason'];
   selectionDeadline?: string | null;
+  storageExpiresAt?: string | null;
   choosers?: { id: string; displayName: string }[];
   picks?: Record<string, string[]>;
   tagPresets?: string[];
@@ -53,6 +56,7 @@ export function createFakeApi(opts: FakeOptions = {}) {
     choosers: [...(opts.choosers ?? [])],
     me: null as string | null,
     picks: new Map<string, Set<string>>(photos.map((p) => [p.id, new Set(opts.picks?.[p.id] ?? [])])),
+    printSelection: { gatePhotoIds: [], tablePhotoIds: [] } as PrintSelection,
     comments: [] as (Comment & { chooserId: string })[],
     closedReason: opts.delivered ? 'finished' : (opts.closedReason ?? null),
     pinOk: !opts.pin,
@@ -79,8 +83,10 @@ export function createFakeApi(opts: FakeOptions = {}) {
     },
     status: opts.delivered ? 'DELIVERED' : state.closedReason === 'submitted' ? 'SUBMITTED' : 'SELECTING',
     quota: opts.quota ?? null,
+    gatePhotoCount: opts.gatePhotoCount ?? 0,
+    tablePhotoCount: opts.tablePhotoCount ?? 0,
     selectionDeadline: opts.selectionDeadline ?? null,
-    storageExpiresAt: null,
+    storageExpiresAt: opts.storageExpiresAt ?? null,
     allowDownload: opts.allowDownload ?? true,
     emailNotificationsEnabled: opts.emailNotificationsEnabled ?? false,
     coverUrl: null,
@@ -92,6 +98,8 @@ export function createFakeApi(opts: FakeOptions = {}) {
     photos: photos.map((p) => ({
       ...p,
       pickedBy: [...(state.picks.get(p.id) ?? [])],
+      gatePrint: state.printSelection.gatePhotoIds.includes(p.id),
+      tablePrint: state.printSelection.tablePhotoIds.includes(p.id),
       commentCount: state.comments.filter((c) => c.photoId === p.id).length,
     })),
     tagPresets: opts.tagPresets ?? [],
@@ -162,10 +170,28 @@ export function createFakeApi(opts: FakeOptions = {}) {
       return json(undefined, 204);
     }
 
+    const printPick = /^\/photos\/([^/]+)\/print-pick$/.exec(path);
+    if (method === 'PUT' && printPick) {
+      if (!state.me) return fail(401, 'Cần nhập tên trước', { needsName: true });
+      if (state.closedReason) return fail(423, 'Album đã khoá');
+      const id = printPick[1] ?? '';
+      if (!state.picks.has(id)) return fail(404, 'Không tìm thấy ảnh');
+      const { kind, selected } = body as PrintMark;
+      const key = kind === 'gate' ? 'gatePhotoIds' : 'tablePhotoIds';
+      const limit = (kind === 'gate' ? opts.gatePhotoCount : opts.tablePhotoCount) ?? 0;
+      const ids = state.printSelection[key];
+      if (selected && !ids.includes(id)) {
+        if (ids.length >= limit) return fail(422, 'Đã chọn đủ số ảnh in');
+        state.printSelection[key] = [...ids, id];
+      } else if (!selected) state.printSelection[key] = ids.filter((photoId) => photoId !== id);
+      return json(undefined, 204);
+    }
+
     if (method === 'POST' && path === '/submit') {
       if (!state.me) return fail(401, 'Cần nhập tên trước', { needsName: true });
-      if (pickedCount() === 0) return fail(422, 'Chưa chọn ảnh nào');
+      if (pickedCount() === 0 && !state.printSelection.gatePhotoIds.length && !state.printSelection.tablePhotoIds.length) return fail(422, 'Chưa chọn ảnh nào');
       if (opts.quota != null && pickedCount() > opts.quota) return fail(422, `Vượt gói ${opts.quota} ảnh`);
+      if (body.printSelection && state.closedReason !== 'submitted') state.printSelection = body.printSelection as PrintSelection;
       state.closedReason = 'submitted';
       return json({ submittedAt: '2026-12-03T10:00:00.000Z', pickedCount: pickedCount() });
     }

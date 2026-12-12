@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { albumPackageColorSchema } from './album-package-colors.js';
 import { MAX_ALBUM_PHOTO_QUOTA, extraPhotoRequestSchema } from './extra-photos.js';
 
 export const albumSelectionDaysSchema = z.number().int().min(1, 'Cần nhập ít nhất 1 ngày').max(365);
+export const albumPrintCountSchema = z.number().int('Cần nhập số nguyên').min(0, 'Số lượng không được âm').max(2_147_483_647, 'Số lượng quá lớn');
 export const albumWelcomeMessageSchema = z.string().trim().max(500, 'Lời chào tối đa 500 ký tự').nullable();
 export const albumFolderNamesSchema = z.array(z.string().trim().min(1, 'Cần nhập tên thư mục').max(120))
   .max(30, 'Tối đa 30 thư mục')
@@ -57,6 +59,9 @@ export const createAlbumRequestSchema = z
     welcomeMessage: albumWelcomeMessageSchema.optional(),
     folderNames: albumFolderNamesSchema.optional(),
     selectionDays: albumSelectionDaysSchema.optional(),
+    albumTemplateId: z.uuid().optional(),
+    gatePhotoCount: albumPrintCountSchema.optional(),
+    tablePhotoCount: albumPrintCountSchema.optional(),
   })
   .refine(deadlinesInOrder, deadlineOrderIssue);
 export type CreateAlbumRequest = z.input<typeof createAlbumRequestSchema>;
@@ -67,11 +72,14 @@ export const updateAlbumRequestSchema = z
     code: albumFields.code,
     title: albumFields.title,
     quota: albumFields.quota,
+    gatePhotoCount: albumPrintCountSchema,
+    tablePhotoCount: albumPrintCountSchema,
     selectionDeadline: albumFields.selectionDeadline,
     storageExpiresAt: albumFields.storageExpiresAt,
     allowDownload: albumFields.allowDownload,
     pin: pin.nullable(),
     welcomeMessage: albumWelcomeMessageSchema,
+    albumTemplateId: z.uuid().nullable(),
     // null = bỏ ảnh bìa đã chọn, quay về ảnh gốc đầu tiên theo tên.
     coverPhotoId: z.uuid('Ảnh bìa không hợp lệ').nullable(),
   })
@@ -80,8 +88,17 @@ export const updateAlbumRequestSchema = z
   .refine(deadlinesInOrder, deadlineOrderIssue);
 export type UpdateAlbumRequest = z.input<typeof updateAlbumRequestSchema>;
 
-/** Mã album gợi ý cho form tạo mới. */
-export const nextAlbumCodeSchema = z.object({ code: z.string() });
+/** Mã gợi ý và các thiết lập có thể dùng lại từ album mới nhất. */
+export const nextAlbumCodeSchema = z.object({
+  code: z.string(),
+  defaults: z.object({
+    quota: albumFields.quota,
+    selectionDeadline: albumFields.selectionDeadline,
+    storageExpiresAt: albumFields.storageExpiresAt,
+    allowDownload: albumFields.allowDownload,
+    createdAt: z.iso.datetime({ offset: true }),
+  }).optional(),
+});
 export type NextAlbumCode = z.infer<typeof nextAlbumCodeSchema>;
 
 export const createFolderRequestSchema = z.object({
@@ -112,6 +129,13 @@ export const albumSummarySchema = z.object({
   title: z.string(),
   status: albumStatusSchema,
   quota: z.number().nullable(),
+  albumPackage: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    color: albumPackageColorSchema,
+    quota: albumFields.quota,
+    customized: z.boolean(),
+  }).nullable().optional(),
   selectionDeadline: z.string().nullable(),
   storageExpiresAt: z.string().nullable(),
   storageCleanup: z.discriminatedUnion('state', [
@@ -159,12 +183,16 @@ export const studioPhotoSchema = photoSchema.extend({
   thumbUrl: z.string().nullable(),
   previewUrl: z.string().nullable(),
   pickedBy: z.array(z.string()),
+  gatePrint: z.boolean().optional(),
+  tablePrint: z.boolean().optional(),
   commentCount: z.number(),
   edited: editedVersionSchema.extend({ thumbUrl: z.string().nullable(), previewUrl: z.string().nullable() }).nullable(),
 });
 export type StudioPhoto = z.infer<typeof studioPhotoSchema>;
 
 export const albumDetailSchema = albumSummarySchema.extend({
+  gatePhotoCount: albumPrintCountSchema.default(0),
+  tablePhotoCount: albumPrintCountSchema.default(0),
   welcomeMessage: albumWelcomeMessageSchema.optional(),
   extraPhotoRequest: extraPhotoRequestSchema.optional(),
   folders: z.array(folderSchema),

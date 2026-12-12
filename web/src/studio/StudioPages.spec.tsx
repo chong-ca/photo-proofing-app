@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { DEFAULT_TAG_PRESETS } from '@trap-anh/shared';
 import type { Comment } from '@trap-anh/shared';
 import { album, createFakeStudioApi, PASSWORD, studioPhoto } from '../test/fake-studio-api';
 import { renderApp } from '../test/render-app';
@@ -185,13 +186,37 @@ describe('danh sách album', () => {
   });
 });
 
-/** Form tạo album chỉ hiện sau khi tải xong mã gợi ý. */
+/** Form tạo album chỉ hiện sau khi tải xong giá trị điền sẵn. */
 async function openNewAlbumForm() {
-  await screen.findByRole('heading', { name: 'Tạo album' });
-  await screen.findByLabelText(/^Mã album/);
+  const modal = await screen.findByRole('dialog', { name: 'Tạo album' });
+  await within(modal).findByLabelText(/^Mã album/);
+  return modal;
 }
 
 describe('tạo album', () => {
+  it('mở trên danh sách và giữ bộ lọc, tìm kiếm khi đóng hộp thoại', async () => {
+    const { router } = setup({ albums: [album('a1', { status: 'SELECTING', title: 'Album kỷ niệm' })] }, '/studio?status=SELECTING');
+    const search = await screen.findByRole('searchbox', { name: 'Tìm album' });
+    fireEvent.change(search, { target: { value: 'kỷ niệm' } });
+    const trigger = screen.getByRole('link', { name: 'Tạo album' });
+    fireEvent.click(trigger);
+
+    const modal = await openNewAlbumForm();
+    expect(screen.getByRole('main')).toHaveAttribute('inert');
+    expect(within(modal).getByLabelText(/^Tên album/)).toHaveFocus();
+    fireEvent.click(within(modal).getByRole('button', { name: 'Chọn gói chụp' }));
+    await screen.findByRole('dialog', { name: 'Chọn gói chụp' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Chọn gói chụp' })).not.toBeInTheDocument();
+    expect(modal).toBeInTheDocument();
+    fireEvent.click(within(modal).getByRole('button', { name: 'Hủy' }));
+
+    await waitFor(() => expect(modal).not.toBeInTheDocument());
+    expect(router.state.location).toMatchObject({ pathname: '/studio', search: '?status=SELECTING' });
+    expect(search).toHaveValue('kỷ niệm');
+    expect(trigger).toHaveFocus();
+  });
+
   it('thiếu tên và PIN sai định dạng: báo lỗi, không gọi server', async () => {
     const { fake } = setup({ albums: [] }, '/studio/albums/new');
     await openNewAlbumForm();
@@ -226,6 +251,91 @@ describe('tạo album', () => {
 });
 
 describe('tạo album: giá trị điền sẵn', () => {
+  it('tự áp dụng gói đầu tiên, báo gói tuỳ chỉnh khi đổi số ảnh và cho phép chọn lại gói', async () => {
+    const { fake, router } = setup({
+      albums: [album('a1', { quota: 12, allowDownload: false })],
+      packages: [
+        { id: '00000000-0000-4000-8000-000000000001', name: 'Gói cơ bản', color: '#daf3e7', quota: 30, selectionDays: 7, gatePhotoCount: 2, tablePhotoCount: 0, welcomeMessage: null, folderNames: [] },
+        { id: '00000000-0000-4000-8000-000000000002', name: 'Gói nâng cao', color: '#eee5fb', quota: 60, selectionDays: 14, gatePhotoCount: 1, tablePhotoCount: 3, welcomeMessage: null, folderNames: [] },
+      ],
+    }, '/studio/albums/new');
+    await openNewAlbumForm();
+    const packageStatus = screen.getByRole('status', { name: 'Gói chụp đang áp dụng' });
+    expect(packageStatus).toHaveTextContent('Gói cơ bản');
+    expect(within(packageStatus).getByTitle('Gói cơ bản')).toHaveStyle({ backgroundColor: '#daf3e7' });
+    expect(screen.getByLabelText(/^Số ảnh được chọn/)).toHaveValue(30);
+    expect(screen.getByLabelText('Số lượng ảnh cổng')).toHaveValue(2);
+    expect(screen.getByLabelText('Số lượng ảnh để bàn')).toHaveValue(0);
+    expect(screen.getByText('30 ảnh · 7 ngày chọn · 2 ảnh cổng · 0 ảnh để bàn')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hạn chọn ảnh' })).not.toHaveTextContent('Không giới hạn');
+    expect(screen.getByLabelText('Cho khách tải ảnh về')).not.toBeChecked();
+
+    type(/^Số ảnh được chọn/, '35');
+    expect(packageStatus).toHaveTextContent('Gói tuỳ chỉnh');
+    type(/^Số ảnh được chọn/, '30');
+    expect(packageStatus).toHaveTextContent('Gói cơ bản');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn gói chụp' }));
+    const picker = within(screen.getByRole('dialog', { name: 'Chọn gói chụp' }));
+    expect(picker.getByText('60 ảnh · 14 ngày chọn')).toBeInTheDocument();
+    expect(picker.getByText('1 ảnh cổng · 3 ảnh để bàn')).toBeInTheDocument();
+    fireEvent.click(picker.getByRole('button', { name: 'Dùng gói Gói nâng cao' }));
+    expect(packageStatus).toHaveTextContent('Gói nâng cao');
+    expect(screen.getByLabelText(/^Số ảnh được chọn/)).toHaveValue(60);
+    expect(screen.getByLabelText('Số lượng ảnh cổng')).toHaveValue(1);
+    expect(screen.getByLabelText('Số lượng ảnh để bàn')).toHaveValue(3);
+
+    type(/^Số ảnh được chọn/, '65');
+    type('Số lượng ảnh để bàn', '5');
+    expect(screen.getByText('65 ảnh · 14 ngày chọn · 1 ảnh cổng · 5 ảnh để bàn')).toBeInTheDocument();
+    type(/^Tên album/, 'Album theo gói');
+    expect(packageStatus).toHaveTextContent('Gói tuỳ chỉnh · Gói nâng cao');
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo album' }));
+    await screen.findByRole('tab', { name: 'Upload', selected: true });
+    expect(fake.callsTo('POST', '/api/albums')[0]?.body).toMatchObject({
+      quota: 65, selectionDays: 14, gatePhotoCount: 1, tablePhotoCount: 5,
+      allowDownload: false, albumTemplateId: '00000000-0000-4000-8000-000000000002',
+    });
+    await router.navigate('/studio');
+    expect(await screen.findByTitle('Gói nâng cao · Tuỳ chỉnh')).toHaveStyle({ backgroundColor: '#eee5fb' });
+  });
+
+  it('dùng thiết lập album mới nhất, tính lại các hạn và giữ tên, PIN riêng cho album mới', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T03:00:00Z'));
+    try {
+      const latest = album('a2', {
+        title: 'Album khách cũ', code: 'MA-CU', hasPin: true, pin: '1234', quota: 24, allowDownload: false,
+        createdAt: '2026-10-01T20:00:00.000Z',
+        selectionDeadline: '2026-10-09T16:59:59.999Z',
+        storageExpiresAt: '2026-11-01T16:59:59.999Z',
+      });
+      const { fake } = setup({ albums: [album('a1', { createdAt: '2026-09-01T00:00:00.000Z' }), latest] }, '/studio/albums/new');
+      await openNewAlbumForm();
+      expect(screen.getByLabelText(/^Mã album/)).toHaveValue('261205-001');
+      expect(screen.getByLabelText(/^Tên album/)).toHaveValue('');
+      expect(screen.getByLabelText(/^PIN/)).toHaveValue('');
+      expect(screen.getByLabelText(/^Số ảnh được chọn/)).toHaveValue(24);
+      expect(screen.getByLabelText('Số lượng ảnh cổng')).toHaveValue(0);
+      expect(screen.getByLabelText('Số lượng ảnh để bàn')).toHaveValue(0);
+      expect(screen.getByRole('status', { name: 'Gói chụp đang áp dụng' })).toHaveTextContent('Chưa áp dụng gói chụp');
+      expect(screen.getByLabelText('Cho khách tải ảnh về')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Hạn chọn ảnh' })).toHaveTextContent('12/12/2026');
+      expect(screen.getByRole('button', { name: 'Hạn lưu trữ' })).toHaveTextContent('04/01/2027');
+
+      type(/^Tên album/, 'Album khách mới');
+      type(/^Số ảnh được chọn/, '30');
+      fireEvent.click(screen.getByRole('button', { name: 'Tạo album' }));
+      await screen.findByRole('tab', { name: 'Upload', selected: true });
+      expect(fake.callsTo('POST', '/api/albums')[0]?.body).toMatchObject({
+        code: '261205-001', title: 'Album khách mới', quota: 30, pin: null, allowDownload: false,
+        selectionDeadline: '2026-12-12T16:59:59.999Z', storageExpiresAt: '2027-01-04T16:59:59.999Z',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('điền sẵn mã gợi ý từ server và hạn lưu trữ 6 tháng; sửa mã được', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-05T03:00:00Z'));
@@ -328,6 +438,49 @@ describe('tạo album: giá trị điền sẵn', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tạo album' }));
     expect(await screen.findByText('Hạn lưu trữ phải sau hạn chọn ảnh')).toBeInTheDocument();
     expect(fake.callsTo('POST', '/api/albums')).toHaveLength(0);
+  });
+});
+
+describe('cài đặt album: gói chụp', () => {
+  it('đọc và lưu số lượng ảnh cổng, ảnh để bàn của album đã tạo', async () => {
+    const { fake, router } = setup({ albums: [album('a1', { quota: 35, gatePhotoCount: 1, tablePhotoCount: 5 })] }, '/studio/albums/a1?tab=settings');
+    const gate = await screen.findByLabelText('Số lượng ảnh cổng');
+    const table = screen.getByLabelText('Số lượng ảnh để bàn');
+    expect(gate).toHaveValue(1);
+    expect(table).toHaveValue(5);
+
+    fireEvent.change(gate, { target: { value: '0' } });
+    fireEvent.change(table, { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await screen.findByText('Đã lưu cài đặt album');
+    expect(fake.callsTo('PATCH', '/api/albums/a1')[0]?.body).toMatchObject({ gatePhotoCount: 0, tablePhotoCount: 7 });
+
+    await router.navigate('/studio');
+    await router.navigate('/studio/albums/a1?tab=settings');
+    expect(await screen.findByLabelText('Số lượng ảnh cổng')).toHaveValue(0);
+    expect(screen.getByLabelText('Số lượng ảnh để bàn')).toHaveValue(7);
+    expect(screen.getByLabelText(/^Số ảnh được chọn/)).toHaveValue(35);
+  });
+
+  it('gắn gói cho album cũ, giữ số ảnh hiện tại và chỉ hiện badge ở danh sách album', async () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const { fake, router } = setup({
+      albums: [album('a1', { quota: 35 })],
+      packages: [{ id, name: 'Gói kỷ niệm', color: '#dceffc', quota: 30, selectionDays: null, gatePhotoCount: 0, tablePhotoCount: 0, welcomeMessage: null, folderNames: [] }],
+    }, '/studio/albums/a1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Gắn gói chụp' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chọn gói chụp' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dùng gói Gói kỷ niệm' }));
+    expect(screen.getByRole('status', { name: 'Gói chụp đang áp dụng' })).toHaveTextContent('Gói tuỳ chỉnh · Gói kỷ niệm');
+    expect(screen.getByLabelText(/^Số ảnh được chọn/)).toHaveValue(35);
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await screen.findByText('Đã lưu cài đặt album');
+    expect(screen.queryByTitle('Gói kỷ niệm · Tuỳ chỉnh')).not.toBeInTheDocument();
+    expect(fake.callsTo('PATCH', '/api/albums/a1')[0]?.body).toMatchObject({ albumTemplateId: id });
+    await router.navigate('/studio');
+    expect(await screen.findByTitle('Gói kỷ niệm · Tuỳ chỉnh')).toHaveStyle({ backgroundColor: '#dceffc' });
   });
 });
 
@@ -455,6 +608,30 @@ describe('chi tiết album: chuyển trạng thái', () => {
 });
 
 describe('chi tiết album: lọc ảnh', () => {
+  it('sắp xếp ảnh đã lọc và chuyển ảnh theo đúng thứ tự trong khung xem', async () => {
+    setup({ albums: [album('a1', { photos: [
+      picked(1, { takenAt: '2026-12-01T10:00:00Z' }),
+      studioPhoto(2),
+      picked(3, { takenAt: '2026-12-03T10:00:00Z' }),
+    ] })] }, '/studio/albums/a1');
+
+    const sort = await screen.findByRole('combobox', { name: 'Sắp xếp' });
+    expect(sort).toHaveTextContent('Tên A–Z');
+    fireEvent.click(screen.getByRole('button', { name: /^Khách chọn/ }));
+    fireEvent.click(sort);
+    fireEvent.click(screen.getByRole('option', { name: 'Mới nhất' }));
+    const tiles = screen.getAllByRole('button', { name: /^Xem ảnh/ });
+    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+      'Xem ảnh IMG_0003.jpg',
+      'Xem ảnh IMG_0001.jpg',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem ảnh IMG_0003.jpg' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Ảnh IMG_0003.jpg' });
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Ảnh sau' }));
+    expect(await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).toBeInTheDocument();
+  });
+
   it('lọc ảnh khách chọn mà chưa có bản sửa', async () => {
     const edited = { id: 'e1', fileName: 'IMG_0002.jpg', thumbUrl: '/e/t', previewUrl: '/e/p' };
     setup(
@@ -824,9 +1001,37 @@ describe('trang chi tiết album', () => {
   });
 });
 
+describe('ảnh khách chọn để in', () => {
+  it('gom ảnh in vào một bộ lọc, giữ nhãn và chỉ đếm mỗi ảnh một lần', async () => {
+    setup({ albums: [album('a1', {
+      gatePhotoCount: 1, tablePhotoCount: 2,
+      photos: [studioPhoto(1, { gatePrint: true, tablePrint: true }), studioPhoto(2, { tablePrint: true }), studioPhoto(3)],
+    })] }, '/studio/albums/a1');
+    const first = await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' });
+    expect(first.parentElement).toHaveTextContent('Ảnh cổng');
+    expect(first.parentElement).toHaveTextContent('Ảnh để bàn');
+    const filters = within(screen.getByRole('group', { name: 'Lọc ảnh' }));
+    fireEvent.click(filters.getByRole('button', { name: 'Ảnh in 2' }));
+    expect(first).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xem ảnh IMG_0002.jpg' }).parentElement).toHaveTextContent('Ảnh để bàn');
+    expect(screen.queryByRole('button', { name: 'Xem ảnh IMG_0003.jpg' })).not.toBeInTheDocument();
+    fireEvent.click(first);
+    const viewer = within(await screen.findByRole('dialog', { name: 'Ảnh IMG_0001.jpg' }));
+    const labels = within(viewer.getByRole('group', { name: 'Ảnh in' }));
+    expect(labels.getByText('Ảnh cổng')).toBeVisible();
+    expect(labels.getByText('Ảnh để bàn')).toBeVisible();
+    fireEvent.click(viewer.getByRole('button', { name: 'Ảnh sau' }));
+    expect(labels.queryByText('Ảnh cổng')).not.toBeInTheDocument();
+    expect(labels.getByText('Ảnh để bàn')).toBeVisible();
+  });
+});
+
 describe('xuất danh sách', () => {
   it('mặc định chỉ ảnh khách chọn, không đuôi file; đổi sang tất cả + kèm đuôi', async () => {
-    setup({ albums: [album('a1', { status: 'SUBMITTED', photos: [picked(1), studioPhoto(2), picked(3)] })] }, '/studio/albums/a1');
+    setup({ albums: [album('a1', {
+      status: 'SUBMITTED',
+      photos: [picked(1), studioPhoto(2, { gatePrint: true, tablePrint: true }), { ...picked(3), tablePrint: true }],
+    })] }, '/studio/albums/a1');
     fireEvent.click(await screen.findByRole('button', { name: 'Xuất danh sách' }));
     const dialog = await screen.findByRole('dialog', { name: 'Xuất danh sách ảnh' });
     const filter = within(dialog).getByLabelText('Chuỗi lọc Lightroom');
@@ -834,17 +1039,34 @@ describe('xuất danh sách', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /Tất cả/ }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Kèm đuôi file' }));
     expect(filter).toHaveValue('IMG_0001.jpg, IMG_0002.jpg, IMG_0003.jpg');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Ảnh cổng (1)' }));
+    expect(filter).toHaveValue('IMG_0002.jpg');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Ảnh để bàn (2)' }));
+    expect(filter).toHaveValue('IMG_0002.jpg, IMG_0003.jpg');
   });
 });
 
-/** Trang cài đặt có hai nút Lưu (thông tin studio, tag): nút đầu là của thông tin studio. */
 function saveStudioInfo() {
-  const [save] = screen.getAllByRole('button', { name: 'Lưu' });
-  if (!save) throw new Error('không thấy nút Lưu');
-  fireEvent.click(save);
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
 }
 
 describe('cài đặt studio', () => {
+  it('nút lưu gói vẫn hiện và chỉ bấm được khi form có thay đổi', async () => {
+    setup({ albums: [] }, '/studio/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo gói chụp' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo gói chụp' }));
+    const save = dialog.getByRole('button', { name: 'Lưu gói' });
+    const name = dialog.getByLabelText('Tên gói');
+
+    expect(dialog.getByLabelText('Số lượng ảnh cổng')).toHaveValue(0);
+    expect(dialog.getByLabelText('Số lượng ảnh để bàn')).toHaveValue(0);
+    expect(save).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'Gói thử' } });
+    expect(save).toBeEnabled();
+    fireEvent.change(name, { target: { value: '' } });
+    expect(save).toBeDisabled();
+  });
+
   it('số điện thoại sai: báo lỗi, không gọi server; đúng thì lưu', async () => {
     const { fake } = setup({ albums: [] }, '/studio/settings');
     const phone = await screen.findByLabelText(/^Số điện thoại liên hệ/);
@@ -863,6 +1085,11 @@ describe('cài đặt studio', () => {
   it('lưu địa chỉ, website, email; website thiếu https:// thì hiện lại bản đã chuẩn hoá', async () => {
     const { fake } = setup({ albums: [] }, '/studio/settings');
     const address = await screen.findByLabelText(/^Địa chỉ/);
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    fireEvent.change(address, { target: { value: 'Địa chỉ tạm' } });
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeEnabled();
+    fireEvent.change(address, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
     fireEvent.change(address, { target: { value: '12 Lê Lợi, Q1' } });
     type(/^Website/, 'studio.vn');
     type(/^Email liên hệ/, 'lienhe@studio.vn');
@@ -877,7 +1104,9 @@ describe('cài đặt studio', () => {
         primaryColor: null,
       }),
     );
-    expect(await screen.findByDisplayValue('https://studio.vn')).toBeInTheDocument();
+    await screen.findByText('Đã lưu thông tin studio');
+    expect(screen.getByDisplayValue('https://studio.vn')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
   });
 
   it('email và website sai: báo lỗi dưới ô, không gọi server', async () => {
@@ -898,13 +1127,13 @@ describe('cài đặt studio', () => {
     expect(screen.getByRole('button', { name: 'Xanh dương' })).toHaveAttribute('aria-pressed', 'true');
     saveStudioInfo();
     await waitFor(() => expect(fake.state.settings.primaryColor).toBe('#1d4ed8'));
-    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe('#1d4ed8'));
-    expect(document.documentElement.style.getPropertyValue('--color-on-primary')).toBe('#ffffff');
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--brand-primary')).toBe('#1d4ed8'));
+    expect(document.documentElement.style.getPropertyValue('--brand-on-primary')).toBe('#ffffff');
 
     fireEvent.click(screen.getByRole('button', { name: 'Đỏ son (mặc định)' }));
     saveStudioInfo();
     await waitFor(() => expect(fake.state.settings.primaryColor).toBeNull());
-    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe(''));
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--brand-primary')).toBe(''));
   });
 
   it('màu tuỳ chọn quá nhạt: hiện cảnh báo nhưng vẫn cho lưu', async () => {
@@ -949,23 +1178,45 @@ describe('cài đặt studio', () => {
     expect(screen.getByText('Chưa có logo')).toBeInTheDocument();
   });
 
-  it('tag góp ý: thêm, chặn trùng (không phân biệt hoa thường), sắp xếp, xoá rồi lưu', async () => {
+  it('tag góp ý: thêm, sắp xếp và xoá đều tự lưu, chặn tag trùng', async () => {
     const { fake } = setup({ albums: [] }, '/studio/settings');
     const draft = await screen.findByLabelText('Tag mới');
-    const form = draft.closest('form');
-    if (!form) throw new Error('không thấy form tag');
-
+    const tags = within(screen.getByRole('region', { name: 'Tag góp ý nhanh' }));
+    const add = tags.getByRole('button', { name: 'Thêm' });
+    expect(tags.queryByRole('button', { name: 'Lưu danh sách tag' })).not.toBeInTheDocument();
     fireEvent.change(draft, { target: { value: 'làm mịn da' } });
-    fireEvent.submit(form);
+    fireEvent.click(add);
     expect(await screen.findByText('Có tag bị trùng')).toBeInTheDocument();
+    expect(fake.callsTo('PUT', '/api/studio/tag-presets')).toHaveLength(0);
 
-    fireEvent.change(draft, { target: { value: 'Chỉnh sáng' } });
-    fireEvent.submit(form);
-    await screen.findByRole('button', { name: 'Xoá tag Chỉnh sáng' });
-    fireEvent.click(screen.getByRole('button', { name: 'Đưa Chỉnh sáng lên' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Xoá tag Xoá phông' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu danh sách tag' }));
-    await waitFor(() => expect(fake.state.tags).toEqual(['Làm mịn da', 'Chỉnh sáng']));
+    fireEvent.change(draft, { target: { value: 'Xoá phông' } });
+    fireEvent.click(add);
+    const remove = await tags.findByRole('button', { name: 'Xoá tag Xoá phông' });
+    expect(fake.state.tags).toEqual([...DEFAULT_TAG_PRESETS, 'Xoá phông']);
+    expect(draft).toHaveValue('');
+
+    fireEvent.click(tags.getByRole('button', { name: 'Đưa Xoá phông lên' }));
+    await waitFor(() => expect(remove).toBeEnabled());
+    expect(fake.state.tags).toEqual([...DEFAULT_TAG_PRESETS.slice(0, -1), 'Xoá phông', 'Cắt lại khung ảnh']);
+
+    fireEvent.click(remove);
+    await waitFor(() => expect(remove).not.toBeInTheDocument());
+    expect(fake.state.tags).toEqual(DEFAULT_TAG_PRESETS);
+  });
+
+  it('giữ nội dung tag mới để thử lại khi lưu thất bại', async () => {
+    const { fake } = setup({ albums: [] }, '/studio/settings');
+    const draft = await screen.findByLabelText('Tag mới');
+    const add = within(screen.getByRole('region', { name: 'Tag góp ý nhanh' })).getByRole('button', { name: 'Thêm' });
+    fake.failNext('PUT /api/studio/tag-presets', 500, 'Chưa lưu được tag');
+    fireEvent.change(draft, { target: { value: 'Xoá phông' } });
+    fireEvent.click(add);
+    expect(await screen.findByText('Chưa lưu được tag')).toBeInTheDocument();
+    expect(draft).toHaveValue('Xoá phông');
+    expect(fake.state.tags).toEqual(DEFAULT_TAG_PRESETS);
+    fireEvent.click(add);
+    expect(await screen.findByRole('button', { name: 'Xoá tag Xoá phông' })).toBeInTheDocument();
+    expect(fake.state.tags).toEqual([...DEFAULT_TAG_PRESETS, 'Xoá phông']);
   });
 });
 

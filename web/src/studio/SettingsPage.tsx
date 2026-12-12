@@ -14,56 +14,92 @@ import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
 import { DEFAULT_PRIMARY, isTooLight, onPrimaryColor, PRIMARY_PRESETS } from '../ui/brand';
-import { CheckIcon, ChevronDownIcon, PlusIcon, TrashIcon, UploadIcon, WarningIcon } from '../ui/icons';
+import { ChatIcon, CheckIcon, ChevronDownIcon, EyeIcon, FolderIcon, ImageIcon, PlusIcon, TrashIcon, UndoIcon, UploadIcon, UserIcon, WarningIcon } from '../ui/icons';
 import { StudioAlbumPackages } from './AlbumTemplates';
 import { Field } from './AuthPages';
+import { SettingsSection } from './SettingsSection';
+
+const settingsLinks = [
+  { id: 'studio-profile', label: 'Thông tin studio', Icon: UserIcon },
+  { id: 'studio-album-packages', label: 'Gói chụp', Icon: FolderIcon },
+  { id: 'studio-feedback-tags', label: 'Tag góp ý', Icon: ChatIcon },
+];
 
 export function SettingsPage() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: ({ signal }) => studioApi.settings(signal) });
   const tags = useQuery({ queryKey: tagPresetsKey, queryFn: ({ signal }) => studioApi.tagPresets(signal) });
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
-      <h1 className="text-3xl font-semibold tracking-tight">Cài đặt</h1>
-      <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
-        <h2 className="mb-4 text-lg font-semibold tracking-tight">Thông tin studio</h2>
-        {settings.data ? (
-          <div className="flex flex-col gap-6">
-            <LogoEditor logoUrl={settings.data.logoUrl} />
-            <StudioForm settings={settings.data} />
-          </div>
-        ) : (
-          <p className="text-sm text-neutral-500">Đang tải…</p>
-        )}
-      </section>
-      <StudioAlbumPackages />
-      <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
-        <h2 className="mb-1 text-lg font-semibold tracking-tight">Tag góp ý nhanh</h2>
-        <p className="mb-4 text-sm text-neutral-500">Khách bấm chọn tag khi góp ý một ảnh, đỡ phải gõ. Thứ tự ở đây là thứ tự khách thấy.</p>
-        {tags.data ? <TagEditor initial={tags.data.labels} /> : <p className="text-sm text-neutral-500">Đang tải…</p>}
-      </section>
+    <main className="mx-auto max-w-7xl px-4 py-5 sm:py-8">
+      <header className="relative isolate mb-5 overflow-hidden rounded-2xl border border-neutral-200/80 bg-linear-to-br from-surface via-surface to-primary-soft px-4 py-6 shadow-sm sm:mb-6 sm:px-8 sm:py-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-34 -right-12 -z-10 hidden size-72 rounded-full border border-primary/15 ring-16 ring-primary/5 md:block" />
+        <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">Cài đặt Studio</h1>
+        <p className="mt-2 text-sm leading-relaxed text-neutral-600">Quản lý thương hiệu, gói chụp và cách khách góp ý trên album.</p>
+        <nav aria-label="Các mục cài đặt" className="mt-5 flex flex-wrap gap-2">
+          {settingsLinks.map(({ id, label, Icon }) => (
+            <a key={id} href={`#${id}`} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-neutral-200 bg-surface px-3.5 text-xs font-medium text-neutral-700 transition hover:border-primary/40 hover:bg-primary-soft hover:text-neutral-950 sm:text-sm">
+              <Icon width={16} height={16} /> {label}
+            </a>
+          ))}
+        </nav>
+      </header>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
+        <SettingsSection id="studio-profile" title="Thông tin studio" description="Logo, thông tin liên hệ và màu nhận diện trên album của khách." icon={<UserIcon width={20} height={20} />}>
+          {settings.data ? (
+            <div className="flex flex-col gap-6">
+              <LogoEditor logoUrl={settings.data.logoUrl} />
+              <StudioForm settings={settings.data} />
+            </div>
+          ) : (
+            <SettingsStatus error={settings.error} onRetry={() => void settings.refetch()} />
+          )}
+        </SettingsSection>
+        <div className="grid min-w-0 gap-5 lg:gap-6">
+          <StudioAlbumPackages />
+          <SettingsSection id="studio-feedback-tags" title="Tag góp ý nhanh" description="Tạo các tag để khách chọn khi góp ý ảnh. Tag hiển thị theo thứ tự bên dưới." icon={<ChatIcon width={20} height={20} />}>
+            {tags.data ? <TagEditor labels={tags.data.labels} /> : <SettingsStatus error={tags.error} onRetry={() => void tags.refetch()} />}
+          </SettingsSection>
+        </div>
+      </div>
     </main>
   );
 }
 
-function StudioForm({ settings }: { settings: StudioSettings }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [form, setForm] = useState({
+function SettingsStatus({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
+  if (!error) return <p role="status" className="text-sm text-neutral-500">Đang tải…</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-red-700" role="alert">
+      <span>{errorMessage(error)}</span>
+      <button type="button" className={btn.secondary} onClick={onRetry}><UndoIcon width={16} height={16} /> Thử lại</button>
+    </div>
+  );
+}
+
+function studioFormValues(settings: StudioSettings) {
+  return {
     name: settings.name,
     phone: settings.phone ?? '',
     address: settings.address ?? '',
     website: settings.website ?? '',
     email: settings.email ?? '',
-  });
-  const [color, setColor] = useState<string | null>(settings.primaryColor);
+  };
+}
+
+function StudioForm({ settings }: { settings: StudioSettings }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const savedForm = studioFormValues(settings);
+  const [form, setForm] = useState(savedForm);
+  const [color, setColor] = useState(settings.primaryColor);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const dirty = color !== settings.primaryColor || (Object.keys(form) as (keyof typeof form)[])
+    .some((key) => form[key] !== savedForm[key]);
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const save = useMutation({
     mutationFn: studioApi.updateSettings,
     onSuccess: async (saved) => {
       qc.setQueryData(settingsKey, saved);
-      // Website được chuẩn hoá ở server (thêm https://): hiện lại đúng giá trị đã lưu.
-      setForm((f) => ({ ...f, website: saved.website ?? '' }));
+      setForm(studioFormValues(saved));
+      setColor(saved.primaryColor);
       await qc.invalidateQueries({ queryKey: meKey });
       toast('Đã lưu thông tin studio');
     },
@@ -71,40 +107,44 @@ function StudioForm({ settings }: { settings: StudioSettings }) {
   return (
     <form
       noValidate
-      className="flex flex-col gap-4"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!dirty || save.isPending) return;
         const parsed = updateStudioRequestSchema.safeParse({ ...form, primaryColor: color });
         setErrors(parsed.success ? {} : fieldErrors(parsed.error.issues));
         if (parsed.success) save.mutate(parsed.data);
       }}
     >
-      <Field label="Tên studio (khách thấy)" error={errors.name}>
-        <input className={input} value={form.name} onChange={set('name')} />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Số điện thoại liên hệ" error={errors.phone} hint="Hiện cho khách ở cuối album và khi album bị khoá.">
+      <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" disabled={save.isPending}>
+        <div className="sm:col-span-2">
+          <Field label="Tên studio (khách thấy)" error={errors.name}>
+            <input className={input} value={form.name} onChange={set('name')} />
+          </Field>
+        </div>
+        <Field label="Số điện thoại liên hệ" error={errors.phone} hint="Hiện ở cuối album và khi album bị khoá.">
           <input className={input} type="tel" value={form.phone} onChange={set('phone')} placeholder="0901 234 567" />
         </Field>
         <Field label="Email liên hệ" error={errors.email}>
           <input className={input} type="email" value={form.email} onChange={set('email')} placeholder="lienhe@studio.vn" />
         </Field>
-      </div>
-      <Field label="Địa chỉ" error={errors.address}>
-        <input className={input} value={form.address} onChange={set('address')} placeholder="12 Lê Lợi, Quận 1, TP.HCM" />
-      </Field>
-      <Field label="Website" error={errors.website} hint="Để trống mục nào thì khách không thấy mục đó.">
-        <input className={input} type="url" inputMode="url" value={form.website} onChange={set('website')} placeholder="studio.vn" />
-      </Field>
-      <ColorPicker value={color} onChange={setColor} error={errors.primaryColor} />
-      {save.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <Field label="Địa chỉ" error={errors.address}>
+          <input className={input} value={form.address} onChange={set('address')} placeholder="12 Lê Lợi, Quận 1, TP.HCM" />
+        </Field>
+        <Field label="Website" error={errors.website}>
+          <input className={input} type="url" inputMode="url" value={form.website} onChange={set('website')} placeholder="studio.vn" />
+        </Field>
+        <p className="text-xs text-neutral-500 sm:col-span-2">Mục liên hệ để trống sẽ được ẩn trên album.</p>
+        <ColorPicker value={color} onChange={setColor} error={errors.primaryColor} />
+      </fieldset>
+      {dirty && save.isError && (
+        <p role="alert" className="text-sm text-error">
           {errorMessage(save.error)}
         </p>
       )}
-      <div>
-        <button type="submit" className={btn.primary} disabled={save.isPending}>
-          <CheckIcon width={16} height={16} /> Lưu
+      <div className="flex justify-end border-t border-neutral-100 pt-4">
+        <button type="submit" className={`${btn.primary} w-full sm:w-auto`} disabled={!dirty || save.isPending}>
+          <CheckIcon width={16} height={16} /> {save.isPending ? 'Đang lưu…' : 'Lưu'}
         </button>
       </div>
     </form>
@@ -114,10 +154,10 @@ function StudioForm({ settings }: { settings: StudioSettings }) {
 function ColorPicker({ value, onChange, error }: { value: string | null; onChange: (hex: string | null) => void; error?: string | undefined }) {
   const current = value ?? DEFAULT_PRIMARY;
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium text-neutral-700">Màu chủ đạo</legend>
-      <p className="-mt-1 text-xs text-neutral-500">Dùng cho nút và điểm nhấn ở trang quản lý và trang album của khách.</p>
-      <div className="flex flex-wrap items-center gap-2">
+    <fieldset className="mt-2 min-w-0 rounded-xl border border-neutral-200 bg-neutral-50/60 px-3 pb-3 sm:col-span-2 sm:px-4 sm:pb-4">
+      <legend className="px-1 text-sm font-semibold text-neutral-800">Màu chủ đạo</legend>
+      <p className="mb-3 mt-1 text-xs leading-relaxed text-neutral-600">Dùng cho nút và điểm nhấn ở trang quản lý và album của khách.</p>
+      <div className="flex flex-wrap items-center gap-2.5">
         {PRIMARY_PRESETS.map((p) => (
           <button
             key={p.hex}
@@ -125,12 +165,14 @@ function ColorPicker({ value, onChange, error }: { value: string | null; onChang
             aria-label={p.name}
             aria-pressed={current === p.hex}
             title={p.name}
-            className={`h-8 w-8 rounded-full ring-offset-2 transition ${current === p.hex ? 'ring-2 ring-neutral-900' : 'hover:scale-110'}`}
-            style={{ backgroundColor: p.hex }}
+            className={`grid size-9 place-items-center rounded-full ring-offset-2 transition ${current === p.hex ? 'ring-2 ring-neutral-900' : 'hover:scale-105'}`}
+            style={{ backgroundColor: p.hex, color: onPrimaryColor(p.hex) }}
             onClick={() => onChange(p.hex === DEFAULT_PRIMARY ? null : p.hex)}
-          />
+          >
+            {current === p.hex && <CheckIcon width={16} height={16} />}
+          </button>
         ))}
-        <label className="flex items-center gap-2 rounded-field bg-neutral-100 py-1 pl-1 pr-3 text-sm text-neutral-700">
+        <label className="flex items-center gap-2 rounded-full border border-neutral-200 bg-surface py-1 pl-1 pr-3 text-sm text-neutral-700">
           <input
             type="color"
             aria-label="Màu tuỳ chọn"
@@ -142,19 +184,19 @@ function ColorPicker({ value, onChange, error }: { value: string | null; onChang
         </label>
       </div>
       {isTooLight(current) && (
-        <p role="status" className="flex items-center gap-1.5 text-xs text-amber-700">
+        <p role="status" className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
           <WarningIcon width={14} height={14} /> Màu này khá nhạt, nút và chữ trên nền trắng sẽ khó nhìn.
         </p>
       )}
-      {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="flex items-center gap-3 rounded-panel bg-neutral-50 p-3 text-sm text-neutral-500">
-        Xem trước:
-        <span
-          className="inline-flex items-center rounded-button px-4 py-1.5 font-semibold"
-          style={{ backgroundColor: current, color: onPrimaryColor(current) }}
-        >
-          Chốt danh sách
-        </span>
+      {error && <p className="mt-3 text-xs text-error">{error}</p>}
+      <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200 bg-surface">
+        <div aria-hidden="true" className="h-1" style={{ backgroundColor: current }} />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 text-sm">
+          <span className="inline-flex items-center gap-2 font-medium text-neutral-600"><EyeIcon width={16} height={16} /> Xem trước trên album</span>
+          <span className="inline-flex items-center rounded-button px-3.5 py-2 text-xs font-semibold" style={{ backgroundColor: current, color: onPrimaryColor(current) }}>
+            Chốt danh sách
+          </span>
+        </div>
       </div>
     </fieldset>
   );
@@ -191,13 +233,17 @@ function LogoEditor({ logoUrl }: { logoUrl: string | null }) {
   });
   const busy = upload.isPending || remove.isPending;
   return (
-    <div className="flex items-center gap-4">
-      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-photo bg-neutral-100 ring-1 ring-neutral-900/5">
-        {logoUrl ? <img src={logoUrl} alt="Logo studio" className="h-full w-full object-contain" /> : <span className="text-xs text-neutral-400">Chưa có logo</span>}
+    <div className="flex items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50/60 p-3 sm:items-center sm:gap-4 sm:p-4">
+      <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-surface text-neutral-500 sm:size-20">
+        {logoUrl ? <img src={logoUrl} alt="Logo studio" className="h-full w-full object-contain" /> : <ImageIcon width={26} height={26} />}
       </div>
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div>
+          <p className="text-sm font-semibold text-neutral-900">{logoUrl ? 'Logo studio' : 'Chưa có logo'}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">PNG, JPG hoặc WebP, tối đa 2 MB. Nên dùng ảnh vuông hoặc nền trong suốt.</p>
+        </div>
         <div className="flex flex-wrap gap-2">
-          <label className={`${btn.secondary} ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          <label className={`${btn.secondary} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-rose-500 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
             <UploadIcon width={16} height={16} /> {upload.isPending ? 'Đang tải lên…' : logoUrl ? 'Đổi logo' : 'Tải logo lên'}
             <input
               type="file"
@@ -221,9 +267,8 @@ function LogoEditor({ logoUrl }: { logoUrl: string | null }) {
             </button>
           )}
         </div>
-        <p className="text-xs text-neutral-500">PNG, JPG hoặc WebP, tối đa 2MB. Nên dùng ảnh vuông hoặc nền trong suốt.</p>
         {error && (
-          <p role="alert" className="text-xs text-red-600">
+          <p role="alert" className="text-xs text-error">
             {error}
           </p>
         )}
@@ -232,87 +277,93 @@ function LogoEditor({ logoUrl }: { logoUrl: string | null }) {
   );
 }
 
-function TagEditor({ initial }: { initial: string[] }) {
+function TagEditor({ labels }: { labels: string[] }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [labels, setLabels] = useState(initial);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: studioApi.saveTagPresets,
-    onSuccess: (saved) => {
+    mutationFn: ({ next }: { next: string[]; adding: boolean }) => studioApi.saveTagPresets(next),
+    onSuccess: (saved, { adding }) => {
       qc.setQueryData(tagPresetsKey, saved);
-      setLabels(saved.labels);
+      if (adding) setDraft('');
       toast('Đã lưu tag');
     },
     onError: (err) => setError(errorMessage(err)),
   });
-  const move = (i: number, delta: number) =>
-    setLabels((list) => {
-      const next = [...list];
-      const [item] = next.splice(i, 1);
-      if (item !== undefined) next.splice(i + delta, 0, item);
-      return next;
-    });
-  const dirty = labels.join('\n') !== initial.join('\n');
+  const busy = save.isPending;
+  const limitReached = labels.length >= TAG_PRESETS_MAX;
+  const tagAction = 'grid size-9 shrink-0 place-items-center rounded-lg text-neutral-600 transition hover:bg-neutral-200/70 disabled:opacity-35 disabled:hover:bg-transparent';
+
+  function persist(next: string[], adding = false) {
+    if (busy) return;
+    const parsed = tagPresetsSchema.safeParse({ labels: next });
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Tag không hợp lệ');
+    setError(null);
+    save.mutate({ next: parsed.data.labels, adding });
+  }
+
+  function move(i: number, delta: number) {
+    const next = [...labels];
+    const [item] = next.splice(i, 1);
+    if (item === undefined) return;
+    next.splice(i + delta, 0, item);
+    persist(next);
+  }
 
   return (
-    <div className="flex flex-col gap-3">
-      <ul className="flex flex-col gap-1">
+    <div className="flex flex-col gap-4">
+      <ul className="grid gap-2">
         {labels.map((label, i) => (
-          <li key={label} className="flex items-center gap-1 rounded-panel bg-neutral-50 py-1 pl-4 pr-1 text-sm">
-            <span className="flex-1 font-medium">{label}</span>
-            <button type="button" className={btn.ghost} aria-label={`Đưa ${label} lên`} disabled={i === 0} onClick={() => move(i, -1)}>
+          <li key={label} className="flex items-center gap-1 rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-1 pl-3 text-sm">
+            <span className="min-w-0 flex-1 py-1.5 font-medium break-words text-neutral-800">{label}</span>
+            <button type="button" className={tagAction} aria-label={`Đưa ${label} lên`} title="Đưa lên" disabled={busy || i === 0} onClick={() => move(i, -1)}>
               <ChevronDownIcon width={16} height={16} className="rotate-180" />
             </button>
             <button
               type="button"
-              className={btn.ghost}
+              className={tagAction}
               aria-label={`Đưa ${label} xuống`}
-              disabled={i === labels.length - 1}
+              title="Đưa xuống"
+              disabled={busy || i === labels.length - 1}
               onClick={() => move(i, 1)}
             >
               <ChevronDownIcon width={16} height={16} />
             </button>
-            <button type="button" className={`${btn.ghost} text-red-600`} aria-label={`Xoá tag ${label}`} onClick={() => setLabels(labels.filter((l) => l !== label))}>
-              <TrashIcon width={16} height={16} /> Xoá
+            <button type="button" className={`${tagAction} hover:bg-red-50 hover:text-red-700`} aria-label={`Xoá tag ${label}`} title="Xoá tag" disabled={busy} onClick={() => persist(labels.filter((l) => l !== label))}>
+              <TrashIcon width={16} height={16} />
             </button>
           </li>
         ))}
-        {labels.length === 0 && <li className="text-sm text-neutral-500">Chưa có tag nào.</li>}
+        {labels.length === 0 && <li className="rounded-xl border border-dashed border-neutral-200 px-3 py-4 text-center text-sm text-neutral-500">Chưa có tag nào.</li>}
       </ul>
       <form
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          const parsed = tagPresetsSchema.safeParse({ labels: [...labels, draft] });
-          if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Tag không hợp lệ');
-          setError(null);
-          setLabels(parsed.data.labels);
-          setDraft('');
+          if (!limitReached && draft.trim()) persist([...labels, draft], true);
         }}
       >
         <input
-          className={`${input} py-2`}
-          placeholder="Ví dụ: Làm mịn da"
+          className={`${input} min-w-0`}
+          placeholder="Nhập tag mới"
           aria-label="Tag mới"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          disabled={labels.length >= TAG_PRESETS_MAX}
+          disabled={busy || limitReached}
         />
-        <button type="submit" className={btn.secondary} disabled={!draft.trim()}>
+        <button type="submit" className={`${btn.secondary} shrink-0`} disabled={busy || limitReached || !draft.trim()}>
           <PlusIcon width={16} height={16} /> Thêm
         </button>
       </form>
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-error">
           {error}
         </p>
       )}
-      <div>
-        <button type="button" className={btn.primary} disabled={!dirty || save.isPending} onClick={() => save.mutate(labels)}>
-          <CheckIcon width={16} height={16} /> Lưu danh sách tag
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
+        <span className="text-xs tabular-nums text-neutral-600">{labels.length}/{TAG_PRESETS_MAX} tag</span>
+        {busy && <span role="status" className="text-xs text-neutral-600">Đang lưu…</span>}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
+import { DEFAULT_TAG_PRESETS } from '@trap-anh/shared';
 import type { PublicAlbum } from '@trap-anh/shared';
 import { createSentAlbum, createTestApp, guest, registerStudio, type SentAlbum, type TestApp } from '../app.js';
 
@@ -41,7 +42,7 @@ describe('mở album bằng link', () => {
     });
     expect(view.photos).toHaveLength(2);
     expect(view.photos[0]).toMatchObject({ fileName: 'IMG_0001.png', pickedBy: [], commentCount: 0 });
-    expect(view.tagPresets).toEqual([]);
+    expect(view.tagPresets).toEqual(DEFAULT_TAG_PRESETS);
   });
 
   it('không lộ thông tin nội bộ: mã album, PIN hash, token, id studio', async () => {

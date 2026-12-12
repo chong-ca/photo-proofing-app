@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import { albumSummarySchema, DEFAULT_COVER_POSITION, selectAlbumCoverSchema } from '@trap-anh/shared';
-import type { AlbumDetail, AlbumStatus, Comment, SessionUser, StudioPhoto, StudioSettings } from '@trap-anh/shared';
+import { albumSummarySchema, DEFAULT_COVER_POSITION, DEFAULT_TAG_PRESETS, selectAlbumCoverSchema } from '@trap-anh/shared';
+import type { AlbumDetail, AlbumStatus, AlbumTemplate, Comment, SessionUser, StudioPhoto, StudioSettings } from '@trap-anh/shared';
 
 /** Server studio giả trong bộ nhớ: cùng URL và mã lỗi với API thật cho các màn hình studio. */
 export const PASSWORD = 'mat-khau-dung';
@@ -32,6 +32,8 @@ export function album(id: string, over: Partial<AlbumDetail> = {}): AlbumDetail 
     title: `Album ${id}`,
     status: 'DRAFT',
     quota: null,
+    gatePhotoCount: 0,
+    tablePhotoCount: 0,
     selectionDeadline: null,
     storageExpiresAt: null,
     storageCleanup: null,
@@ -62,7 +64,7 @@ const NEXT: Partial<Record<string, { from: AlbumStatus[]; to: AlbumStatus }>> = 
   deliver: { from: ['EDITING'], to: 'DELIVERED' },
 };
 
-export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDetail[]; comments?: Comment[] } = {}) {
+export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDetail[]; comments?: Comment[]; packages?: AlbumTemplate[] } = {}) {
   const user: SessionUser = {
     id: 'u1',
     email: 'owner@studio.vn',
@@ -85,7 +87,7 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
     settings,
     nextCode: '261205-001',
     logoUploads: new Map<string, string>(),
-    tags: ['Làm mịn da', 'Xoá phông'],
+    tags: Array.from<string>(DEFAULT_TAG_PRESETS),
     nextError: new Map<string, { status: number; message: string }>(),
   };
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -149,16 +151,32 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       if (method === 'PUT') state.tags = body.labels as string[];
       return json({ labels: state.tags });
     }
+    if (path === '/api/studio/album-templates' && method === 'GET') return json(opts.packages ?? []);
 
-    if (path === '/api/albums/next-code' && method === 'GET') return json({ code: state.nextCode });
+    if (path === '/api/albums/next-code' && method === 'GET') {
+      const latest = [...state.albums.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
+      return json({ code: state.nextCode, defaults: latest && {
+        quota: latest.quota,
+        selectionDeadline: latest.selectionDeadline,
+        storageExpiresAt: latest.storageExpiresAt,
+        allowDownload: latest.allowDownload,
+        createdAt: latest.createdAt,
+      } });
+    }
     if (path === '/api/albums' && method === 'GET') return json([...state.albums.values()].map(summary));
     if (path === '/api/albums' && method === 'POST') {
       if ([...state.albums.values()].some((a) => a.code === body.code)) return fail(409, 'Mã album đã tồn tại trong studio');
       const id = `new-${state.albums.size + 1}`;
+      const template = opts.packages?.find((entry) => entry.id === body.albumTemplateId);
       const created = album(id, {
         code: String(body.code),
         title: String(body.title),
+        createdAt: new Date().toISOString(),
+        allowDownload: body.allowDownload !== false,
         quota: (body.quota as number | null) ?? null,
+        gatePhotoCount: (body.gatePhotoCount as number | undefined) ?? template?.gatePhotoCount ?? 0,
+        tablePhotoCount: (body.tablePhotoCount as number | undefined) ?? template?.tablePhotoCount ?? 0,
+        albumPackage: template ? { id: template.id, name: template.name, color: template.color, quota: template.quota, customized: body.quota !== template.quota } : null,
         hasPin: Boolean(body.pin),
         pin: (body.pin as string | null | undefined) ?? null,
         selectionDeadline: (body.selectionDeadline as string | null | undefined) ?? null,
@@ -185,9 +203,14 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
     }
     if (rest === '' && method === 'PATCH') {
       if ('coverPhotoId' in body) a.coverPhotoId = body.coverPhotoId as string | null;
-      for (const k of ['code', 'title', 'quota', 'allowDownload', 'selectionDeadline', 'storageExpiresAt'] as const) {
+      for (const k of ['code', 'title', 'quota', 'gatePhotoCount', 'tablePhotoCount', 'allowDownload', 'selectionDeadline', 'storageExpiresAt'] as const) {
         if (k in body) (a as Record<string, unknown>)[k] = body[k];
       }
+      if ('albumTemplateId' in body) {
+        const template = opts.packages?.find((entry) => entry.id === body.albumTemplateId);
+        a.albumPackage = template ? { id: template.id, name: template.name, color: template.color, quota: template.quota, customized: false } : null;
+      }
+      if (a.albumPackage) a.albumPackage.customized = a.quota !== a.albumPackage.quota;
       if ('pin' in body) {
         a.hasPin = body.pin !== null;
         a.pin = (body.pin as string | null) ?? null;

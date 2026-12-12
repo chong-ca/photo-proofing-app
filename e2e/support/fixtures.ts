@@ -121,6 +121,8 @@ export async function openAsGuest(page: Page, album: CreatedAlbum, name?: string
   }
   await page.goto(`/a/${album.publicToken}`);
   await expect(page.getByRole('heading', { name: album.title, exact: true })).toBeVisible();
+  const reminder = page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' });
+  if (await reminder.isVisible()) await reminder.getByRole('button', { name: 'Đã hiểu' }).click();
 }
 
 export const pickButton = (page: Page, fileName: string) =>

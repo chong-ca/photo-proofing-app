@@ -1,13 +1,19 @@
+import type { PrintMark } from '@trap-anh/shared';
 import { ChatIcon, HeartIcon } from '../icons';
 
 /** Nhãn trên ô ảnh trong lưới, dùng chung cho trang khách và trang studio. */
 
-export function EditedBadge() {
+export function EditedBadge({ inline = false }: { inline?: boolean }) {
   return (
-    <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-sm bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm backdrop-blur">
+    <span className={`pointer-events-none rounded-sm bg-surface/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm backdrop-blur ${inline ? '' : 'absolute left-2.5 top-2.5'}`}>
       Đã sửa
     </span>
   );
+}
+
+export function PrintBadge({ kind, label, id }: { kind: PrintMark['kind']; label: string; id?: string }) {
+  const tone = kind === 'gate' ? 'bg-amber-100 text-amber-950' : 'bg-sky-100 text-sky-950';
+  return <span id={id} className={`w-fit whitespace-nowrap rounded-sm px-1.5 py-0.5 text-[11px] font-semibold shadow-sm ${tone}`}>{label}</span>;
 }
 
 interface TileFooterProps {

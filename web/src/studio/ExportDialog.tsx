@@ -4,7 +4,10 @@ import type { AlbumDetail, Comment } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { useToast } from '../ui/toast';
-import { buildExportRows, downloadText, lightroomFilter, plainList, toCsv } from './export';
+import { printOptions } from '../album/print-photos';
+import { buildExportRows, downloadText, lightroomFilter, plainList, toCsv, type ExportScope } from './export';
+
+const EXPORT_SUFFIX: Record<ExportScope, string> = { picked: '', all: '', gate: '-anh-cong', table: '-anh-de-ban' };
 
 interface ExportDialogProps {
   open: boolean;
@@ -16,10 +19,17 @@ interface ExportDialogProps {
 export function ExportDialog({ open, album, comments, onClose }: ExportDialogProps) {
   const toast = useToast();
   const [withExtension, setWithExtension] = useState(false);
-  const [scope, setScope] = useState<'picked' | 'all'>('picked');
+  const [scope, setScope] = useState<ExportScope>('picked');
   const rows = buildExportRows(album, comments, scope);
   const filter = lightroomFilter(rows, withExtension);
-  const base = album.code.replace(/[^\p{L}\p{N}_-]+/gu, '-');
+  const base = album.code.replace(/[^\p{L}\p{N}_-]+/gu, '-') + EXPORT_SUFFIX[scope];
+  const scopes: { value: ExportScope; label: string; count: number }[] = [
+    { value: 'picked', label: 'Ảnh khách đã chọn', count: album.pickedCount },
+    { value: 'all', label: 'Tất cả', count: album.photoCount },
+    ...printOptions.map(({ kind, label, flag }) => ({
+      value: kind, label, count: album.photos.filter((photo) => photo[flag]).length,
+    })),
+  ];
 
   const copy = async (text: string, what: string) => {
     try {
@@ -33,20 +43,19 @@ export function ExportDialog({ open, album, comments, onClose }: ExportDialogPro
   return (
     <Dialog open={open} title="Xuất danh sách ảnh" onClose={onClose}>
       <div className="flex flex-col gap-3 text-sm">
-        <div className="flex flex-wrap gap-4">
-          <label className="flex items-center gap-2">
-            <input className="h-4 w-4 accent-neutral-900" type="radio" checked={scope === 'picked'} onChange={() => setScope('picked')} />
-            Ảnh khách đã chọn ({album.pickedCount})
-          </label>
-          <label className="flex items-center gap-2">
-            <input className="h-4 w-4 accent-neutral-900" type="radio" checked={scope === 'all'} onChange={() => setScope('all')} />
-            Tất cả ({album.photoCount})
-          </label>
-          <label className="flex items-center gap-2">
-            <input className="h-4 w-4 accent-neutral-900" type="checkbox" checked={withExtension} onChange={(e) => setWithExtension(e.target.checked)} />
-            Kèm đuôi file
-          </label>
-        </div>
+        <fieldset className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          <legend className="sr-only">Danh sách cần xuất</legend>
+          {scopes.map(({ value, label, count }) => (
+            <label key={value} className="flex items-center gap-2">
+              <input className="size-4 accent-neutral-900" type="radio" name="export-scope" value={value} checked={scope === value} onChange={() => setScope(value)} />
+              {label} ({count})
+            </label>
+          ))}
+        </fieldset>
+        <label className="flex items-center gap-2">
+          <input className="size-4 accent-neutral-900" type="checkbox" checked={withExtension} onChange={(e) => setWithExtension(e.target.checked)} />
+          Kèm đuôi file
+        </label>
 
         <div>
           <p className="mb-1 font-medium text-neutral-800">Chuỗi lọc cho Lightroom / Capture One</p>

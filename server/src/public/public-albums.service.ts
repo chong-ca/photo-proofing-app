@@ -7,8 +7,8 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { Chooser as ChooserDto, PublicAlbum } from '@trap-anh/shared';
-import type { Chooser } from '../generated/prisma/client.js';
+import type { Chooser as ChooserDto, PrintMark, PrintSelection, PublicAlbum } from '@trap-anh/shared';
+import type { Album, Chooser, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -62,6 +62,7 @@ export class PublicAlbumsService {
       studio: await toStudioProfile(this.storage, album.studio),
       status: album.status,
       quota: viewOnly ? null : album.quota,
+      ...(!viewOnly ? { gatePhotoCount: album.gatePhotoCount, tablePhotoCount: album.tablePhotoCount } : {}),
       ...(chooser && extraRequests[0] ? { extraPhotoRequest: toExtraPhotoRequest(extraRequests[0]) } : {}),
       selectionDeadline: viewOnly ? null : album.selectionDeadline?.toISOString() ?? null,
       storageExpiresAt: album.storageExpiresAt?.toISOString() ?? null,
@@ -84,6 +85,7 @@ export class PublicAlbumsService {
           kind: p.kind,
           ...(await photoUrls(this.storage, album.id, p)),
           pickedBy: viewOnly ? [] : p.picks.map((x) => x.chooserId),
+          ...(!viewOnly ? { gatePrint: p.gatePrint, tablePrint: p.tablePrint } : {}),
           commentCount: viewOnly ? 0 : p._count.comments,
           edited:
             delivered && p.pairedBy
@@ -174,8 +176,27 @@ export class PublicAlbumsService {
     });
   }
 
+  async markPrint(ctx: PublicContext, photoId: string, { kind, selected }: PrintMark, now: Date): Promise<void> {
+    this.access.requireChooser(ctx);
+    await this.prisma.$transaction(async (tx) => {
+      const album = await lockSelectionAlbum(tx, ctx.album.id);
+      assertSelectionOpen(album, now);
+      const field = kind === 'gate' ? 'gatePrint' : 'tablePrint';
+      const limit = kind === 'gate' ? album.gatePhotoCount : album.tablePhotoCount;
+      const where = { albumId: album.id, kind: 'ORIGINAL' } as const;
+      const photo = await tx.photo.findFirst({ where: { ...where, id: photoId }, select: { gatePrint: true, tablePrint: true } });
+      if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
+      if (photo[field] === selected) return;
+      if (selected && await tx.photo.count({ where: { ...where, [field]: true } }) >= limit) {
+        throw new UnprocessableEntityException(`Chỉ được chọn tối đa ${limit} ${kind === 'gate' ? 'ảnh cổng' : 'ảnh để bàn'}.`);
+      }
+      const updated = await tx.photo.updateMany({ where: { ...where, id: photoId }, data: { [field]: selected } });
+      if (updated.count === 0) throw new NotFoundException('Không tìm thấy ảnh');
+    });
+  }
+
   /** Chốt cho cả album. Gọi lại khi đã chốt thì trả kết quả cũ (idempotent). */
-  async submit(ctx: PublicContext, now: Date): Promise<{ submittedAt: string; pickedCount: number }> {
+  async submit(ctx: PublicContext, now: Date, printSelection?: PrintSelection): Promise<{ submittedAt: string; pickedCount: number }> {
     this.access.requireChooser(ctx);
     return this.prisma.$transaction(async (tx) => {
       const album = await lockSelectionAlbum(tx, ctx.album.id);
@@ -186,11 +207,18 @@ export class PublicAlbumsService {
         return { submittedAt: (row.submittedAt ?? now).toISOString(), pickedCount: count };
       }
       assertSelectionOpen(album, now);
-      if (count === 0) throw new UnprocessableEntityException('Chưa chọn ảnh nào để chốt');
       if (album.quota !== null && count > album.quota) {
         throw new UnprocessableEntityException(
           `Đã chọn ${count} ảnh, gói ${album.quota} ảnh. Bỏ bớt ${count - album.quota} ảnh để chốt.`,
         );
+      }
+      if (printSelection) await savePrintSelection(tx, album, printSelection);
+      const printPhotos = { albumId: album.id, kind: 'ORIGINAL' } as const;
+      const gateCount = await tx.photo.count({ where: { ...printPhotos, gatePrint: true } });
+      const tableCount = await tx.photo.count({ where: { ...printPhotos, tablePrint: true } });
+      assertPrintLimits(album, gateCount, tableCount);
+      if (count === 0 && gateCount === 0 && tableCount === 0) {
+        throw new UnprocessableEntityException('Chưa chọn ảnh nào để chốt');
       }
 
       await tx.album.update({
@@ -219,6 +247,37 @@ export class PublicAlbumsService {
       }
     }
     throw new ConflictException('Tên này đã có nhiều người dùng, vui lòng chọn tên khác');
+  }
+}
+
+async function savePrintSelection(
+  tx: Prisma.TransactionClient,
+  album: Pick<Album, 'id' | 'gatePhotoCount' | 'tablePhotoCount'>,
+  { gatePhotoIds, tablePhotoIds }: PrintSelection,
+) {
+  assertPrintLimits(album, gatePhotoIds.length, tablePhotoIds.length);
+  await tx.photo.updateMany({
+    where: { albumId: album.id, OR: [{ gatePrint: true }, { tablePrint: true }] },
+    data: { gatePrint: false, tablePrint: false },
+  });
+  for (const [ids, data] of [[gatePhotoIds, { gatePrint: true }], [tablePhotoIds, { tablePrint: true }]] as const) {
+    if (ids.length === 0) continue;
+    const updated = await tx.photo.updateMany({
+      where: { albumId: album.id, kind: 'ORIGINAL', id: { in: ids } },
+      data,
+    });
+    if (updated.count !== ids.length) {
+      throw new UnprocessableEntityException('Ảnh in phải thuộc album này.');
+    }
+  }
+}
+
+function assertPrintLimits(album: Pick<Album, 'gatePhotoCount' | 'tablePhotoCount'>, gateCount: number, tableCount: number) {
+  if (gateCount > album.gatePhotoCount) {
+    throw new UnprocessableEntityException(`Chỉ được chọn tối đa ${album.gatePhotoCount} ảnh cổng.`);
+  }
+  if (tableCount > album.tablePhotoCount) {
+    throw new UnprocessableEntityException(`Chỉ được chọn tối đa ${album.tablePhotoCount} ảnh để bàn.`);
   }
 }
 

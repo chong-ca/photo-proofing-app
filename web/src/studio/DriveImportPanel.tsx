@@ -9,7 +9,7 @@ import { showAlbumFolders } from '../album-folders';
 
 const importKey = (albumId: string) => ['drive-import', albumId];
 const importPath = (albumId: string) => `/api/albums/${albumId}/drive-imports`;
-const panelClass = 'flex flex-col gap-3 rounded-panel bg-white p-4 ring-1 ring-neutral-900/5';
+const panelClass = 'flex flex-col gap-3 rounded-panel bg-surface p-4 ring-1 ring-neutral-900/5';
 
 export function useDriveImportStatus(albumId: string, active: boolean) {
   return useQuery({
@@ -157,7 +157,7 @@ export function DriveImportPanel({ album, folderId, status }: DriveImportPanelPr
           )}
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-red-600">{errorMessage(error)}</p>}
+      {error && <p role="alert" className="text-sm text-error">{errorMessage(error)}</p>}
       {running && status.isRefetchError && <p role="status" className="text-sm text-neutral-600">Đang kết nối lại để lấy tiến độ…</p>}
     </section>
   );

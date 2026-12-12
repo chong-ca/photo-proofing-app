@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { DRAWING_STROKES_MAX, type Comment, type PublicAlbum } from '@trap-anh/shared';
+import { DRAWING_STROKES_MAX, type Comment, type PrintMark, type PublicAlbum } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { useEscapeLayer } from '../ui/escape-stack';
@@ -13,6 +13,7 @@ import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/V
 import { useToast } from '../ui/toast';
 import { CommentPanel, type DraftDrawing } from './CommentPanel';
 import { DrawingLayer } from './DrawingLayer';
+import { albumPrintOptions } from './print-photos';
 
 interface LightboxProps {
   token: string;
@@ -23,6 +24,8 @@ interface LightboxProps {
   onNavigate: (photoId: string) => void;
   onClose: () => void;
   onTogglePick: (photoId: string) => void;
+  onMarkPrint: (photoId: string, mark: PrintMark) => void;
+  printing: boolean;
   onNeedName: () => void;
 }
 
@@ -30,7 +33,7 @@ const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 const EMPTY_DRAFT: DraftDrawing = { active: false, strokes: [] };
 
-export function Lightbox({ token, album, order, photoId, focusCommentId = null, onNavigate, onClose, onTogglePick, onNeedName }: LightboxProps) {
+export function Lightbox({ token, album, order, photoId, focusCommentId = null, onNavigate, onClose, onTogglePick, onMarkPrint, printing, onNeedName }: LightboxProps) {
   const toast = useToast();
   const [activePhotoId, setActivePhotoId] = useState(photoId);
   const [draft, setDraft] = useState<DraftDrawing>(EMPTY_DRAFT);
@@ -72,6 +75,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === ' ' && e.target && isControl(e.target)) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (e.key === 'ArrowLeft' && prevId) onNavigate(prevId);
       else if (e.key === 'ArrowRight' && nextId) onNavigate(nextId);
@@ -110,6 +114,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
   });
 
   if (!photo) return null;
+  const printOptions = albumPrintOptions(album).filter((option) => album.selectionOpen || photo[option.flag]);
 
   const canLikeByGesture = album.selectionOpen && !draft.active && !photo.edited;
   // Như Instagram: chạm đúp chỉ thả tim, không bỏ tim. Muốn bỏ thì bấm nút tim.
@@ -158,7 +163,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
       ref={viewerRef}
       role="dialog"
       aria-label={`Ảnh ${photo.fileName}`}
-      className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-neutral-950 text-white md:flex-row`}
+      className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-[#0a0a0a] text-white md:flex-row`}
     >
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={zoomable ? zoom : undefined} />
@@ -211,6 +216,22 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
           )}
         </div>
 
+        {printOptions.length > 0 && (
+          <div role="group" aria-label="Chọn ảnh in" className="flex flex-wrap justify-center gap-2 px-2 py-1.5 text-xs">
+            {printOptions.map((option) => {
+              const selected = Boolean(photo[option.flag]);
+              if (!album.selectionOpen) return <span key={option.kind} className="rounded-full bg-white/15 px-3 py-1.5">{option.label}</span>;
+              return (
+                <button key={option.kind} type="button" aria-label={option.label} aria-pressed={selected}
+                  disabled={printing || (!selected && option.count >= option.maximum)}
+                  onClick={() => onMarkPrint(photo.id, { kind: option.kind, selected: !selected })}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 font-medium disabled:opacity-50 ${selected ? 'bg-primary-fill text-on-primary-fill' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                  {option.label} <span className="tabular-nums">{option.count}/{option.maximum}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <ViewerActionBar>
           {album.selectionOpen && (
             <button
@@ -244,7 +265,7 @@ export function Lightbox({ token, album, order, photoId, focusCommentId = null, 
               aria-label={draft.active ? 'Xong vẽ' : 'Vẽ lên ảnh'}
               title={draft.active ? 'Xong vẽ' : 'Vẽ khoanh vùng lên ảnh'}
               onClick={toggleDrawing}
-              className={`${barIcon} ${draft.active ? 'bg-rose-500 text-white' : 'text-white hover:bg-white/10'}`}
+              className={`${barIcon} ${draft.active ? 'bg-primary-fill text-on-primary-fill' : 'text-white hover:bg-white/10'}`}
             >
               <PencilIcon width={26} height={26} />
             </button>

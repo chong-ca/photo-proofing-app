@@ -54,7 +54,7 @@ export function StudioNotifications() {
       >
         <BellIcon width={22} height={22} />
         {unread > 0 && (
-          <span aria-hidden="true" className="absolute top-0.5 right-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white ring-2 ring-white">
+          <span aria-hidden="true" className="absolute top-0.5 right-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white ring-2 ring-surface">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -62,7 +62,7 @@ export function StudioNotifications() {
       <dialog
         {...menu.dialog}
         aria-labelledby={titleId}
-        className="fixed inset-auto top-[calc(env(safe-area-inset-top)+4rem)] right-[max(0.75rem,env(safe-area-inset-right),calc((100vw-80rem)/2+1rem))] m-0 max-h-[min(36rem,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-5rem))] w-[calc(100%-1.5rem-env(safe-area-inset-left)-env(safe-area-inset-right))] max-w-96 overflow-hidden rounded-panel border border-neutral-200 bg-white text-neutral-900 shadow-xl backdrop:bg-neutral-950/10 open:flex open:flex-col sm:right-[calc(3.25rem+max(calc(1rem+env(safe-area-inset-right)),calc((100vw-80rem)/2+1rem)))]"
+        className="fixed inset-auto top-[calc(env(safe-area-inset-top)+4rem)] right-[max(0.75rem,env(safe-area-inset-right),calc((100vw-80rem)/2+1rem))] m-0 max-h-[min(36rem,calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-5rem))] w-[calc(100%-1.5rem-env(safe-area-inset-left)-env(safe-area-inset-right))] max-w-96 overflow-hidden rounded-panel border border-neutral-200 bg-surface text-neutral-900 shadow-xl backdrop:bg-[#0a0a0a]/10 open:flex open:flex-col sm:right-[calc(3.25rem+max(calc(1rem+env(safe-area-inset-right)),calc((100vw-80rem)/2+1rem)))]"
       >
         <div className="shrink-0 border-b border-neutral-100 px-4 pt-2 pb-2">
           <div className="flex items-center justify-between gap-2">
@@ -162,7 +162,7 @@ function notificationPath(item: StudioNotification): string {
 function notificationText(item: StudioNotification): string {
   switch (item.kind) {
     case 'EXTRA_PHOTOS': return `Khách yêu cầu thêm ${item.pickedCount} ảnh`;
-    case 'SUBMITTED': return `Khách đã chốt ${item.pickedCount} ảnh`;
+    case 'SUBMITTED': return item.pickedCount > 0 ? `Khách đã chốt ${item.pickedCount} ảnh` : 'Khách đã chốt ảnh in';
     case 'COMMENT': return item.fileName ? `Góp ý mới nhất ở ${item.fileName}` : 'Khách đã góp ý trong album';
     case 'STORAGE': return `${STORAGE_CLEANUP_LABEL.scheduled} từ ${formatDateTime(item.eligibleAt)}`;
   }

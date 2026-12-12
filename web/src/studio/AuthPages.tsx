@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ThemeToggle } from '../ui/Theme';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { loginRequestSchema, PASSWORD_MIN, registerRequestSchema, type SessionUser } from '@trap-anh/shared';
@@ -50,7 +51,7 @@ export function LoginPage() {
           />
         </Field>
         {login.isError && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-error">
             {errorMessage(login.error)}
           </p>
         )}
@@ -91,7 +92,7 @@ export function RegisterPage() {
           <input className={input} type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
         </Field>
         {register.isError && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-error">
             {errorMessage(register.error)}
           </p>
         )}
@@ -106,7 +107,8 @@ export function RegisterPage() {
 export function AuthShell({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-neutral-50 p-4">
-      <div className="flex w-full max-w-sm flex-col gap-6 rounded-panel bg-white p-8 shadow-xl shadow-neutral-900/5">
+      <ThemeToggle corner />
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-panel bg-surface p-8 shadow-xl shadow-neutral-900/5">
         <div className="text-center">
           <Link to="/" className="mx-auto mb-4 flex w-fit items-center gap-2 rounded-button font-semibold text-neutral-800">
             <img src={PRODUCT_MARK_URL} width={36} height={36} alt="" />
@@ -127,7 +129,7 @@ export function Field({ label, error, children, hint }: { label: string; error?:
       {label}
       {children}
       {hint && !error && <span className="text-xs font-normal text-neutral-500">{hint}</span>}
-      {error && <span className="text-xs font-normal text-red-600">{error}</span>}
+      {error && <span className="text-xs font-normal text-error">{error}</span>}
     </label>
   );
 }

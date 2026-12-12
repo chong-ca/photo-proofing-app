@@ -5,6 +5,7 @@ import {
   publicAlbumSchema,
   submitResponseSchema,
   type CreateCommentRequest,
+  type PrintMark,
 } from '@trap-anh/shared';
 import { api } from './http';
 
@@ -22,8 +23,9 @@ export const publicApi = {
     api(`${base(token)}/choosers/me`, { method: 'PATCH', body: { displayName }, schema: chooserSchema }),
   pick: (token: string, photoId: string) => api(`${base(token)}/picks/${photoId}`, { method: 'PUT' }),
   unpick: (token: string, photoId: string) => api(`${base(token)}/picks/${photoId}`, { method: 'DELETE' }),
-  submit: (token: string) =>
-    api(`${base(token)}/submit`, { method: 'POST', schema: submitResponseSchema }),
+  markPrint: (token: string, photoId: string, mark: PrintMark) =>
+    api(`${base(token)}/photos/${photoId}/print-pick`, { method: 'PUT', body: mark }),
+  submit: (token: string) => api(`${base(token)}/submit`, { method: 'POST', schema: submitResponseSchema }),
   comments: (token: string, photoId: string, signal?: AbortSignal) =>
     api(`${base(token)}/photos/${photoId}/comments`, { schema: commentListSchema, signal }),
   addComment: (token: string, photoId: string, body: CreateCommentRequest) =>

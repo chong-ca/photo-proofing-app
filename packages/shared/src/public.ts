@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { extraPhotoRequestSchema } from './extra-photos.js';
-import { albumStatusSchema, albumWelcomeMessageSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
+import { albumPrintCountSchema, albumStatusSchema, albumWelcomeMessageSchema, chooserSchema, coverPositionSchema, DEFAULT_COVER_POSITION, folderSchema, photoSchema } from './album.js';
 
 export const COMMENT_BODY_MAX = 1000;
 export const COMMENT_TAGS_MAX = 10;
@@ -58,11 +58,20 @@ export const commentSchema = z.object({
 export type Comment = z.infer<typeof commentSchema>;
 export const commentListSchema = z.array(commentSchema);
 
+const printPhotoIds = z.array(z.uuid()).refine((ids) => new Set(ids).size === ids.length, 'Ảnh in không được trùng trong cùng một mục');
+const printSelectionSchema = z.object({ gatePhotoIds: printPhotoIds, tablePhotoIds: printPhotoIds });
+export type PrintSelection = z.infer<typeof printSelectionSchema>;
+export const submitRequestSchema = z.object({ printSelection: printSelectionSchema.optional() }).default({});
+export const printMarkSchema = z.object({ kind: z.enum(['gate', 'table']), selected: z.boolean() });
+export type PrintMark = z.infer<typeof printMarkSchema>;
+
 export const submitResponseSchema = z.object({ submittedAt: z.string(), pickedCount: z.number() });
 export type SubmitResponse = z.infer<typeof submitResponseSchema>;
 
 export const publicPhotoSchema = photoSchema.omit({ sizeBytes: true }).extend({
   pickedBy: z.array(z.string()),
+  gatePrint: z.boolean().optional(),
+  tablePrint: z.boolean().optional(),
   commentCount: z.number(),
   /** Chỉ có khi album đã giao (DELIVERED) và ảnh này có bản chỉnh sửa. */
   edited: z.object({ fileName: z.string(), thumbUrl: z.string(), previewUrl: z.string(), mobilePreviewUrl: z.string().optional() }).nullable(),
@@ -85,6 +94,8 @@ export const publicAlbumSchema = z.object({
   }),
   status: albumStatusSchema,
   quota: z.number().nullable(),
+  gatePhotoCount: albumPrintCountSchema.optional(),
+  tablePhotoCount: albumPrintCountSchema.optional(),
   selectionDeadline: z.string().nullable(),
   storageExpiresAt: z.string().nullable(),
   allowDownload: z.boolean(),

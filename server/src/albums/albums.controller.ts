@@ -67,7 +67,7 @@ export class AlbumsController {
   // Khai báo trước ':albumId' để "next-code" không bị hiểu là id album.
   @Get('next-code')
   async nextCode(@CurrentUser() user: SessionUser): Promise<NextAlbumCode> {
-    return { code: await this.albums.nextCode(user.studio.id, new Date()) };
+    return this.albums.nextCode(user.studio.id, new Date());
   }
 
   @Post()

@@ -5,6 +5,8 @@ import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { overQuotaBy } from './album-cache';
 import { AlbumHeader } from './AlbumHeader';
+import { AlbumDownloadDialog } from './AlbumDownloadDialog';
+import { AlbumDownloadReminder, rememberDownloadReminder, shouldShowDownloadReminder } from './AlbumDownloadReminder';
 import { AlbumEmailSignup } from './AlbumEmailSignup';
 import { FilterBar } from './FilterBar';
 import { Lightbox } from './Lightbox';
@@ -20,6 +22,9 @@ import { useAlbumActions } from './use-album-actions';
 export function AlbumView({ token, album }: { token: string; album: PublicAlbum }) {
   const [query, setQuery] = useState<PhotoQuery>(DEFAULT_QUERY);
   const [renaming, setRenaming] = useState(false);
+  const [downloadDialog, setDownloadDialog] = useState<'reminder' | 'options' | null>(
+    () => album.allowDownload && shouldShowDownloadReminder(token) ? 'reminder' : null,
+  );
   const [params, setParams] = useSearchParams();
   // Thứ tự ảnh khi mở lightbox được giữ cố định: lọc "Chưa chọn" rồi bấm chọn thì ảnh không biến mất giữa chừng.
   const [lightboxOrder, setLightboxOrder] = useState<string[] | null>(null);
@@ -66,15 +71,22 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
   };
 
   const openPhotoExists = openPhotoId !== null && album.photos.some((p) => p.id === openPhotoId);
+  const activeDownloadDialog = album.allowDownload ? downloadDialog : null;
+  const dismissDownloadReminder = (next: 'options' | null) => {
+    rememberDownloadReminder(token);
+    setDownloadDialog(next);
+  };
 
   return (
-    <div className="min-h-dvh bg-white">
+    <div className="min-h-dvh bg-surface">
       <main className="mx-auto max-w-7xl">
         <AlbumHeader
           token={token}
           album={album}
           onRename={() => setRenaming(true)}
           onSubmit={actions.requestSubmit}
+          onRemindDownload={() => setDownloadDialog('reminder')}
+          onDownload={() => setDownloadDialog('options')}
           overQuota={overQuotaBy(album)}
         />
         <StatusBanner album={album} />
@@ -87,6 +99,8 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
             album={album}
             onSubmit={actions.requestSubmit}
             confirming={actions.confirmSubmit}
+            picking={actions.picking}
+            printing={actions.printing}
             submitting={actions.submitting}
             onConfirm={actions.submit}
             onCancel={actions.cancelSubmit}
@@ -95,7 +109,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
       </main>
       <StudioFooter studio={album.studio} />
 
-      {openPhotoExists && (
+      {openPhotoExists && !activeDownloadDialog && (
         <Lightbox
           token={token}
           album={album}
@@ -105,9 +119,24 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           onNavigate={showPhoto}
           onClose={closePhoto}
           onTogglePick={actions.togglePick}
+          onMarkPrint={actions.markPrint}
+          printing={actions.printing}
           onNeedName={actions.askName}
         />
       )}
+
+      <AlbumDownloadReminder
+        album={album}
+        open={activeDownloadDialog === 'reminder'}
+        onClose={() => dismissDownloadReminder(null)}
+        onDownload={() => dismissDownloadReminder('options')}
+      />
+      <AlbumDownloadDialog
+        token={token}
+        album={album}
+        open={activeDownloadDialog === 'options'}
+        onClose={() => setDownloadDialog(null)}
+      />
 
       <Dialog open={actions.needsName} title="Bạn là ai trong nhà?" onClose={actions.cancelJoin}>
         <p className="mb-3 text-sm text-neutral-600">

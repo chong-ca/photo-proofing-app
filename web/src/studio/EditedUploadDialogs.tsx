@@ -80,11 +80,11 @@ export function EditedMatchDialog({ album, item, fingerprints, onMatch, onClose 
                 className={`relative w-full overflow-hidden rounded-photo bg-neutral-100 text-left ring-1 ${photo.id === selectedId ? 'ring-2 ring-primary' : 'ring-neutral-200 hover:ring-primary'}`}>
                 <PhotoThumbnail photo={photo} className="aspect-square w-full" />
                 {suggestionRanks.has(photo.id) && (
-                  <span className="absolute left-1.5 top-1.5 rounded-sm bg-white/95 px-1.5 py-0.5 text-xs font-semibold text-neutral-900">
+                  <span className="absolute left-1.5 top-1.5 rounded-sm bg-surface/95 px-1.5 py-0.5 text-xs font-semibold text-neutral-900">
                     Gợi ý
                   </span>
                 )}
-                {photo.id === selectedId && <CheckIcon className="absolute right-1.5 top-1.5 rounded-full bg-white p-0.5 text-primary" />}
+                {photo.id === selectedId && <CheckIcon className="absolute right-1.5 top-1.5 rounded-full bg-surface p-0.5 text-primary" />}
                 <div className="px-2 py-1.5 text-xs">
                   <span className="block truncate" title={photo.fileName}>{photo.fileName}</span>
                   <span className="block truncate text-neutral-600">{folders.get(photo.folderId)}{photo.edited && ' · Đã có bản sửa'}</span>
@@ -161,7 +161,7 @@ export function UploadFeedback({ item }: { item: UploadItem }) {
   switch (item.status) {
     case 'needs-match':
     case 'error':
-      return <span className="text-xs text-red-600">{item.error}</span>;
+      return <span className="text-xs text-error">{item.error}</span>;
     case 'processing':
       return <span className="shrink-0 text-xs text-neutral-600">Đang xử lý ảnh…</span>;
     case 'done':

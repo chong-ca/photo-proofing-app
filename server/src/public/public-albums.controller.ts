@@ -7,6 +7,8 @@ import {
   downloadQuerySchema,
   type ExtraPhotoRequest,
   joinRequestSchema,
+  printMarkSchema,
+  submitRequestSchema,
   unlockRequestSchema,
   type Chooser,
   type Comment,
@@ -123,6 +125,18 @@ export class PublicAlbumsController {
     await this.albums.unpick(await this.proofingContext(token, req, now), photoId, now);
   }
 
+  @Put('photos/:photoId/print-pick')
+  @HttpCode(204)
+  async markPrint(
+    @Param('token') token: string,
+    @Param('photoId', uuid) photoId: string,
+    @Body(new ZodValidationPipe(printMarkSchema)) body: z.output<typeof printMarkSchema>,
+    @Req() req: Request,
+  ): Promise<void> {
+    const now = new Date();
+    await this.albums.markPrint(await this.proofingContext(token, req, now), photoId, body, now);
+  }
+
   @Post('extra-photo-request')
   @HttpCode(200)
   async requestExtraPhotos(@Param('token') token: string, @Req() req: Request): Promise<ExtraPhotoRequest> {
@@ -134,9 +148,13 @@ export class PublicAlbumsController {
 
   @Post('submit')
   @HttpCode(200)
-  async submit(@Param('token') token: string, @Req() req: Request): Promise<{ submittedAt: string; pickedCount: number }> {
+  async submit(
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(submitRequestSchema)) body: z.output<typeof submitRequestSchema>,
+    @Req() req: Request,
+  ): Promise<{ submittedAt: string; pickedCount: number }> {
     const now = new Date();
-    return this.albums.submit(await this.proofingContext(token, req, now), now);
+    return this.albums.submit(await this.proofingContext(token, req, now), now, body.printSelection);
   }
 
   @Get('photos/:photoId/comments')

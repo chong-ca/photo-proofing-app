@@ -1,22 +1,24 @@
 import { useState } from 'react';
 import type { PublicAlbum } from '@trap-anh/shared';
-import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { HeartIcon, WarningIcon } from '../ui/icons';
-import { overQuotaBy } from './album-cache';
+import { hasPrintPicks, overQuotaBy } from './album-cache';
 import { ExtraPhotosPrompt, QuotaNotice, extraPhotosNotice } from './ExtraPhotosPrompt';
+import { SubmitAlbumDialog } from './SubmitAlbumDialog';
 
 interface QuotaBarProps {
   token: string;
   album: PublicAlbum;
   onSubmit: () => void;
   confirming: boolean;
+  picking: boolean;
+  printing: boolean;
   submitting: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function QuotaBar({ token, album, onSubmit, confirming, submitting, onConfirm, onCancel }: QuotaBarProps) {
+export function QuotaBar({ token, album, onSubmit, confirming, picking, printing, submitting, onConfirm, onCancel }: QuotaBarProps) {
   const [mineTrigger, setMineTrigger] = useState<'hover' | 'click' | null>(null);
   const requestNotice = extraPhotosNotice(album);
   const showMine = mineTrigger === 'click' || (mineTrigger === 'hover' && !requestNotice);
@@ -24,10 +26,9 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
   const meId = album.me?.id;
   const mine = meId ? album.photos.filter((p) => p.pickedBy.includes(meId)).length : 0;
   const ratio = quota ? Math.min(1, pickedCount / quota) : 0;
-  const remaining = quota === null ? null : Math.max(0, quota - pickedCount);
   const over = overQuotaBy(album);
   // Nút Chốt ở góc chỉ hiện khi đã chọn đủ; muốn chốt sớm thì dùng nút Chốt ở thanh trên cùng.
-  const ready = album.selectionOpen && (quota === null ? pickedCount > 0 : pickedCount >= quota);
+  const ready = album.selectionOpen && (hasPrintPicks(album) || (quota === null ? pickedCount > 0 : pickedCount >= quota));
   const full = quota !== null && pickedCount === quota;
 
   return (
@@ -37,7 +38,7 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
         {showMine && <QuotaNotice>{meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}</QuotaNotice>}
         <div
           className={`flex items-center gap-1 rounded-panel p-1 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl ${
-            over > 0 ? 'bg-amber-50/95 ring-amber-300' : 'bg-white/90 ring-black/5'
+            over > 0 ? 'bg-amber-50/95 ring-amber-300' : 'bg-surface/90 ring-black/5'
           }`}
         >
           <button
@@ -90,7 +91,7 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
           {ready && (
             <button
               type="button"
-              className={`${btn.accent} animate-sheet-in px-4 py-2`}
+              className={`${btn.primary} animate-sheet-in px-4 py-2`}
               onClick={onSubmit}
               disabled={over > 0}
               title={over > 0 ? `Bỏ bớt ${over} ảnh để chốt` : undefined}
@@ -106,27 +107,10 @@ export function QuotaBar({ token, album, onSubmit, confirming, submitting, onCon
         </div>
       </div>
 
-      <Dialog open={confirming} title={`Chốt ${pickedCount} ảnh?`} onClose={onCancel} locked={submitting}>
-        <div className="flex flex-col gap-2 text-sm text-neutral-700">
-          {remaining !== null && remaining > 0 && (
-            <p className="rounded-panel bg-amber-50 px-4 py-3 text-amber-900">
-              Bạn còn được chọn thêm {remaining} ảnh nữa.
-            </p>
-          )}
-          {album.choosers.length > 1 && (
-            <p>Danh sách gồm ảnh của cả {album.choosers.length} người đã chọn.</p>
-          )}
-          <p>Sau khi chốt, cả nhà không thay đổi được nữa. Muốn sửa phải nhờ {album.studio.name} mở lại.</p>
-        </div>
-        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" className={btn.secondary} onClick={onCancel} disabled={submitting}>
-            Xem lại
-          </button>
-          <button type="button" className={btn.accent} onClick={onConfirm} disabled={submitting}>
-            {submitting ? 'Đang chốt…' : 'Chốt và gửi studio'}
-          </button>
-        </div>
-      </Dialog>
+      {confirming && (
+        <SubmitAlbumDialog album={album} picking={picking} printing={printing} submitting={submitting}
+          onConfirm={onConfirm} onCancel={onCancel} />
+      )}
     </>
   );
 }

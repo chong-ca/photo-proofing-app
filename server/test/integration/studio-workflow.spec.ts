@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { DEFAULT_TAG_PRESETS } from '@trap-anh/shared';
 import type { AlbumCover, AlbumDetail, AlbumSummary, Comment, PublicAlbum, StudioComment, StudioSettings, TagPresets } from '@trap-anh/shared';
 import { editedPrefix } from '../../src/storage/storage-keys.js';
 import {
@@ -587,6 +588,14 @@ describe('logo studio', () => {
 });
 
 describe('tag góp ý nhanh', () => {
+  it('studio mới có tag mặc định, khách thấy đúng thứ tự và có thể xoá hết tag', async () => {
+    const a = await createSentAlbum(t, cookie);
+    expect(((await studio().get('/studio/tag-presets').expect(200)).body as TagPresets).labels).toEqual(DEFAULT_TAG_PRESETS);
+    expect(((await guest(t, a.publicToken).view()).body as PublicAlbum).tagPresets).toEqual(DEFAULT_TAG_PRESETS);
+    await studio().put('/studio/tag-presets', { labels: [] }).expect(200);
+    expect(((await guest(t, a.publicToken).view()).body as PublicAlbum).tagPresets).toEqual([]);
+  });
+
   it('lưu theo thứ tự, thay cả danh sách; khách thấy đúng thứ tự', async () => {
     const a = await createSentAlbum(t, cookie);
     await studio().put('/studio/tag-presets', { labels: ['Làm mịn da', 'Xoá phông', 'Chỉnh sáng'] }).expect(200);
@@ -608,6 +617,6 @@ describe('tag góp ý nhanh', () => {
     await studio().put('/studio/tag-presets', { labels: ['Riêng'] }).expect(200);
     const other = await registerStudio(t);
     const res = await request(t.http()).get('/api/studio/tag-presets').set('Cookie', other.cookie).expect(200);
-    expect((res.body as TagPresets).labels).toEqual([]);
+    expect((res.body as TagPresets).labels).toEqual(DEFAULT_TAG_PRESETS);
   });
 });

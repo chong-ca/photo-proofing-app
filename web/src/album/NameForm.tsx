@@ -49,7 +49,7 @@ export function NameForm({ token, mode, initialName = '', submitLabel, onDone, s
         />
       </label>
       {mutation.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-error">
           {errorMessage(mutation.error)}
         </p>
       )}

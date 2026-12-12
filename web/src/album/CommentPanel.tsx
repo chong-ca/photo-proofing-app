@@ -81,7 +81,7 @@ export function CommentPanel(props: CommentPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 [&>*:first-child]:mt-4 [&>*:last-child]:mb-4">
         {comments.isPending && <p className="text-sm text-neutral-400">Đang tải góp ý…</p>}
-        {comments.isError && <p className="text-sm text-red-600">{errorMessage(comments.error)}</p>}
+        {comments.isError && <p className="text-sm text-error">{errorMessage(comments.error)}</p>}
         {comments.data?.length === 0 && <CommentsEmpty />}
         <ul className="flex flex-col gap-3.5">
           {comments.data?.map((c) => (
@@ -126,7 +126,7 @@ export function CommentPanel(props: CommentPanelProps) {
                   aria-pressed={tags.includes(t)}
                   onClick={() => toggleTag(t)}
                   className={`shrink-0 rounded-button px-3 py-1 text-xs font-medium transition ${
-                    tags.includes(t) ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                    tags.includes(t) ? 'bg-primary-fill text-on-primary-fill' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
                 >
                   {t}

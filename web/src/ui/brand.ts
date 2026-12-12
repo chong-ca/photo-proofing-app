@@ -56,11 +56,11 @@ export function useBrandColor(hex: string | null | undefined): void {
   useEffect(() => {
     if (!hex) return;
     const root = document.documentElement.style;
-    root.setProperty('--color-primary', hex);
-    root.setProperty('--color-on-primary', onPrimaryColor(hex));
+    root.setProperty('--brand-primary', hex);
+    root.setProperty('--brand-on-primary', onPrimaryColor(hex));
     return () => {
-      root.removeProperty('--color-primary');
-      root.removeProperty('--color-on-primary');
+      root.removeProperty('--brand-primary');
+      root.removeProperty('--brand-on-primary');
     };
   }, [hex]);
 }

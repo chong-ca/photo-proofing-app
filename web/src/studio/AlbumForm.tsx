@@ -1,24 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import {
   createAlbumRequestSchema,
   defaultStorageExpiry,
+  endOfVnDay,
   templateSelectionDeadline,
   type AlbumTemplate,
   updateAlbumRequestSchema,
+  vnDate,
   type AlbumDetail,
+  type NextAlbumCode,
   type UpdateAlbumRequest,
 } from '@trap-anh/shared';
 import { albumKey, albumsKey, nextAlbumCodeKey, studioApi } from '../api/studio';
+import { albumTemplatesQuery } from '../api/album-templates';
 import { errorMessage } from '../api/http';
 import { notificationsKey } from '../api/notifications';
 import { showAlbumFolders } from '../album-folders';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
-import { CheckIcon, ChevronLeftIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
+import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from '../ui/icons';
 import { DatePicker } from '../ui/DatePicker';
+import { Dialog } from '../ui/Dialog';
 import { Field } from './AuthPages';
 import { isStorageLocked } from './status';
 import { AlbumPackagePicker } from './AlbumTemplates';
@@ -32,6 +37,9 @@ interface FormState {
   folderNames: string;
   selectionDays: number | undefined;
   quota: string | undefined;
+  gatePhotoCount: string | undefined;
+  tablePhotoCount: string | undefined;
+  appliedPackage: Pick<AlbumTemplate, 'id' | 'name' | 'color' | 'quota'> | undefined;
   selectionDeadline: string | null;
   storageExpiresAt: string | null;
   allowDownload: boolean;
@@ -39,20 +47,66 @@ interface FormState {
   pin: string;
 }
 
-function initialState(album?: AlbumDetail, suggestedCode = ''): FormState {
+function reuseDeadline(deadline: string | null, sourceDate: Date, now: Date): string | null {
+  if (!deadline) return null;
+  const end = endOfVnDay(vnDate(new Date(deadline))).getTime();
+  const start = endOfVnDay(vnDate(sourceDate)).getTime();
+  const days = (end - start) / 86_400_000;
+  return days < 0 ? null : templateSelectionDeadline(now, days);
+}
+
+function withAlbumPackage(form: FormState, template: AlbumTemplate, now: Date): FormState {
   return {
-    code: album?.code ?? suggestedCode,
+    ...form,
+    appliedPackage: template,
+    quota: template.quota?.toString() ?? '',
+    gatePhotoCount: String(template.gatePhotoCount),
+    tablePhotoCount: String(template.tablePhotoCount),
+    selectionDeadline: templateSelectionDeadline(now, template.selectionDays),
+    selectionDays: template.selectionDays ?? undefined,
+    folderNames: template.folderNames.join('\n'),
+  };
+}
+
+function initialState(album?: AlbumDetail, suggestion?: NextAlbumCode, initialPackage?: AlbumTemplate): FormState {
+  const now = new Date();
+  const defaults = suggestion?.defaults;
+  let selectionDeadline = album?.selectionDeadline ?? null;
+  let storageExpiresAt = album ? album.storageExpiresAt : defaultStorageExpiry(now).toISOString();
+  if (defaults) {
+    const sourceDate = new Date(defaults.createdAt);
+    selectionDeadline = reuseDeadline(defaults.selectionDeadline, sourceDate, now);
+    if (defaults.storageExpiresAt === null) {
+      storageExpiresAt = null;
+    } else if (defaults.storageExpiresAt !== defaultStorageExpiry(sourceDate).toISOString()) {
+      storageExpiresAt = reuseDeadline(defaults.storageExpiresAt, sourceDate, now) ?? storageExpiresAt;
+    }
+  }
+  const form: FormState = {
+    code: album?.code ?? suggestion?.code ?? '',
     title: album?.title ?? '',
     folderNames: '',
     selectionDays: undefined,
-    quota: album ? undefined : '',
-    selectionDeadline: album ? album.selectionDeadline : null,
-    // Album mới: điền sẵn hạn lưu trữ mặc định để studio thấy và sửa được, thay vì để server tự đặt ngầm.
-    storageExpiresAt: album ? album.storageExpiresAt : defaultStorageExpiry(new Date()).toISOString(),
-    allowDownload: album?.allowDownload ?? true,
+    quota: album ? undefined : (defaults?.quota?.toString() ?? ''),
+    gatePhotoCount: album ? undefined : '0',
+    tablePhotoCount: album ? undefined : '0',
+    appliedPackage: album?.albumPackage ?? undefined,
+    selectionDeadline,
+    storageExpiresAt,
+    allowDownload: album?.allowDownload ?? defaults?.allowDownload ?? true,
     pinMode: album ? 'keep' : 'set',
     pin: '',
   };
+  const initial = initialPackage ? withAlbumPackage(form, initialPackage, now) : form;
+  const { selectionDeadline: selection, storageExpiresAt: expiry } = initial;
+  if (!album && expiry && selection && expiry <= selection) {
+    return { ...initial, storageExpiresAt: templateSelectionDeadline(new Date(selection), 1) };
+  }
+  return initial;
+}
+
+function parseQuota(value: string): number | null {
+  return value.trim() === '' ? null : Number(value);
 }
 
 function toBody(f: FormState) {
@@ -60,61 +114,71 @@ function toBody(f: FormState) {
     code: f.code,
     title: f.title,
     // Ô quota trống = không giới hạn; để số lẻ/âm cho schema báo lỗi thay vì tự làm tròn.
-    ...(f.quota === undefined ? {} : { quota: f.quota.trim() === '' ? null : Number(f.quota) }),
+    ...(f.quota === undefined ? {} : { quota: parseQuota(f.quota) }),
+    ...(f.gatePhotoCount === undefined ? {} : { gatePhotoCount: Number(f.gatePhotoCount) }),
+    ...(f.tablePhotoCount === undefined ? {} : { tablePhotoCount: Number(f.tablePhotoCount) }),
     selectionDeadline: f.selectionDeadline,
     storageExpiresAt: f.storageExpiresAt,
     allowDownload: f.allowDownload,
   };
 }
 
-export function NewAlbumPage() {
+export function NewAlbumDialog() {
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
-  // Mã gợi ý chỉ để điền sẵn: lấy mới mỗi lần mở form, lỗi thì để studio tự nhập.
+  const state: unknown = location.state;
+  function close() {
+    if (state && typeof state === 'object' && 'fromAlbumList' in state && state.fromAlbumList === true) {
+      void navigate(-1);
+    } else {
+      void navigate({ pathname: '/studio', search: location.search }, { replace: true });
+    }
+  }
+  // Dữ liệu điền sẵn lấy mỗi lần mở form. Nếu lỗi, studio vẫn có thể tự nhập.
   const nextCode = useQuery({
     queryKey: nextAlbumCodeKey,
     queryFn: ({ signal }) => studioApi.nextAlbumCode(signal),
     gcTime: 0,
     retry: false,
   });
+  const packages = useQuery({ ...albumTemplatesQuery, retry: false });
   const create = useMutation({
     mutationFn: studioApi.createAlbum,
     onSuccess: async (album) => {
       await qc.invalidateQueries({ queryKey: albumsKey });
       qc.setQueryData(albumKey(album.id), album);
-      void navigate(`/studio/albums/${album.id}?tab=upload`);
+      void navigate(`/studio/albums/${album.id}?tab=upload`, { replace: true, state });
     },
   });
   return (
-    <main className="mx-auto max-w-2xl px-4 py-6">
-      <Link to="/studio" className="inline-flex items-center gap-1 text-sm font-medium text-neutral-500 transition hover:text-neutral-900">
-        <ChevronLeftIcon width={16} height={16} /> Danh sách album
-      </Link>
-      <h1 className="mb-6 mt-3 text-3xl font-semibold tracking-tight">Tạo album</h1>
-      <div className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
-        {nextCode.isPending ? (
-          <p className="text-sm text-neutral-500">Đang chuẩn bị…</p>
-        ) : (
-          <AlbumFormFields
-            suggestedCode={nextCode.data?.code ?? ''}
-            submitLabel="Tạo album"
-            pending={create.isPending}
-            serverError={create.isError ? errorMessage(create.error) : null}
-            onSubmit={(f, setErrors) => {
-              const parsed = createAlbumRequestSchema.safeParse({
-                ...toBody(f),
-                selectionDeadline: f.selectionDays === undefined ? f.selectionDeadline : templateSelectionDeadline(new Date(), f.selectionDays),
-                selectionDays: f.selectionDays,
-                folderNames: folderNamesFromText(f.folderNames),
-                pin: f.pin.trim() || null,
-              });
-              if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
-              create.mutate(parsed.data);
-            }}
-          />
-        )}
-      </div>
-    </main>
+    <Dialog open title="Tạo album" onClose={close} locked={create.isPending} wide showClose>
+      {nextCode.isPending || packages.isPending ? (
+        <p role="status" className="text-sm text-neutral-500">Đang chuẩn bị…</p>
+      ) : (
+        <AlbumFormFields
+          suggestion={nextCode.data}
+          initialPackage={packages.data?.[0]}
+          submitLabel="Tạo album"
+          pending={create.isPending}
+          serverError={create.isError ? errorMessage(create.error) : null}
+          onCancel={close}
+          onSubmit={(f, setErrors) => {
+            if (create.isPending) return;
+            const parsed = createAlbumRequestSchema.safeParse({
+              ...toBody(f),
+              selectionDeadline: f.selectionDays === undefined ? f.selectionDeadline : templateSelectionDeadline(new Date(), f.selectionDays),
+              selectionDays: f.selectionDays,
+              albumTemplateId: f.appliedPackage?.id,
+              folderNames: folderNamesFromText(f.folderNames),
+              pin: f.pin.trim() || null,
+            });
+            if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
+            create.mutate(parsed.data);
+          }}
+        />
+      )}
+    </Dialog>
   );
 }
 
@@ -141,6 +205,7 @@ export function EditAlbumForm({ album }: { album: AlbumDetail }) {
       onSubmit={(f, setErrors) => {
         const pin = f.pinMode === 'keep' ? {} : { pin: f.pinMode === 'remove' ? null : f.pin.trim() };
         const body: UpdateAlbumRequest = { ...toBody(f), ...pin };
+        if (f.appliedPackage?.id !== album.albumPackage?.id) body.albumTemplateId = f.appliedPackage?.id ?? null;
         if (isStorageLocked(album)) delete body.storageExpiresAt;
         const parsed = updateAlbumRequestSchema.safeParse(body);
         if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
@@ -152,19 +217,27 @@ export function EditAlbumForm({ album }: { album: AlbumDetail }) {
 
 interface FieldsProps {
   album?: AlbumDetail;
-  suggestedCode?: string;
+  suggestion?: NextAlbumCode | undefined;
+  initialPackage?: AlbumTemplate | undefined;
   submitLabel: string;
   pending: boolean;
   serverError: string | null;
+  onCancel?: () => void;
   onSubmit: (form: FormState, setErrors: (e: Record<string, string>) => void) => void;
 }
 
-function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverError, onSubmit }: FieldsProps) {
-  const [form, setForm] = useState(() => initialState(album, suggestedCode));
+function AlbumFormFields({ album, suggestion, initialPackage, submitLabel, pending, serverError, onCancel, onSubmit }: FieldsProps) {
+  const [form, setForm] = useState(() => initialState(album, suggestion, initialPackage));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const titleInput = useRef<HTMLInputElement>(null);
   const [titleFocusRequest, setTitleFocusRequest] = useState(0);
   const isNewAlbum = !album;
+  const quota = form.quota === undefined ? (album?.quota ?? null) : parseQuota(form.quota);
+  const packageQuota = form.appliedPackage ? form.appliedPackage.quota : (suggestion?.defaults?.quota ?? null);
+  const customized = quota !== packageQuota;
+  const packageLabel = form.appliedPackage
+    ? `${customized ? 'Gói tuỳ chỉnh · ' : ''}${form.appliedPackage.name}`
+    : isNewAlbum && customized ? 'Gói tuỳ chỉnh' : 'Chưa áp dụng gói chụp';
 
   useEffect(() => {
     // Focus after the package dialog has closed and restored its previous focus.
@@ -178,20 +251,29 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
       setForm((f) => ({ ...f, [key]: value }));
 
   function applyTemplate(template: AlbumTemplate) {
-    setForm((current) => ({
-      ...current,
-      quota: template.quota?.toString() ?? '',
-      selectionDeadline: templateSelectionDeadline(new Date(), template.selectionDays),
-      selectionDays: template.selectionDays ?? undefined,
-      folderNames: template.folderNames.join('\n'),
-    }));
     setErrors({});
-    setTitleFocusRequest((request) => request + 1);
+    if (isNewAlbum) {
+      setForm((current) => withAlbumPackage(current, template, new Date()));
+      setTitleFocusRequest((request) => request + 1);
+    } else {
+      set('appliedPackage')(template.id === album.albumPackage?.id ? album.albumPackage : template);
+    }
   }
 
   return (
     <>
-      {!album && <AlbumPackagePicker onApply={applyTemplate} />}
+      <AlbumPackagePicker
+        selectionLabel={packageLabel}
+        selectionColor={isNewAlbum ? form.appliedPackage?.color : undefined}
+        selectionDetails={isNewAlbum && form.appliedPackage ? {
+          quota,
+          selectionDays: form.selectionDays ?? null,
+          gatePhotoCount: Number(form.gatePhotoCount ?? 0),
+          tablePhotoCount: Number(form.tablePhotoCount ?? 0),
+        } : undefined}
+        onApply={applyTemplate}
+        onClear={album && form.appliedPackage ? () => set('appliedPackage')(undefined) : undefined}
+      />
       <form
         noValidate
         className="flex flex-col gap-5"
@@ -207,11 +289,11 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
           </Field>
           <div className="sm:col-span-2">
             <Field label="Tên album (khách thấy)" error={errors.title}>
-              <input ref={titleInput} className={input} value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Cưới Trang & Tín" />
+              <input ref={titleInput} data-dialog-autofocus={isNewAlbum ? '' : undefined} className={input} value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Cưới Trang & Tín" />
             </Field>
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-x-2 gap-y-1.5 sm:gap-x-4 [&>label]:row-span-3 [&>label]:grid [&>label]:min-w-0 [&>label]:grid-rows-subgrid">
           <Field label="Số ảnh được chọn" error={errors.quota} hint="Để trống = không giới hạn">
             <input
               className={input}
@@ -222,6 +304,15 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
               onChange={(e) => set('quota')(e.target.value)}
             />
           </Field>
+          <Field label="Số lượng ảnh cổng" error={errors.gatePhotoCount}>
+            <input className={input} type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={form.gatePhotoCount ?? String(album?.gatePhotoCount ?? 0)} onChange={(e) => set('gatePhotoCount')(e.target.value)} />
+          </Field>
+          <Field label="Số lượng ảnh để bàn" error={errors.tablePhotoCount}>
+            <input className={input} type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={form.tablePhotoCount ?? String(album?.tablePhotoCount ?? 0)} onChange={(e) => set('tablePhotoCount')(e.target.value)} />
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <DatePicker
             label="Hạn chọn ảnh"
             value={form.selectionDeadline}
@@ -237,7 +328,7 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
             onChange={set('storageExpiresAt')}
             error={errors.storageExpiresAt}
             disabled={storageLocked ?? false}
-            hint={storageLocked ? 'Album đã bắt đầu dọn ảnh' : album ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
+            hint={storageLocked ? 'Album đã bắt đầu dọn ảnh' : album || suggestion?.defaults ? 'Sau hạn này khách không mở được album' : 'Mặc định 6 tháng kể từ hôm nay'}
             placeholder="Không hết hạn"
           />
         </div>
@@ -290,11 +381,12 @@ function AlbumFormFields({ album, suggestedCode, submitLabel, pending, serverErr
         </label>
 
         {(errors._form ?? serverError) && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-error">
             {errors._form ?? serverError}
           </p>
         )}
-        <div>
+        <div className={onCancel ? 'flex flex-wrap justify-end gap-2' : undefined}>
+          {onCancel && <button type="button" className={btn.secondary} disabled={pending} onClick={onCancel}>Hủy</button>}
           <button type="submit" className={btn.primary} disabled={pending}>
             <CheckIcon width={16} height={16} /> {pending ? 'Đang lưu…' : submitLabel}
           </button>

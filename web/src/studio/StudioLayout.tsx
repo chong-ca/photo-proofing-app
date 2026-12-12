@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { PRODUCT_NAME } from '../ui/product-brand';
 import { CardIcon, FolderIcon, LogoutIcon, SettingsIcon, StaggeredMenuIcon, UndoIcon } from '../ui/icons';
 import { SideMenu } from '../ui/SideMenu';
+import { ThemeToggle } from '../ui/Theme';
 import { useToast } from '../ui/toast';
 import { useResponsiveDialog } from '../ui/useResponsiveDialog';
 import { StudioNotifications } from './StudioNotifications';
@@ -17,7 +18,7 @@ import { albumListPath } from './status';
 
 const menuButtonClass = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-button bg-neutral-100 text-neutral-700 transition hover:bg-neutral-200';
 const navLinkClass =
-  'flex min-h-11 items-center gap-2 rounded-button px-3.5 text-sm font-medium whitespace-nowrap text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-900 aria-[current]:bg-neutral-100 aria-[current]:text-neutral-900 sm:min-h-8 sm:aria-[current]:bg-white sm:aria-[current]:shadow-sm';
+  'flex min-h-11 items-center gap-2 rounded-button px-3.5 text-sm font-medium whitespace-nowrap text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-900 aria-[current]:bg-neutral-100 aria-[current]:text-neutral-900 sm:min-h-8 sm:aria-[current]:bg-surface sm:aria-[current]:shadow-sm';
 
 export function StudioLayout() {
   const location = useLocation();
@@ -86,7 +87,7 @@ export function StudioLayout() {
   );
   return (
     <div className="min-h-dvh bg-neutral-50">
-      <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-white/80 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-surface/80 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 sm:gap-3">
           <button
             {...menu.trigger}
@@ -113,6 +114,7 @@ export function StudioLayout() {
             {navLinks}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <ThemeToggle />
             <StudioNotifications />
             <button
               type="button"
@@ -131,7 +133,7 @@ export function StudioLayout() {
         menu={menu}
         title="Menu Studio"
         closeLabel="Đóng menu"
-        className="bg-white text-neutral-900"
+        className="bg-surface text-neutral-900"
         closeClassName={menuButtonClass}
       >
         <nav aria-label="Điều hướng Studio" className="grid gap-1 border-t border-neutral-200 pt-3">

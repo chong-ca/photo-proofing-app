@@ -5,7 +5,8 @@ import { FlyingHeart } from '../ui/FlyingHeart';
 import { MasonryGrid } from '../ui/MasonryGrid';
 import { galleryColumns } from '../ui/masonry';
 import { DownloadIcon, HeartIcon } from '../ui/icons';
-import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
+import { EditedBadge, PrintBadge, TileFooter } from '../ui/photo/TileBadges';
+import { printOptions } from './print-photos';
 
 interface PhotoGridProps {
   token: string;
@@ -57,6 +58,10 @@ interface TileProps {
 
 function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: TileProps) {
   const [burst, setBurst] = useState(0);
+  const printLabels = album.closedReason === 'view-only' ? [] : printOptions
+    .filter(({ flag }) => p[flag])
+    .map(({ kind, label }) => ({ kind, label, id: `photo-${p.id}-print-${kind}` }));
+  const printLabelIds = printLabels.length > 0 ? printLabels.map(({ id }) => id).join(' ') : undefined;
   const toggle = () => {
     if (album.me) setBurst((b) => mine ? 0 : b + 1);
     onTogglePick(p.id);
@@ -65,7 +70,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
   return (
     // Chỉ cắt ảnh theo góc bo để tim có thể bay lên trên khung.
     <div className="group relative h-full w-full">
-      <button type="button" className="block h-full w-full overflow-hidden rounded-photo bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`}>
+      <button type="button" className="block h-full w-full overflow-hidden rounded-photo bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`} aria-describedby={printLabelIds}>
         <img
           src={p.thumbUrl}
           alt=""
@@ -78,7 +83,14 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
       </button>
       <div className="pointer-events-none absolute inset-0 rounded-photo bg-gradient-to-t from-black/40 via-transparent to-black/10 opacity-70 transition-opacity group-hover:opacity-100" />
 
-      {p.edited && <EditedBadge />}
+      {(Boolean(p.edited) || printLabels.length > 0) && (
+        <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1">
+          {printLabels.map(({ kind, label, id }) => (
+            <PrintBadge id={id} key={kind} kind={kind} label={label} />
+          ))}
+          {p.edited && <EditedBadge inline />}
+        </div>
+      )}
 
       {album.allowDownload && (
         <a
@@ -86,7 +98,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
           download
           aria-label={`Tải ảnh ${p.fileName}`}
           title="Tải ảnh"
-          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-button bg-white/90 text-neutral-800 opacity-0 shadow-sm backdrop-blur transition hover:bg-white focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
+          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-button bg-surface/90 text-neutral-800 opacity-0 shadow-sm backdrop-blur transition hover:bg-surface focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
         >
           <DownloadIcon width={17} height={17} />
         </a>

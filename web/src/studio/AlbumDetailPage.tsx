@@ -12,9 +12,12 @@ import { columnCount } from '../ui/masonry';
 import { btn, chip } from '../ui/button';
 import { CoverHero } from '../ui/CoverHero';
 import { CalendarIcon, ChatIcon, CheckIcon, ChevronLeftIcon, CloseIcon, DownloadIcon, GridIcon, HeartIcon, ImageIcon, LinkIcon, LockIcon, MoveIcon, PencilIcon, SendIcon, SettingsIcon, TrashIcon, UnlockIcon, UploadIcon, WarningIcon } from '../ui/icons';
-import { EditedBadge, TileFooter } from '../ui/photo/TileBadges';
+import { PhotoSort } from '../ui/photo/PhotoSort';
+import { sortPhotos, type SortOrder } from '../ui/photo/sort-photos';
+import { EditedBadge, PrintBadge, TileFooter } from '../ui/photo/TileBadges';
 import { useToast } from '../ui/toast';
 import { formatDateTime } from '../album/deadline';
+import { isPrintPhoto, printOptions } from '../album/print-photos';
 import { AlbumCoverPicker } from './AlbumCoverPicker';
 import { CoverPositionEditor } from './CoverPositionEditor';
 import { EditAlbumForm } from './AlbumForm';
@@ -34,11 +37,12 @@ interface ActionCopy {
   detail: string;
   done: string;
 }
-type PhotoFilter = 'all' | 'picked' | 'commented' | 'unresolved' | 'edited' | 'missing-edit';
+type PhotoFilter = 'all' | 'picked' | 'prints' | 'commented' | 'unresolved' | 'edited' | 'missing-edit';
 
 const FILTER_LABEL: Record<PhotoFilter, string> = {
   all: 'Tất cả',
   picked: 'Khách chọn',
+  prints: 'Ảnh in',
   commented: 'Có góp ý',
   unresolved: 'Cần xử lý',
   edited: 'Đã sửa',
@@ -47,6 +51,7 @@ const FILTER_LABEL: Record<PhotoFilter, string> = {
 
 const FILTER_ICON = {
   all: GridIcon, picked: HeartIcon, commented: ChatIcon,
+  prints: ImageIcon,
   unresolved: WarningIcon, edited: CheckIcon, 'missing-edit': PencilIcon,
 };
 
@@ -131,6 +136,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
   const [editedUpload, setEditedUpload] = useState<{ photoId: string; itemId?: string }>();
   const [confirm, setConfirm] = useState<Action | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [sort, setSort] = useState<SortOrder>('name-asc');
   const [coverPickerAlbumId, setCoverPickerAlbumId] = useState<string | null>(null);
   const [savingCover, setSavingCover] = useState(false);
   const [coverDraft, setCoverDraft] = useState<{ albumId: string; photoId: string; position: CoverPosition } | null>(null);
@@ -202,14 +208,16 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
   });
 
   const data = album.data;
+  const photos = data?.photos;
+  const sortedPhotos = useMemo(() => sortPhotos(photos ?? [], sort), [photos, sort]);
   const unresolved = useMemo(
     () => comments.data?.filter((comment) => comment.author.kind === 'chooser' && !comment.resolved),
     [comments.data],
   );
   const unresolvedPhotoIds = useMemo(() => new Set(unresolved?.map((comment) => comment.photoId)), [unresolved]);
   const visible = useMemo(
-    () => data?.photos.filter((photo) => matches(photo, filter, unresolvedPhotoIds)) ?? [],
-    [data, filter, unresolvedPhotoIds],
+    () => sortedPhotos.filter((photo) => matches(photo, filter, unresolvedPhotoIds)),
+    [sortedPhotos, filter, unresolvedPhotoIds],
   );
 
   if (album.error instanceof ApiError && album.error.status === 404) {
@@ -322,7 +330,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
                 )}
                 <button
                   type="button"
-                  className={`${btn.secondary} size-11 bg-white text-neutral-950 shadow-sm max-sm:px-0 sm:w-auto sm:px-3`}
+                  className={`${btn.secondary} size-11 bg-surface text-neutral-950 shadow-sm max-sm:px-0 sm:w-auto sm:px-3`}
                   aria-label={coverLabel}
                   aria-haspopup="dialog"
                   title="Chọn ảnh gốc trong album làm bìa"
@@ -341,11 +349,18 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
           {data.title}
           <span className={`rounded-sm px-2.5 py-0.5 text-xs font-medium ${STATUS_TONE[data.status]}`}>{STATUS_LABEL[data.status]}</span>
           {isManuallyLocked(data) && (
-            <span className="inline-flex items-center gap-1 rounded-sm bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-900">
+            <span className="inline-flex items-center gap-1 rounded-sm bg-surface px-2.5 py-0.5 text-xs font-medium text-neutral-900">
               <LockIcon width={12} height={12} /> Đang khoá
             </span>
           )}
         </h1>
+        {!data.albumPackage && (
+          <div className="mt-2">
+            <button type="button" className="rounded-sm text-xs font-medium text-white/85 underline underline-offset-2 hover:text-white" onClick={() => setTab('settings')}>
+              Gắn gói chụp
+            </button>
+          </div>
+        )}
         <p className="mt-2 text-sm text-white/80">
           {data.code} · {data.photoCount} ảnh · khách chọn {data.pickedCount}
           {data.quota !== null && `/${data.quota}`} · {data.editedCount} bản sửa
@@ -425,7 +440,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
             role="tab"
             aria-selected={tab === value}
             onClick={() => setTab(value)}
-            className={`inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm sm:px-4 font-medium transition ${tab === value ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
+            className={`inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm sm:px-4 font-medium transition ${tab === value ? 'bg-surface text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'}`}
           >
             <Icon width={16} height={16} /> {label}
           </button>
@@ -435,23 +450,28 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
       <div className="py-6">
         {tab === 'photos' && (
           <>
-            <div role="group" aria-label="Lọc ảnh" className="mb-4 flex flex-wrap gap-1.5">
-              {(Object.keys(FILTER_LABEL) as PhotoFilter[]).map((f) => {
-                const Icon = FILTER_ICON[f];
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={filter === f}
-                    onClick={() => setFilter(f)}
-                    className={`${chip(filter === f)} px-2.5 sm:px-3.5`}
-                  >
-                    <Icon width={14} height={14} /> {FILTER_LABEL[f]} {f !== 'unresolved' || unresolved ? (
-                      <span className="text-xs opacity-60">{data.photos.filter((photo) => matches(photo, f, unresolvedPhotoIds)).length}</span>
-                    ) : null}
-                  </button>
-                );
-              })}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div role="group" aria-label="Lọc ảnh" className="flex flex-wrap gap-1.5">
+                {(Object.keys(FILTER_LABEL) as PhotoFilter[]).map((f) => {
+                  const count = data.photos.filter((photo) => matches(photo, f, unresolvedPhotoIds)).length;
+                  if (f === 'prints' && filter !== f && data.gatePhotoCount === 0 && data.tablePhotoCount === 0 && count === 0) return null;
+                  const Icon = FILTER_ICON[f];
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={filter === f}
+                      onClick={() => setFilter(f)}
+                      className={`${chip(filter === f)} px-2.5 sm:px-3.5`}
+                    >
+                      <Icon width={14} height={14} /> {FILTER_LABEL[f]} {f !== 'unresolved' || unresolved ? (
+                        <span className="text-xs opacity-60">{count}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+              <PhotoSort value={sort} onChange={setSort} />
             </div>
             {filter === 'unresolved' && !unresolved ? (
               <p className="py-16 text-center text-sm text-neutral-500" role="status">
@@ -495,10 +515,17 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
                     <span className="pointer-events-none absolute right-2.5 top-2.5 max-w-[60%] truncate text-[11px] font-medium text-white drop-shadow">
                       {p.fileName}
                     </span>
+                    {isPrintPhoto(p) && (
+                      <div className="pointer-events-none absolute left-2 top-8 flex max-w-[calc(100%-1rem)] flex-wrap gap-1">
+                        {printOptions.filter(({ flag }) => p[flag]).map(({ kind, label }) => (
+                          <PrintBadge key={kind} kind={kind} label={label} />
+                        ))}
+                      </div>
+                    )}
                     <TileFooter pickedBy={p.pickedBy.map((id) => chooserName.get(id) ?? '?')} commentCount={p.commentCount} reserveRight={!storageLocked} />
                     {!storageLocked && (
                       <button type="button"
-                        className="pointer-events-none absolute bottom-2 right-2 z-10 grid size-9 translate-y-1.5 place-items-center rounded-full bg-neutral-950/75 text-white opacity-0 transition-[opacity,translate,background-color] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 hover:bg-neutral-950 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [@media(hover:none)]:hidden"
+                        className="pointer-events-none absolute bottom-2 right-2 z-10 grid size-9 translate-y-1.5 place-items-center rounded-full bg-[#0a0a0a]/75 text-white opacity-0 transition-[opacity,translate,background-color] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 hover:bg-[#0a0a0a] focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [@media(hover:none)]:hidden"
                         aria-label={`Tải bản chỉnh sửa cho ${p.fileName}`} title="Tải bản chỉnh sửa"
                         onClick={() => setEditedUpload({ photoId: p.id })}>
                         <UploadIcon width={17} height={17} />
@@ -513,13 +540,13 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
         {tab === 'upload' && <UploadPanel album={data} uploader={uploader} />}
         {tab === 'settings' && (
           <div className="flex max-w-2xl flex-col gap-8">
-            <section className="rounded-panel bg-white p-6 shadow-sm ring-1 ring-neutral-900/5">
+            <section className="rounded-panel bg-surface p-6 shadow-sm ring-1 ring-neutral-900/5">
               <EditAlbumForm key={data.id} album={data} />
             </section>
             <section className="rounded-panel bg-red-50/60 p-6 ring-1 ring-red-100">
               <h2 className="font-semibold text-red-700">Xoá album</h2>
               <p className="mb-4 mt-1 text-sm text-neutral-600">Xoá toàn bộ ảnh, lượt chọn và góp ý. Link khách sẽ không mở được nữa.</p>
-              <button type="button" className={`${btn.secondary} bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50`} onClick={() => setConfirm('delete')}>
+              <button type="button" className={`${btn.secondary} bg-surface text-red-700 ring-1 ring-red-200 hover:bg-red-50`} onClick={() => setConfirm('delete')}>
                 <TrashIcon width={16} height={16} /> Xoá album
               </button>
             </section>
@@ -532,7 +559,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
           initiallyShowComments={params.get('comments') === '1'}
           album={data}
           comments={comments.data ?? []}
-          order={(visible.some((p) => p.id === openPhotoId) ? visible : data.photos).map((p) => p.id)}
+          order={(visible.some((p) => p.id === openPhotoId) ? visible : sortedPhotos).map((p) => p.id)}
           photoId={openPhotoId}
           coverBusy={savingCover}
           onUploadEdited={storageLocked ? undefined : (photoId) => setEditedUpload({ photoId })}
@@ -599,6 +626,8 @@ function matches(p: StudioPhoto, f: PhotoFilter, unresolvedPhotoIds: ReadonlySet
       return true;
     case 'picked':
       return p.pickedBy.length > 0;
+    case 'prints':
+      return isPrintPhoto(p);
     case 'commented':
       return p.commentCount > 0;
     case 'unresolved':

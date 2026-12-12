@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import type { AlbumDetail, AlbumSummary } from '@trap-anh/shared';
-import { albumCodePrefix, defaultStorageExpiry } from '@trap-anh/shared';
+import type { AlbumDetail, AlbumSummary, AlbumTemplate, NextAlbumCode } from '@trap-anh/shared';
+import { ALBUM_PACKAGE_PALETTE, albumCodePrefix, defaultStorageExpiry } from '@trap-anh/shared';
 import { createTestApp, registerStudio, type TestApp } from '../app.js';
 
 let t: TestApp;
@@ -224,9 +224,98 @@ describe('xoá album', () => {
   });
 });
 
+describe('gói chụp của album', () => {
+  const path = '/api/studio/album-templates';
+  const input = { name: 'Gói kỷ niệm', quota: 30, selectionDays: 7, welcomeMessage: null, folderNames: [] };
+
+  it('lưu số lượng ảnh in trên album riêng với gói chụp', async () => {
+    const created = await request(t.http()).post(path).set('Cookie', cookie)
+      .send({ ...input, gatePhotoCount: 1, tablePhotoCount: 3 }).expect(201);
+    const { id: albumTemplateId } = created.body as AlbumTemplate;
+    const album = await createAlbum(cookie, { albumTemplateId, gatePhotoCount: 0 });
+    expect(album).toMatchObject({ gatePhotoCount: 0, tablePhotoCount: 3 });
+
+    await request(t.http()).put(`${path}/${albumTemplateId}`).set('Cookie', cookie)
+      .send({ ...input, gatePhotoCount: 2, tablePhotoCount: 5 }).expect(200);
+    const saved = await request(t.http()).get(`/api/albums/${album.id}`).set('Cookie', cookie).expect(200);
+    expect(saved.body).toMatchObject({ gatePhotoCount: 0, tablePhotoCount: 3 });
+    await request(t.http()).patch(`/api/albums/${album.id}`).set('Cookie', cookie)
+      .send({ gatePhotoCount: 4, tablePhotoCount: 0 }).expect(200);
+    await request(t.http()).patch(`/api/albums/${album.id}`).set('Cookie', cookie)
+      .send({ gatePhotoCount: 1.5, tablePhotoCount: 6 }).expect(400);
+    const updated = await request(t.http()).get(`/api/albums/${album.id}`).set('Cookie', cookie).expect(200);
+    expect(updated.body).toMatchObject({ gatePhotoCount: 4, tablePhotoCount: 0 });
+    const packageList = await request(t.http()).get(path).set('Cookie', cookie).expect(200);
+    expect(packageList.body).toEqual([expect.objectContaining({ id: albumTemplateId, gatePhotoCount: 2, tablePhotoCount: 5 })]);
+    await request(t.http()).post('/api/albums').set('Cookie', cookie)
+      .send({ code: 'IN-01', title: 'Album', tablePhotoCount: -1 }).expect(400);
+  });
+
+  it('lưu số ảnh cổng và ảnh để bàn riêng, giữ số cũ nếu người gọi không gửi lại', async () => {
+    const created = await request(t.http()).post(path).set('Cookie', cookie).send(input).expect(201);
+    const template = created.body as AlbumTemplate;
+    expect(template).toMatchObject({ gatePhotoCount: 0, tablePhotoCount: 0 });
+    const endpoint = `${path}/${template.id}`;
+
+    await request(t.http()).put(endpoint).set('Cookie', cookie)
+      .send({ ...input, gatePhotoCount: 1, tablePhotoCount: 3 }).expect(200);
+    await request(t.http()).put(endpoint).set('Cookie', cookie).send({ ...input, gatePhotoCount: -1 }).expect(400);
+    await request(t.http()).put(endpoint).set('Cookie', cookie).send({ ...input, tablePhotoCount: 1.5 }).expect(400);
+    await request(t.http()).put(endpoint).set('Cookie', cookie).send(input).expect(200);
+    const list = (await request(t.http()).get(path).set('Cookie', cookie).expect(200)).body as AlbumTemplate[];
+    expect(list[0]).toMatchObject({ gatePhotoCount: 1, tablePhotoCount: 3 });
+  });
+
+  it('xoay vòng 10 màu pastel theo thứ tự, kể cả khi tạo đồng thời', async () => {
+    const responses = await Promise.all(Array.from({ length: 14 }, (_, index) =>
+      request(t.http()).post(path).set('Cookie', cookie).send({ ...input, name: `Gói ${index}` }).expect(201)));
+    const colors = responses.map(({ body }) => (body as AlbumTemplate).color);
+    expect(colors).toHaveLength(14);
+    expect(new Set(colors).size).toBe(10);
+    const palette = ALBUM_PACKAGE_PALETTE.map(({ color }) => color);
+    expect(colors.sort()).toEqual([...palette, ...palette.slice(0, 4)].sort());
+  });
+
+  it('gắn gói cho album cũ, giữ số ảnh và dùng cùng màu trong danh sách album', async () => {
+    const response = await request(t.http()).post(path).set('Cookie', cookie).send(input).expect(201);
+    const template = response.body as AlbumTemplate;
+    const badge = { id: template.id, name: template.name, color: template.color, quota: 30, customized: false };
+
+    const album = await createAlbum(cookie, { albumTemplateId: template.id, quota: 30 });
+    expect(album.albumPackage).toEqual(badge);
+    const custom = await createAlbum(cookie, { quota: 35, allowDownload: false });
+    expect(custom.albumPackage).toBeNull();
+    const linked = await request(t.http()).patch(`/api/albums/${custom.id}`).set('Cookie', cookie)
+      .send({ albumTemplateId: template.id }).expect(200);
+    expect(linked.body).toMatchObject({
+      quota: 35, allowDownload: false, selectionDeadline: custom.selectionDeadline,
+      albumPackage: { ...badge, customized: true },
+    });
+
+    await request(t.http()).put(`${path}/${template.id}`).set('Cookie', cookie)
+      .send({ ...input, quota: 40 }).expect(200);
+    const list = (await request(t.http()).get('/api/albums').set('Cookie', cookie).expect(200)).body as AlbumSummary[];
+    expect(list.find((item) => item.id === album.id)?.albumPackage).toEqual(badge);
+    expect(list.find((item) => item.id === custom.id)?.albumPackage?.customized).toBe(true);
+
+    const other = await registerStudio(t);
+    await request(t.http()).post('/api/albums').set('Cookie', other.cookie)
+      .send({ code: 'TEST', title: 'Album', albumTemplateId: template.id }).expect(404);
+    const otherAlbum = await createAlbum(other.cookie);
+    await request(t.http()).patch(`/api/albums/${otherAlbum.id}`).set('Cookie', other.cookie)
+      .send({ albumTemplateId: template.id }).expect(404);
+
+    await request(t.http()).delete(`${path}/${template.id}`).set('Cookie', cookie).expect(204);
+    const saved = (await request(t.http()).get(`/api/albums/${album.id}`).set('Cookie', cookie).expect(200)).body as AlbumDetail;
+    expect(saved.albumPackage).toBeNull();
+    expect(saved.quota).toBe(30);
+  });
+});
+
 describe('mã album gợi ý', () => {
-  const nextCode = async (c = cookie) =>
-    ((await request(t.http()).get('/api/albums/next-code').set('Cookie', c).expect(200)).body as { code: string }).code;
+  const suggestion = async (c = cookie) =>
+    (await request(t.http()).get('/api/albums/next-code').set('Cookie', c).expect(200)).body as NextAlbumCode;
+  const nextCode = async (c = cookie) => (await suggestion(c)).code;
 
   it('album đầu tiên trong ngày là YYMMDD-001 (giờ VN)', async () => {
     expect(await nextCode()).toBe(`${albumCodePrefix(new Date())}001`);
@@ -245,6 +334,22 @@ describe('mã album gợi ý', () => {
     await createAlbum(other.cookie, { code: `${albumCodePrefix(new Date())}004` });
     expect(await nextCode()).toBe(`${albumCodePrefix(new Date())}001`);
     expect(await nextCode(other.cookie)).toBe(`${albumCodePrefix(new Date())}005`);
+  });
+
+  it('gợi ý thiết lập từ album đứng đầu danh sách của studio', async () => {
+    expect((await suggestion()).defaults).toBeUndefined();
+    const earlier = await createAlbum(cookie, { quota: 10 });
+    await t.prisma.album.update({ where: { id: earlier.id }, data: { createdAt: new Date(Date.now() - DAY) } });
+    const latest = await createAlbum(cookie, {
+      quota: 36, allowDownload: false, selectionDeadline: iso(14 * DAY), storageExpiresAt: null, pin: '1234',
+    });
+    const other = await registerStudio(t);
+    await createAlbum(other.cookie, { quota: 50 });
+
+    expect((await suggestion()).defaults).toEqual({
+      quota: 36, allowDownload: false, selectionDeadline: latest.selectionDeadline,
+      storageExpiresAt: null, createdAt: latest.createdAt,
+    });
   });
 
   it('chưa đăng nhập 401', async () => {

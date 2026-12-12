@@ -23,7 +23,7 @@ export function Avatar({ name, dark = false, size = 32 }: { name: string; dark?:
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${dark ? 'bg-neutral-900 text-white' : avatarTone(name)}`}
+      className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${dark ? 'bg-neutral-900 text-surface' : avatarTone(name)}`}
       style={{ width: size, height: size, fontSize: size * 0.42 }}
     >
       {initial(name)}
