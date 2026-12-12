@@ -85,6 +85,17 @@ export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload
           >
             {album.title}
           </p>
+          {album.allowDownload && (
+            <button
+              type="button"
+              className={barBtn(solid)}
+              aria-label="Xem lại nhắc nhở tải ảnh"
+              title="Xem lại nhắc nhở tải ảnh"
+              onClick={onRemindDownload}
+            >
+              <BellIcon width={16} height={16} />
+            </button>
+          )}
           <ThemeToggle className={barBtn(solid)} iconSize={16} />
           <button type="button" aria-label="Chia sẻ" className={barBtn(solid)} onClick={() => {
             setShareViewOnly(false);
@@ -93,20 +104,9 @@ export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload
             <ShareIcon width={16} height={16} /> <span className="hidden sm:inline">Chia sẻ</span>
           </button>
           {album.allowDownload && (
-            <>
-              <button
-                type="button"
-                className={`grid h-9 min-w-9 shrink-0 place-items-center rounded-button shadow-sm transition ${primaryButtonColors}`}
-                aria-label="Xem lại nhắc nhở tải ảnh"
-                title="Xem lại nhắc nhở tải ảnh"
-                onClick={onRemindDownload}
-              >
-                <BellIcon width={16} height={16} />
-              </button>
-              <button type="button" aria-label="Tải ảnh" className={barBtn(solid)} onClick={onDownload}>
-                <DownloadIcon width={16} height={16} /> <span className="hidden sm:inline">Tải ảnh</span>
-              </button>
-            </>
+            <button type="button" aria-label="Tải ảnh" className={barBtn(solid)} onClick={onDownload}>
+              <DownloadIcon width={16} height={16} /> <span className="hidden sm:inline">Tải ảnh</span>
+            </button>
           )}
           {album.selectionOpen && (album.pickedCount > 0 || hasPrintPicks(album)) && (
             <button
