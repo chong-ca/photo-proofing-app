@@ -4,16 +4,18 @@ export const DEFAULT_PRIMARY = '#a51e33';
 
 /** Màu gợi ý trong Cài đặt: đều đủ tương phản trên nền trắng. */
 export const PRIMARY_PRESETS = [
-  { hex: DEFAULT_PRIMARY, name: 'Đỏ son (mặc định)' },
-  { hex: '#171717', name: 'Đen' },
-  { hex: '#e11d48', name: 'Hồng đậm' },
-  { hex: '#c2410c', name: 'Cam đất' },
-  { hex: '#a16207', name: 'Vàng đồng' },
-  { hex: '#15803d', name: 'Xanh lá' },
-  { hex: '#0f766e', name: 'Xanh ngọc' },
-  { hex: '#1d4ed8', name: 'Xanh dương' },
-  { hex: '#7e22ce', name: 'Tím' },
+  { hex: DEFAULT_PRIMARY, name: 'Đỏ son (mặc định)', pastel: { hex: '#f4a9a9', name: 'Đỏ pastel' } },
+  { hex: '#171717', name: 'Đen', pastel: { hex: '#d4d4d8', name: 'Xám pastel' } },
+  { hex: '#e11d48', name: 'Hồng đậm', pastel: { hex: '#f9b7d0', name: 'Hồng pastel' } },
+  { hex: '#c2410c', name: 'Cam đất', pastel: { hex: '#ffc5a6', name: 'Cam pastel' } },
+  { hex: '#a16207', name: 'Vàng đồng', pastel: { hex: '#f9e29c', name: 'Vàng pastel' } },
+  { hex: '#15803d', name: 'Xanh lá', pastel: { hex: '#b8e3b0', name: 'Xanh lá pastel' } },
+  { hex: '#0f766e', name: 'Xanh ngọc', pastel: { hex: '#a9e0d9', name: 'Xanh ngọc pastel' } },
+  { hex: '#1d4ed8', name: 'Xanh dương', pastel: { hex: '#b2ccfa', name: 'Xanh dương pastel' } },
+  { hex: '#7e22ce', name: 'Tím', pastel: { hex: '#d5baf2', name: 'Tím pastel' } },
 ] as const;
+
+export const PASTEL_PRESETS = PRIMARY_PRESETS.map(({ pastel }) => pastel);
 
 const DARK_TEXT = '#171717';
 const LIGHT_TEXT = '#ffffff';

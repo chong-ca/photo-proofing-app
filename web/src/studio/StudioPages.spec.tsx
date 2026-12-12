@@ -1146,6 +1146,24 @@ describe('cài đặt studio', () => {
     await waitFor(() => expect(fake.state.settings.primaryColor).toBe('#fde68a'));
   });
 
+  it('màu pastel: chọn trong bảng màu rồi lưu làm màu chủ đạo', async () => {
+    const { fake } = setup({ albums: [] }, '/studio/settings');
+    const palette = await screen.findByRole('group', { name: 'Màu pastel' });
+    const preview = screen.getByRole('figure', { name: 'Xem trước album khách' });
+    expect(preview.style.getPropertyValue('--color-primary-fill')).toBe('#a51e33');
+    const swatch = within(palette).getByRole('button', { name: 'Xanh dương pastel' });
+    fireEvent.click(swatch);
+    expect(swatch).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Màu tuỳ chọn')).toHaveValue('#b2ccfa');
+    expect(preview.style.getPropertyValue('--color-primary-fill')).toBe('#b2ccfa');
+    expect(preview.style.getPropertyValue('--color-on-primary-fill')).toBe('#171717');
+    expect(fake.callsTo('PATCH', '/api/studio')).toHaveLength(0);
+    saveStudioInfo();
+    await waitFor(() => expect(fake.state.settings.primaryColor).toBe('#b2ccfa'));
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--brand-primary')).toBe('#b2ccfa'));
+    expect(document.documentElement.style.getPropertyValue('--brand-on-primary')).toBe('#171717');
+  });
+
   it('logo: tải lên thì hiện ảnh, xoá thì về "Chưa có logo"', async () => {
     const { fake } = setup({ albums: [] }, '/studio/settings');
     const file = new File([new Uint8Array(100)], 'logo.png', { type: 'image/png' });

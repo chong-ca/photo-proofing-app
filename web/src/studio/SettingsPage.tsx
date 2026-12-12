@@ -13,8 +13,9 @@ import { errorMessage } from '../api/http';
 import { btn, input } from '../ui/button';
 import { fieldErrors } from '../ui/form';
 import { useToast } from '../ui/toast';
-import { DEFAULT_PRIMARY, isTooLight, onPrimaryColor, PRIMARY_PRESETS } from '../ui/brand';
-import { ChatIcon, CheckIcon, ChevronDownIcon, EyeIcon, FolderIcon, ImageIcon, PlusIcon, TrashIcon, UndoIcon, UploadIcon, UserIcon, WarningIcon } from '../ui/icons';
+import { DEFAULT_PRIMARY, isTooLight, onPrimaryColor, PASTEL_PRESETS, PRIMARY_PRESETS } from '../ui/brand';
+import { ChatIcon, CheckIcon, ChevronDownIcon, FolderIcon, ImageIcon, PlusIcon, TrashIcon, UndoIcon, UploadIcon, UserIcon, WarningIcon } from '../ui/icons';
+import { AlbumThemePreview } from './AlbumThemePreview';
 import { StudioAlbumPackages } from './AlbumTemplates';
 import { Field } from './AuthPages';
 import { SettingsSection } from './SettingsSection';
@@ -135,7 +136,7 @@ function StudioForm({ settings }: { settings: StudioSettings }) {
           <input className={input} type="url" inputMode="url" value={form.website} onChange={set('website')} placeholder="studio.vn" />
         </Field>
         <p className="text-xs text-neutral-500 sm:col-span-2">Mục liên hệ để trống sẽ được ẩn trên album.</p>
-        <ColorPicker value={color} onChange={setColor} error={errors.primaryColor} />
+        <ColorPicker value={color} onChange={setColor} error={errors.primaryColor} studioName={form.name} logoUrl={settings.logoUrl} />
       </fieldset>
       {dirty && save.isError && (
         <p role="alert" className="text-sm text-error">
@@ -151,27 +152,41 @@ function StudioForm({ settings }: { settings: StudioSettings }) {
   );
 }
 
-function ColorPicker({ value, onChange, error }: { value: string | null; onChange: (hex: string | null) => void; error?: string | undefined }) {
+function ColorSwatches({ presets, current, onChange }: {
+  presets: readonly { hex: string; name: string }[];
+  current: string;
+  onChange: (hex: string | null) => void;
+}) {
+  return presets.map(({ hex, name }) => (
+    <button
+      key={hex}
+      type="button"
+      aria-label={name}
+      aria-pressed={current === hex}
+      title={name}
+      className={`grid size-9 place-items-center rounded-full border border-black/10 ring-offset-2 transition ${current === hex ? 'ring-2 ring-neutral-900' : 'hover:scale-105'}`}
+      style={{ backgroundColor: hex, color: onPrimaryColor(hex) }}
+      onClick={() => onChange(hex === DEFAULT_PRIMARY ? null : hex)}
+    >
+      {current === hex && <CheckIcon width={16} height={16} />}
+    </button>
+  ));
+}
+
+function ColorPicker({ value, onChange, error, studioName, logoUrl }: {
+  value: string | null;
+  onChange: (hex: string | null) => void;
+  error?: string | undefined;
+  studioName: string;
+  logoUrl: string | null;
+}) {
   const current = value ?? DEFAULT_PRIMARY;
   return (
     <fieldset className="mt-2 min-w-0 rounded-xl border border-neutral-200 bg-neutral-50/60 px-3 pb-3 sm:col-span-2 sm:px-4 sm:pb-4">
       <legend className="px-1 text-sm font-semibold text-neutral-800">Màu chủ đạo</legend>
       <p className="mb-3 mt-1 text-xs leading-relaxed text-neutral-600">Dùng cho nút và điểm nhấn ở trang quản lý và album của khách.</p>
       <div className="flex flex-wrap items-center gap-2.5">
-        {PRIMARY_PRESETS.map((p) => (
-          <button
-            key={p.hex}
-            type="button"
-            aria-label={p.name}
-            aria-pressed={current === p.hex}
-            title={p.name}
-            className={`grid size-9 place-items-center rounded-full ring-offset-2 transition ${current === p.hex ? 'ring-2 ring-neutral-900' : 'hover:scale-105'}`}
-            style={{ backgroundColor: p.hex, color: onPrimaryColor(p.hex) }}
-            onClick={() => onChange(p.hex === DEFAULT_PRIMARY ? null : p.hex)}
-          >
-            {current === p.hex && <CheckIcon width={16} height={16} />}
-          </button>
-        ))}
+        <ColorSwatches presets={PRIMARY_PRESETS} current={current} onChange={onChange} />
         <label className="flex items-center gap-2 rounded-full border border-neutral-200 bg-surface py-1 pl-1 pr-3 text-sm text-neutral-700">
           <input
             type="color"
@@ -183,21 +198,19 @@ function ColorPicker({ value, onChange, error }: { value: string | null; onChang
           <span className="font-mono text-xs uppercase">{current}</span>
         </label>
       </div>
+      <div className="mt-3" role="group" aria-labelledby="pastel-palette-label">
+        <p id="pastel-palette-label" className="mb-2 text-xs font-medium text-neutral-600">Màu pastel</p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ColorSwatches presets={PASTEL_PRESETS} current={current} onChange={onChange} />
+        </div>
+      </div>
       {isTooLight(current) && (
         <p role="status" className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
           <WarningIcon width={14} height={14} /> Màu này khá nhạt, nút và chữ trên nền trắng sẽ khó nhìn.
         </p>
       )}
       {error && <p className="mt-3 text-xs text-error">{error}</p>}
-      <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200 bg-surface">
-        <div aria-hidden="true" className="h-1" style={{ backgroundColor: current }} />
-        <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 text-sm">
-          <span className="inline-flex items-center gap-2 font-medium text-neutral-600"><EyeIcon width={16} height={16} /> Xem trước trên album</span>
-          <span className="inline-flex items-center rounded-button px-3.5 py-2 text-xs font-semibold" style={{ backgroundColor: current, color: onPrimaryColor(current) }}>
-            Chốt danh sách
-          </span>
-        </div>
-      </div>
+      <AlbumThemePreview color={current} studioName={studioName} logoUrl={logoUrl} />
     </fieldset>
   );
 }
