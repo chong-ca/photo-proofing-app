@@ -71,13 +71,30 @@ describe('trang giới thiệu', () => {
     expect(screen.getByRole('link', { name: 'Tạo tài khoản miễn phí' })).toHaveAttribute('href', '/studio/register');
   });
 
-  it('menu và nút hero dùng liên kết đến section có thật, kể cả bảng giá tải từ API', async () => {
+  it('chỉ tải video khi bấm xem demo và gỡ trình phát khi đóng', async () => {
+    setup('/');
+    const trigger = screen.getByRole('button', { name: COPY.vi.hero.secondaryCta });
+    // jsdom chưa hỗ trợ hai phương thức của dialog gốc.
+    const player = document.getElementById(trigger.getAttribute('aria-controls')!) as HTMLDialogElement;
+    player.showModal = () => { player.open = true; };
+    player.close = () => {
+      player.open = false;
+      player.dispatchEvent(new Event('close'));
+    };
+    expect(document.querySelector('video')).toBeNull();
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: COPY.vi.hero.secondaryCta });
+    expect(dialog.querySelector('video')).toHaveAttribute('src', '/demo/trap-anh-60s.mp4');
+    fireEvent.click(within(dialog).getByRole('button', { name: COPY.vi.hero.closeVideo }));
+    await waitFor(() => expect(document.querySelector('video')).toBeNull());
+  });
+
+  it('menu dùng liên kết đến section có thật, kể cả bảng giá tải từ API', async () => {
     const scroll = vi.spyOn(sectionScroll, 'scrollToSection').mockReturnValue(vi.fn());
     const { router } = setup('/');
     const labels = [
       [COPY.vi.nav.features, 'features'],
       [COPY.vi.nav.how, 'how'],
-      [COPY.vi.hero.secondaryCta, 'how'],
       [COPY.vi.nav.pricing, 'pricing'],
       [COPY.vi.nav.faq, 'faq'],
     ] as const;

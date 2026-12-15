@@ -14,7 +14,7 @@ export interface LandingCopy {
     features: string; how: string; pricing: string; faq: string; login: string;
     register: string; registerShort: string; switchLabel: string; menu: string; closeMenu: string;
   };
-  hero: { badge: string; titleLead: string; titleAccent: string; subtitle: string; primaryCta: string; secondaryCta: string; note: string };
+  hero: { badge: string; titleLead: string; titleAccent: string; subtitle: string; primaryCta: string; secondaryCta: string; closeVideo: string; note: string };
   demo: {
     albumTitle: string; preview: string; hint: string; submit: string; chooseAgain: string;
     submitted: (count: number) => string; picked: (count: number) => string;
@@ -60,7 +60,8 @@ const vi: LandingCopy = {
     subtitle:
       'Gửi một đường link để khách chọn ảnh và góp ý. Studio nhận ngay danh sách ảnh đã chốt.',
     primaryCta: 'Tạo tài khoản studio',
-    secondaryCta: 'Xem cách hoạt động',
+    secondaryCta: 'Xem demo 60s',
+    closeVideo: 'Đóng video',
     note: 'Bắt đầu miễn phí · Khách không cần tạo tài khoản',
   },
   demo: {
@@ -167,7 +168,8 @@ const en: LandingCopy = {
     subtitle:
       'Send one link for clients to choose photos and leave feedback. Your studio gets the final selection in one place.',
     primaryCta: 'Create a studio account',
-    secondaryCta: 'See how it works',
+    secondaryCta: 'Watch 60s demo',
+    closeVideo: 'Close video',
     note: 'Free to start · Clients never need an account',
   },
   demo: {

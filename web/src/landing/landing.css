@@ -164,6 +164,21 @@
 .landing-hero-link:hover { background: rgb(255 255 255 / 11%); }
 .landing-hero-note { color: #d5afb6; }
 
+.landing-video {
+  margin: auto;
+  width: min(100% - 1.5rem, 28rem, (100dvh - 5rem) * 9 / 16);
+  max-height: none;
+  border-radius: var(--radius-panel);
+  background: var(--landing-deep);
+  color: var(--landing-paper);
+  box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 35%);
+}
+
+.landing-video::backdrop {
+  background: rgb(18 6 10 / 82%);
+  backdrop-filter: blur(6px);
+}
+
 .landing-gallery {
   min-width: 0;
   padding: clamp(0.65rem, 1.4vw, 1rem);

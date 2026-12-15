@@ -52,6 +52,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
   const t = COPY[lang];
   const headerRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const video = useResponsiveDialog();
   const menu = useResponsiveDialog('(min-width: 64rem)');
   const stopSectionScroll = useRef<(() => void) | undefined>(undefined);
   const navigate = useNavigate();
@@ -186,6 +187,29 @@ export function LandingPage({ lang }: { lang: Lang }) {
         </Link>
       </SideMenu>
 
+      <dialog {...video.dialog} aria-label={t.hero.secondaryCta} className="landing-video">
+        <div className="flex items-center justify-between pl-4">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <img src={PRODUCT_MARK_URL} width={24} height={24} alt="" />
+            {PRODUCT_NAME}
+          </span>
+          <button type="button" className="landing-menu-button" aria-label={t.hero.closeVideo} onClick={video.close}>
+            <CloseIcon />
+          </button>
+        </div>
+        {video.trigger['aria-expanded'] && (
+          <video
+            src="/demo/trap-anh-60s.mp4"
+            aria-label={t.hero.secondaryCta}
+            lang="vi"
+            className="aspect-[9/16] w-full bg-black"
+            controls
+            playsInline
+            autoPlay
+          />
+        )}
+      </dialog>
+
       <main ref={mainRef}>
         <section className="landing-hero">
           <div className="landing-shell landing-hero-layout grid items-center">
@@ -195,13 +219,20 @@ export function LandingPage({ lang }: { lang: Lang }) {
               </p>
               <h1 className="landing-hero-title">{t.hero.titleLead}{' '}<em>{t.hero.titleAccent}</em></h1>
               <p className="landing-hero-description mt-6 max-w-xl leading-relaxed">{t.hero.subtitle}</p>
-              <div className="mt-8 flex flex-wrap gap-2.5">
-                <Link to="/studio/register" className={`${btn.primary} landing-primary px-5 py-3`}>
+              <div className="mt-8 flex flex-wrap gap-2.5 max-[380px]:flex-col">
+                <Link to="/studio/register" className={`${btn.primary} landing-primary px-3 py-3 sm:px-5`}>
                   {t.hero.primaryCta}
                 </Link>
-                <a href="#how" onClick={openSection} className="landing-hero-link inline-flex items-center rounded-button px-4 py-3 text-sm font-medium">
+                <button
+                  {...video.trigger}
+                  type="button"
+                  className="landing-hero-link inline-flex items-center justify-center gap-2 rounded-button px-3 py-3 text-sm font-medium sm:px-4"
+                >
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M3 2.7a1 1 0 0 1 1.5-.86l9 5.3a1 1 0 0 1 0 1.72l-9 5.3A1 1 0 0 1 3 13.3Z" />
+                  </svg>
                   {t.hero.secondaryCta}
-                </a>
+                </button>
               </div>
               <p className="landing-hero-note mt-5 text-sm">{t.hero.note}</p>
             </div>
