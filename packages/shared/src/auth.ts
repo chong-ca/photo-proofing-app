@@ -33,3 +33,11 @@ export const sessionUserSchema = z.object({
   studio: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
+
+export const forgotPasswordRequestSchema = z.object({ email });
+export type ForgotPasswordRequest = z.input<typeof forgotPasswordRequestSchema>;
+export const resetPasswordRequestSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Link đặt lại mật khẩu không hợp lệ'),
+  password,
+});
+export type ResetPasswordRequest = z.input<typeof resetPasswordRequestSchema>;

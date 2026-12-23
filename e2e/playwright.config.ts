@@ -29,7 +29,7 @@ export default defineConfig({
     },
     {
       name: 'mobile',
-      testMatch: /mobile\.spec\.ts/,
+      testMatch: /(?:mobile|guide)\.spec\.ts/,
       // Khung iPhone 13 nhưng chạy Chromium: dùng trình duyệt có sẵn, vẫn có cảm ứng và isMobile.
       use: {
         browserName: 'chromium',
@@ -40,6 +40,12 @@ export default defineConfig({
         userAgent: devices['Pixel 7'].userAgent,
       },
     },
+    // Safari iOS mô phỏng bổ sung khi người chạy đã cài WebKit; mặc định không cần tải browser khác.
+    ...(process.env.MOBILE_WEBKIT === '1' ? [{
+      name: 'mobile-webkit',
+      testMatch: /(?:mobile|guide)\.spec\.ts/,
+      use: { ...devices['iPhone 13'], browserName: 'webkit' as const },
+    }] : []),
   ],
   webServer: [
     {

@@ -92,10 +92,12 @@ test('tạo album theo mẫu, yêu cầu thêm ảnh, xử lý góp ý và tải
 
   const phone = await browser.newContext({ ...devices['Pixel 7'], locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' });
   try {
+    await phone.addInitScript(() => localStorage.setItem('trap-anh:album:photo-guide-v2-seen', '1'));
     let guest = await phone.newPage();
     const publicPath = `/api/public/a/${album.publicToken}`;
     await guest.goto(`/a/${album.publicToken}`);
     await guest.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).click();
+    await guest.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
     await expect(guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeVisible();
     await expect(guest.getByRole('dialog')).toHaveCount(0);
     await expect(guest.getByText(legacyWelcome)).toHaveCount(0);

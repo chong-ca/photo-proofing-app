@@ -48,12 +48,13 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
 
   const done = uploader.items.filter((i) => i.status === 'done').length;
   const failed = uploader.items.filter((i) => i.status === 'error');
+  const retryable = failed.filter((item) => item.retryable);
   const awaitingMatch = uploader.items.filter((i) => i.status === 'needs-match');
   const matching = awaitingMatch.find((i) => i.id === matchingId);
 
   return (
     <section className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Loại ảnh upload" className="inline-flex w-fit gap-0.5 rounded-panel bg-neutral-200/60 p-1">
+      <div data-studio-guide="upload-kind" role="radiogroup" aria-label="Loại ảnh upload" className="inline-flex w-fit gap-0.5 rounded-panel bg-neutral-200/60 p-1">
         {(
           [
             ['ORIGINAL', 'Ảnh gốc', ImageIcon],
@@ -85,14 +86,14 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
             placeholder={album.folders.length === 0 ? 'Chưa có thư mục' : 'Chọn thư mục'}
           />
           <form
-            className="flex gap-2"
+            className="flex min-w-0 max-w-full flex-wrap gap-2 sm:flex-nowrap"
             onSubmit={(e) => {
               e.preventDefault();
               if (newFolder.trim()) createFolder.mutate(newFolder.trim());
             }}
           >
             <input
-              className={`${input} py-2`}
+              className={`${input} min-w-0 flex-1 py-2`}
               placeholder="Thư mục mới (vd Tiệc)"
               aria-label="Tên thư mục mới"
               value={newFolder}
@@ -133,7 +134,7 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
           <span className="hidden sm:inline">Kéo thả ảnh vào đây · </span>
           JPEG, PNG, WebP, HEIC/HEIF · tối đa 50MB/ảnh
         </p>
-        <div className="flex flex-wrap justify-center gap-2">
+        <div data-studio-guide="upload-files" className="flex flex-wrap justify-center gap-2">
           <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2`}>
             <UploadIcon width={16} height={16} /> Chọn ảnh từ máy
             <input
@@ -171,12 +172,18 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
               {awaitingMatch.length > 0 && <span className="text-amber-800"> · {awaitingMatch.length} chờ ghép</span>}
               {uploader.running && ' · đang upload…'}
             </span>
+            {retryable.length > 0 && (
+              <button type="button" className={btn.secondary} onClick={() => retryable.forEach(uploader.retry)}>
+                Thử lại {retryable.length} ảnh lỗi
+              </button>
+            )}
             {done > 0 && (
               <button type="button" className={`${btn.ghost} ml-auto`} onClick={uploader.clearFinished}>
                 <EyeOffIcon width={16} height={16} /> Ẩn ảnh đã xong
               </button>
             )}
           </div>
+          {uploader.running && <p className="mb-2 text-xs text-neutral-600">Giữ trang album mở đến khi tải ảnh xong.</p>}
           <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
             {uploader.items.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-2">
@@ -194,7 +201,14 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
                     </button>
                   </>
                 ) : (
-                  <UploadFeedback item={i} />
+                  <>
+                    <UploadFeedback item={i} />
+                    {i.retryable && (
+                      <button type="button" className={btn.ghost} aria-label={`Thử lại ${i.file.name}`} onClick={() => uploader.retry(i)}>
+                        Thử lại
+                      </button>
+                    )}
+                  </>
                 )}
               </li>
             ))}

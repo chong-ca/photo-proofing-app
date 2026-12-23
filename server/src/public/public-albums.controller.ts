@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@trap-anh/shared';
 import { AlbumEmailSubscriptionsService } from '../album-email/album-email-subscriptions.service.js';
 import { ExtraPhotosService } from '../albums/extra-photos.service.js';
+import { RateLimit, RateLimitGuard, MINUTE } from '../common/rate-limit.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import {
   ACCESS_TTL_SECONDS,
@@ -50,6 +51,8 @@ export class PublicAlbumsController {
   }
 
   @Post('unlock')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'guest-unlock', max: 60, windowMs: 15 * MINUTE })
   @HttpCode(204)
   async unlock(
     @Param('token') token: string,
@@ -81,6 +84,8 @@ export class PublicAlbumsController {
   }
 
   @Post('choosers')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'guest-join', max: 60, windowMs: 15 * MINUTE })
   async join(
     @Param('token') token: string,
     @Body(new ZodValidationPipe(joinRequestSchema)) body: z.output<typeof joinRequestSchema>,
@@ -138,6 +143,8 @@ export class PublicAlbumsController {
   }
 
   @Post('extra-photo-request')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'guest-extra', max: 30, windowMs: 15 * MINUTE })
   @HttpCode(200)
   async requestExtraPhotos(@Param('token') token: string, @Req() req: Request): Promise<ExtraPhotoRequest> {
     const now = new Date();
@@ -167,6 +174,8 @@ export class PublicAlbumsController {
   }
 
   @Post('photos/:photoId/comments')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'guest-comment', max: 60, windowMs: 1 * MINUTE })
   async createComment(
     @Param('token') token: string,
     @Param('photoId', uuid) photoId: string,

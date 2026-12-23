@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, matchPath, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { meKey, settingsKey, studioApi } from '../api/studio';
@@ -8,12 +8,13 @@ import { btn } from '../ui/button';
 import { useBrandColor } from '../ui/brand';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { PRODUCT_NAME } from '../ui/product-brand';
-import { CardIcon, FolderIcon, LogoutIcon, SettingsIcon, StaggeredMenuIcon, UndoIcon } from '../ui/icons';
+import { CardIcon, FolderIcon, HelpIcon, LogoutIcon, SettingsIcon, StaggeredMenuIcon, UndoIcon } from '../ui/icons';
 import { SideMenu } from '../ui/SideMenu';
 import { ThemeToggle } from '../ui/Theme';
 import { useToast } from '../ui/toast';
 import { useResponsiveDialog } from '../ui/useResponsiveDialog';
 import { StudioNotifications } from './StudioNotifications';
+import { StudioGuide } from './StudioGuide';
 import { albumListPath } from './status';
 
 const menuButtonClass = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-button bg-neutral-100 text-neutral-700 transition hover:bg-neutral-200';
@@ -27,6 +28,11 @@ export function StudioLayout() {
   const toast = useToast();
   const menu = useResponsiveDialog('(min-width: 40rem)');
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [guideLocation, setGuideLocation] = useState<string | null>(null);
+  const studioRoot = useRef<HTMLDivElement>(null);
+  const guideTrigger = useRef<HTMLButtonElement>(null);
+  const guideOpen = guideLocation === location.key;
+  if (guideLocation !== null && !guideOpen) setGuideLocation(null);
   const me = useQuery({ queryKey: meKey, queryFn: ({ signal }) => studioApi.me(signal) });
   // Màu và logo chỉ để trang trí: chưa tải xong hay lỗi thì vẫn dùng giao diện mặc định.
   const settings = useQuery({
@@ -86,7 +92,8 @@ export function StudioLayout() {
     </>
   );
   return (
-    <div className="min-h-dvh bg-neutral-50">
+    <>
+    <div ref={studioRoot} inert={guideOpen} className="min-h-dvh bg-neutral-50">
       <header className="sticky top-0 z-30 border-b border-neutral-200/70 bg-surface/80 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 sm:gap-3">
           <button
@@ -113,7 +120,18 @@ export function StudioLayout() {
           <nav aria-label="Điều hướng Studio" className="hidden shrink-0 gap-0.5 rounded-panel bg-neutral-100 p-1 sm:flex">
             {navLinks}
           </nav>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <button
+              ref={guideTrigger}
+              type="button"
+              aria-label="Hướng dẫn Studio"
+              aria-haspopup="dialog"
+              title="Hướng dẫn Studio"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-button px-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-primary"
+              onClick={() => setGuideLocation(location.key)}
+            >
+              <HelpIcon width={20} height={20} /> <span className="hidden lg:inline">Hướng dẫn</span>
+            </button>
             <ThemeToggle />
             <StudioNotifications />
             <button
@@ -164,5 +182,10 @@ export function StudioLayout() {
         onConfirm={() => logout.mutate()}
       />
     </div>
+    {guideOpen && <StudioGuide root={studioRoot} onClose={() => {
+      setGuideLocation(null);
+      requestAnimationFrame(() => guideTrigger.current?.focus({ preventScroll: true }));
+    }} />}
+    </>
   );
 }

@@ -1,57 +1,55 @@
-import type { RouteObject } from 'react-router';
+import { Outlet, type RouteObject } from 'react-router';
 import { App } from './App';
-import { AlbumPage } from './album/AlbumPage';
-import { AlbumEmailPage } from './album/AlbumEmailPage';
-import { NotFoundPage } from './NotFoundPage';
-import { StudioLayout } from './studio/StudioLayout';
+import { FullScreenMessage, NotFoundPage } from './NotFoundPage';
 import { LoginPage, RegisterPage } from './studio/AuthPages';
-import { PipelinePage } from './studio/PipelinePage';
-import { NewAlbumDialog } from './studio/AlbumForm';
-import { AlbumDetailPage } from './studio/AlbumDetailPage';
-import { SettingsPage } from './studio/SettingsPage';
-import { BillingPage } from './studio/BillingPage';
-import { AdminLayout } from './admin/AdminLayout';
-import { AdminLoginPage } from './admin/AdminLoginPage';
-import { OverviewPage } from './admin/OverviewPage';
-import { StudiosPage } from './admin/StudiosPage';
-import { PlansPage } from './admin/PlansPage';
-import { PaymentsPage } from './admin/PaymentsPage';
-import { LandingPage } from './landing/LandingPage';
 import { ThemeLayout } from './ui/Theme';
 
-export const routes: RouteObject[] = [
-  { path: '/', element: <LandingPage lang="vi" /> },
-  { path: '/en', element: <LandingPage lang="en" /> },
+// Các màn hình nặng (landing/album/studio/admin) chỉ tải chunk khi người dùng đi vào.
+// Fallback có sẵn trong bundle nhỏ để deep link không hiện màn hình trống.
+const LoadingRoute = () => <FullScreenMessage title="Đang tải…" />;
+const landing = (lang: 'vi' | 'en') => async () => {
+  const { LandingPage } = await import('./landing/LandingPage');
+  return { Component: () => <LandingPage lang={lang} /> };
+};
+
+export const routes: RouteObject[] = [{ Component: Outlet, HydrateFallback: LoadingRoute, children: [
+  { path: '/', lazy: landing('vi') },
+  { path: '/en', lazy: landing('en') },
   { path: '/health', element: <App /> },
-  { element: <ThemeLayout key="album" scope="album" />, children: [{ path: '/a/:token', element: <AlbumPage /> }] },
-  { path: '/thong-bao-email', element: <AlbumEmailPage /> },
+  { element: <ThemeLayout key="album" scope="album" />, children: [
+    { path: '/a/:token', lazy: async () => ({ Component: (await import('./album/AlbumPage')).AlbumPage }) },
+  ] },
+  { path: '/thong-bao-email', lazy: async () => ({ Component: (await import('./album/AlbumEmailPage')).AlbumEmailPage }) },
   {
     path: '/studio',
     element: <ThemeLayout key="studio" scope="studio" />,
     children: [
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
+      { path: 'forgot-password', lazy: async () => ({ Component: (await import('./studio/PasswordRecoveryPages')).ForgotPasswordPage }) },
+      { path: 'reset-password', lazy: async () => ({ Component: (await import('./studio/PasswordRecoveryPages')).ResetPasswordPage }) },
       {
-        element: <StudioLayout />,
+        lazy: async () => ({ Component: (await import('./studio/StudioLayout')).StudioLayout }),
         children: [
-          { path: '', element: <PipelinePage />, children: [{ path: 'albums/new', element: <NewAlbumDialog /> }] },
-          { path: 'albums/:albumId', element: <AlbumDetailPage /> },
-          { path: 'settings', element: <SettingsPage /> },
-          { path: 'billing', element: <BillingPage /> },
+          { path: '', lazy: async () => ({ Component: (await import('./studio/PipelinePage')).PipelinePage }), children: [
+            { path: 'albums/new', lazy: async () => ({ Component: (await import('./studio/AlbumForm')).NewAlbumDialog }) },
+          ] },
+          { path: 'albums/:albumId', lazy: async () => ({ Component: (await import('./studio/AlbumDetailPage')).AlbumDetailPage }) },
+          { path: 'settings', lazy: async () => ({ Component: (await import('./studio/SettingsPage')).SettingsPage }) },
+          { path: 'billing', lazy: async () => ({ Component: (await import('./studio/BillingPage')).BillingPage }) },
         ],
       },
     ],
   },
-  { path: '/admin/login', element: <AdminLoginPage /> },
+  { path: '/admin/login', lazy: async () => ({ Component: (await import('./admin/AdminLoginPage')).AdminLoginPage }) },
   {
-    path: '/admin',
-    element: <AdminLayout />,
+    path: '/admin', lazy: async () => ({ Component: (await import('./admin/AdminLayout')).AdminLayout }),
     children: [
-      { index: true, element: <OverviewPage /> },
-      { path: 'studios', element: <StudiosPage /> },
-      { path: 'plans', element: <PlansPage /> },
-      { path: 'payments', element: <PaymentsPage /> },
+      { index: true, lazy: async () => ({ Component: (await import('./admin/OverviewPage')).OverviewPage }) },
+      { path: 'studios', lazy: async () => ({ Component: (await import('./admin/StudiosPage')).StudiosPage }) },
+      { path: 'plans', lazy: async () => ({ Component: (await import('./admin/PlansPage')).PlansPage }) },
+      { path: 'payments', lazy: async () => ({ Component: (await import('./admin/PaymentsPage')).PaymentsPage }) },
     ],
   },
   { path: '*', element: <NotFoundPage /> },
-];
+] }];

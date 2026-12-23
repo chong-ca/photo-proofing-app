@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
-import { expect, fixturePath, openAsGuest, pick, test } from '../support/fixtures.js';
+import { expect, fixturePath, openAsGuest, pick, submitPicks, test } from '../support/fixtures.js';
 
 interface StudioComment {
   body: string | null;
@@ -145,6 +145,65 @@ test('studio tải ảnh HEIC lên từ bộ chọn ảnh trên điện thoại'
   expect(download.ok()).toBe(true);
   expect(download.headers()['content-type']).toBe('image/heic');
   expect(await download.body()).toEqual(original);
+});
+
+test('mobile thử lại file lỗi khi finalize, giữ nguyên file và key đã đưa lên kho', async ({ page, context, studio }) => {
+  const album = await studio.createAlbum();
+  await studio.signIn(context);
+  await page.goto(`/studio/albums/${album.id}`);
+  await page.getByRole('tab', { name: 'Upload' }).tap();
+
+  const keys: string[] = [];
+  let signingCalls = 0;
+  await page.route(`**/api/albums/${album.id}/uploads`, async (route) => {
+    signingCalls++;
+    await route.continue();
+  });
+  await page.route(`**/api/albums/${album.id}/photos`, async (route) => {
+    const body = route.request().postDataJSON() as { key: string };
+    keys.push(body.key);
+    if (keys.length === 1) await route.fulfill({ status: 429, json: { message: 'Thử lại sau' } });
+    else await route.continue();
+  });
+  await page.getByLabel('Chọn ảnh từ máy').setInputFiles(fixturePath('IMG_0001.jpg'));
+  await expect(page.getByRole('button', { name: 'Thử lại IMG_0001.jpg' })).toBeVisible();
+  await page.getByRole('button', { name: 'Thử lại IMG_0001.jpg' }).tap();
+  await expect(page.getByText('Xong 1/1')).toBeVisible();
+  expect(signingCalls).toBe(1);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+});
+
+test('mobile có nút ảnh trước/sau khi đang so sánh, cả khách lẫn studio', async ({ page, context, studio }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const album = await studio.sentAlbum({ quota: 2 }, ['IMG_0001.jpg', 'IMG_0002.jpg']);
+  await openAsGuest(page, album, 'Khách so sánh');
+  await pick(page, 'IMG_0001.jpg');
+  await pick(page, 'IMG_0002.jpg');
+  await submitPicks(page);
+  await studio.action(album, 'start-editing');
+  await studio.upload(album, ['IMG_0001.jpg', 'IMG_0002.jpg'], 'EDITED');
+  await studio.action(album, 'deliver');
+  await openAsGuest(page, album);
+
+  const verifyNavigation = async () => {
+    await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).tap();
+    const first = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(first.getByRole('slider')).toBeVisible();
+    await expect(first.getByRole('button', { name: 'Ảnh sau' })).toBeInViewport({ ratio: 1 });
+    await first.getByRole('button', { name: 'Ảnh sau' }).tap();
+    const second = page.getByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
+    await expect(second.getByRole('slider')).toBeVisible();
+    await second.getByRole('button', { name: 'Ảnh trước' }).tap();
+    await expect(first).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await first.getByRole('button', { name: 'Đóng', exact: true }).tap();
+  };
+
+  await verifyNavigation();
+  await studio.signIn(context);
+  await page.goto(`/studio/albums/${album.id}`);
+  await verifyNavigation();
 });
 
 /** Kéo ngang bằng con trỏ, như ngón tay vuốt: Lightbox nghe pointerdown/pointerup. */

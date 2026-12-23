@@ -50,6 +50,7 @@ export function LoginPage() {
             required
           />
         </Field>
+        <Link to="/studio/forgot-password" className="self-end text-sm font-medium text-primary hover:underline">Quên mật khẩu?</Link>
         {login.isError && (
           <p role="alert" className="text-sm text-error">
             {errorMessage(login.error)}

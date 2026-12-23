@@ -37,6 +37,7 @@ export function QuotaBar({ token, album, onSubmit, confirming, picking, printing
         <ExtraPhotosPrompt token={token} album={album} notice={requestNotice} />
         {showMine && <QuotaNotice>{meId ? `Bạn đã chọn ${mine} ảnh` : 'Bạn chưa chọn ảnh nào'}</QuotaNotice>}
         <div
+          data-album-guide="quota"
           className={`flex items-center gap-1 rounded-panel p-1 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl ${
             over > 0 ? 'bg-amber-50/95 ring-amber-300' : 'bg-surface/90 ring-black/5'
           }`}

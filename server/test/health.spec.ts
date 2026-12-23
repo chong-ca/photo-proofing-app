@@ -1,10 +1,11 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { healthResponseSchema } from '@trap-anh/shared';
 import { AppModule } from '../src/app.module.js';
+import { StorageService } from '../src/storage/storage.service.js';
 import { configureApp } from '../src/configure-app.js';
 
 describe('GET /api/health', () => {
@@ -35,6 +36,21 @@ describe('GET /api/health', () => {
     const t = Date.parse(healthResponseSchema.parse(res.body).time);
     expect(t).toBeGreaterThanOrEqual(before - 1000);
     expect(t).toBeLessThanOrEqual(Date.now() + 1000);
+  });
+
+  it('readiness kiểm tra DB và bucket, không cache', async () => {
+    const response = await request(http()).get('/api/health/ready').expect(200);
+    expect(response.body).toEqual({ status: 'ok', database: 'ok', storage: 'ok' });
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it('readiness trả 503 nếu S3 lỗi và không tiết lộ lỗi nội bộ', async () => {
+    const mock = vi.spyOn(app.get(StorageService), 'checkAvailability').mockRejectedValue(new Error('secret internal detail'));
+    try {
+      const response = await request(http()).get('/api/health/ready').expect(503);
+      expect(response.body).toEqual({ status: 'unavailable', database: 'ok', storage: 'unavailable' });
+      expect(response.text).not.toContain('secret');
+    } finally { mock.mockRestore(); }
   });
 
   it('không có prefix thì trả 404', async () => {

@@ -25,6 +25,7 @@ describe('đăng nhập quản trị', () => {
 
   it('sai mật khẩu: báo lỗi, vẫn ở trang đăng nhập', async () => {
     const { router } = setup({ loggedIn: false }, '/admin/login');
+    await screen.findByLabelText('Email');
     type('Email', 'admin@proofing.local');
     type('Mật khẩu', 'sai-roi');
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
@@ -34,6 +35,7 @@ describe('đăng nhập quản trị', () => {
 
   it('đúng mật khẩu: vào trang tổng quan', async () => {
     const { router } = setup({ loggedIn: false, studios: [adminStudio(1)] }, '/admin/login');
+    await screen.findByLabelText('Email');
     type('Email', 'admin@proofing.local');
     type('Mật khẩu', ADMIN_PASSWORD);
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));

@@ -96,6 +96,10 @@ S3_URL_STYLE=virtual
 
 Gói Free có hạn mức tài nguyên hàng tháng. App có thể tạm ngủ khi không có hoạt động và dừng nếu hết hạn mức.
 
+## Khôi phục mật khẩu và vận hành
+
+Sau khi áp dụng migration, đặt `RESEND_API_KEY`, `AUTH_EMAIL_FROM` và `AUTH_EMAIL_ORIGIN` để bật **Quên mật khẩu?** cho studio. Health check `/api/health` dùng để kiểm tra tiến trình; `/api/health/ready` kiểm tra thêm DB và S3. Xem [hướng dẫn vận hành, giám sát và sao lưu](docs/operations.md).
+
 ## Gate trước khi báo xong
 ```bash
 npm run typecheck && npm run lint && npm test && npm run build
@@ -111,3 +115,20 @@ npm run test:e2e          # tự build và bật server riêng: API :4200, web :
 - Lần đầu trên máy mới: `npm exec -w @trap-anh/e2e -- playwright install chromium`.
 - Không nằm trong `npm test` vì cần trình duyệt và mất khoảng 1 phút.
 - Test fail thì xem `e2e/playwright-report/` (có trace, ảnh chụp lúc lỗi).
+
+### Kiểm tra mobile
+
+Bộ E2E mặc định có khung điện thoại Chromium (390×844, giả lập cảm ứng), thêm các ca kiểm tra ở 320px, chuyển ảnh khi đang so sánh và thử lại upload lỗi. Chạy riêng mobile:
+
+```bash
+npm exec -w @trap-anh/e2e -- playwright test --project=mobile
+```
+
+Muốn kiểm tra thêm WebKit với cấu hình iPhone 13 (không phải thiết bị iOS thật):
+
+```bash
+npm exec -w @trap-anh/e2e -- playwright install webkit
+MOBILE_WEBKIT=1 npm exec -w @trap-anh/e2e -- playwright test --project=mobile-webkit
+```
+
+Trước khi phát hành, kiểm tra trên iPhone/Safari và Android/Chrome thật: chạm đúp, pinch/zoom, kéo ngang/dọc, xoay máy, nhập góp ý và mở bàn phím, tải ảnh, upload HEIC và thử lại khi chập chờn mạng. Khi mất phản hồi ở bước finalize upload, hàng đợi giữ cùng storage key để thử lại mà không PUT lại ảnh. File chờ chỉ lưu trong phiên trang album; chưa có upload nền bền vững khi đóng/tab bị hệ điều hành dừng.

@@ -45,6 +45,7 @@ export function StudioNotifications() {
       <button
         {...menu.trigger}
         type="button"
+        data-studio-guide="notifications"
         className="relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-button text-neutral-700 transition-colors hover:text-primary aria-expanded:text-primary"
         aria-label={unread ? `Thông báo (${unread} chưa đọc)` : 'Thông báo'}
         onClick={() => {

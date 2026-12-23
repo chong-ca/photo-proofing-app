@@ -332,6 +332,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
                   type="button"
                   className={`${btn.secondary} size-11 bg-surface text-neutral-950 shadow-sm max-sm:px-0 sm:w-auto sm:px-3`}
                   aria-label={coverLabel}
+                  data-studio-guide="cover"
                   aria-haspopup="dialog"
                   title="Chọn ảnh gốc trong album làm bìa"
                   disabled={savingCover}
@@ -376,7 +377,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
         {savingCover && 'Đang lưu ảnh bìa'}
       </span>
       {cleanup && (
-        <section aria-label="Trạng thái lưu trữ ảnh" className="mt-4 rounded-panel border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <section data-studio-guide="storage" aria-label="Trạng thái lưu trữ ảnh" className="mt-4 rounded-panel border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <p className="font-semibold">{STORAGE_CLEANUP_LABEL[cleanup.state]}</p>
           {cleanup.state === 'scheduled' ? (
             <div className="mt-1 flex flex-wrap items-center gap-x-3">
@@ -396,12 +397,12 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
       <div className="mt-4 flex flex-wrap items-start gap-4">
         <div className="ml-auto flex flex-wrap gap-2">
           {data.status !== 'DRAFT' && !storageLocked && (
-            <button type="button" className={btn.secondary} onClick={() => void copyLink()}>
+            <button type="button" data-studio-guide="copy-link" className={btn.secondary} onClick={() => void copyLink()}>
               <LinkIcon width={16} height={16} /> Copy link khách{data.hasPin ? ' (có PIN)' : ''}
             </button>
           )}
           {data.photoCount > 0 && (
-            <button type="button" className={btn.secondary} onClick={() => setExporting(true)}>
+            <button type="button" data-studio-guide="export" className={btn.secondary} onClick={() => setExporting(true)}>
               <DownloadIcon width={16} height={16} /> Xuất danh sách
             </button>
           )}
@@ -411,6 +412,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
               <button
                 key={action}
                 type="button"
+                data-studio-guide={`action-${action}`}
                 className={i === 0 ? btn.primary : btn.secondary}
                 disabled={action === 'send' && data.photoCount === 0}
                 title={action === 'send' && data.photoCount === 0 ? 'Upload ảnh trước khi gửi' : undefined}
@@ -437,6 +439,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
           <button
             key={value}
             type="button"
+            data-studio-guide={`${value}-tab`}
             role="tab"
             aria-selected={tab === value}
             onClick={() => setTab(value)}
@@ -451,7 +454,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
         {tab === 'photos' && (
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div role="group" aria-label="Lọc ảnh" className="flex flex-wrap gap-1.5">
+              <div data-studio-guide="photo-filters" role="group" aria-label="Lọc ảnh" className="flex flex-wrap gap-1.5">
                 {(Object.keys(FILTER_LABEL) as PhotoFilter[]).map((f) => {
                   const count = data.photos.filter((photo) => matches(photo, f, unresolvedPhotoIds)).length;
                   if (f === 'prints' && filter !== f && data.gatePhotoCount === 0 && data.tablePhotoCount === 0 && count === 0) return null;
@@ -575,6 +578,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
       {editedUploadPhoto && (
         <SingleEditedUploadDialog photo={editedUploadPhoto}
           item={uploader.items.find((item) => item.id === editedUpload?.itemId)}
+          onRetry={uploader.retry}
           onClose={() => setEditedUpload(undefined)}
           onUpload={(file) => {
             const [itemId] = uploader.add([file], { kind: 'EDITED', originalPhotoId: editedUploadPhoto.id });

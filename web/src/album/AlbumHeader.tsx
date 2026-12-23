@@ -3,7 +3,7 @@ import type { PublicAlbum } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn, primaryButtonColors } from '../ui/button';
 import { CoverHero } from '../ui/CoverHero';
-import { BellIcon, CheckIcon, DownloadIcon, LinkIcon, ShareIcon } from '../ui/icons';
+import { BellIcon, CheckIcon, DownloadIcon, HelpIcon, LinkIcon, ShareIcon } from '../ui/icons';
 import { useToast } from '../ui/toast';
 import { ThemeToggle } from '../ui/Theme';
 import { hasPrintPicks } from './album-cache';
@@ -21,11 +21,12 @@ interface AlbumHeaderProps {
   onSubmit: () => void;
   onRemindDownload: () => void;
   onDownload: () => void;
+  onGuide: () => void;
   /** Số ảnh vượt gói: còn vượt thì chưa cho chốt. */
   overQuota: number;
 }
 
-export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload, onDownload, overQuota }: AlbumHeaderProps) {
+export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload, onDownload, onGuide, overQuota }: AlbumHeaderProps) {
   const [sharing, setSharing] = useState(false);
   const [shareViewOnly, setShareViewOnly] = useState(false);
   const [solid, setSolid] = useState(false);
@@ -78,13 +79,24 @@ export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload
           solid ? 'bg-surface/90 shadow-[0_1px_0_rgba(0,0,0,0.06)] backdrop-blur-xl' : 'bg-transparent'
         }`}
       >
-        <div className="mx-auto flex h-full max-w-7xl items-center gap-2 px-7 sm:px-9">
+        <div className="mx-auto flex h-full max-w-7xl items-center gap-1 px-4 sm:gap-2 sm:px-9">
           <p
             aria-hidden={!solid}
             className={`min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900 transition-opacity ${solid ? 'opacity-100' : 'opacity-0'}`}
           >
             {album.title}
           </p>
+          <button
+            type="button"
+            className={barBtn(solid)}
+            aria-label="Hướng dẫn"
+            aria-haspopup="dialog"
+            title="Hướng dẫn"
+            data-album-guide-trigger=""
+            onClick={onGuide}
+          >
+            <HelpIcon width={16} height={16} /> <span className="hidden sm:inline">Hướng dẫn</span>
+          </button>
           {album.allowDownload && (
             <button
               type="button"
@@ -97,14 +109,14 @@ export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload
             </button>
           )}
           <ThemeToggle className={barBtn(solid)} iconSize={16} />
-          <button type="button" aria-label="Chia sẻ" className={barBtn(solid)} onClick={() => {
+          <button type="button" aria-label="Chia sẻ" data-album-guide="share" className={barBtn(solid)} onClick={() => {
             setShareViewOnly(false);
             setSharing(true);
           }}>
             <ShareIcon width={16} height={16} /> <span className="hidden sm:inline">Chia sẻ</span>
           </button>
           {album.allowDownload && (
-            <button type="button" aria-label="Tải ảnh" className={barBtn(solid)} onClick={onDownload}>
+            <button type="button" aria-label="Tải ảnh" data-album-guide="download" className={barBtn(solid)} onClick={onDownload}>
               <DownloadIcon width={16} height={16} /> <span className="hidden sm:inline">Tải ảnh</span>
             </button>
           )}

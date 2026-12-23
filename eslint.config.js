@@ -5,7 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'server/src/generated/**', '**/playwright-report/**', '**/test-results/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'server/src/generated/**', '**/playwright-report/**', '**/test-results/**', 'work/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -36,5 +36,11 @@ export default tseslint.config(
   {
     files: ['eslint.config.js'],
     ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    // Các script FFmpeg là JavaScript chạy trực tiếp bằng Node, không thuộc TS project.
+    ...tseslint.configs.disableTypeChecked,
+    files: ['e2e/recording/**/*.mjs'],
+    languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: globals.node },
   },
 );

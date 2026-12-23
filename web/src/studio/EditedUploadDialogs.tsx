@@ -110,11 +110,12 @@ export function EditedMatchDialog({ album, item, fingerprints, onMatch, onClose 
   );
 }
 
-export function SingleEditedUploadDialog({ photo, item, onUpload, onClose }: {
+export function SingleEditedUploadDialog({ photo, item, onUpload, onClose, onRetry }: {
   photo: StudioPhoto;
   item: UploadItem | undefined;
   onUpload: (file: File) => void;
   onClose: () => void;
+  onRetry: (item: UploadItem) => void;
 }) {
   const busy = item?.status === 'queued' || item?.status === 'uploading' || item?.status === 'processing';
   return (
@@ -135,6 +136,9 @@ export function SingleEditedUploadDialog({ photo, item, onUpload, onClose }: {
       )}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" className={btn.secondary} onClick={onClose}>Đóng</button>
+        {item?.status === 'error' && item.retryable && (
+          <button type="button" className={btn.primary} onClick={() => onRetry(item)}>Thử lại</button>
+        )}
         {!busy && item?.status !== 'done' && (
           <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary`}>
             <UploadIcon width={16} height={16} /> Chọn file bản sửa
@@ -161,7 +165,7 @@ export function UploadFeedback({ item }: { item: UploadItem }) {
   switch (item.status) {
     case 'needs-match':
     case 'error':
-      return <span className="text-xs text-error">{item.error}</span>;
+      return <span className="max-w-full break-words text-xs text-error">{item.error}</span>;
     case 'processing':
       return <span className="shrink-0 text-xs text-neutral-600">Đang xử lý ảnh…</span>;
     case 'done':

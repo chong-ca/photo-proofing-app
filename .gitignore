@@ -11,3 +11,5 @@ playwright-report/
 server/src/generated/
 .vitest/
 sample_albums/
+/work/
+/generated_images/

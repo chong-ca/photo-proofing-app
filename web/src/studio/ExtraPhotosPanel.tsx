@@ -53,6 +53,7 @@ function RequestCard({ album, request }: { album: AlbumDetail; request: ExtraPho
 
   return (
     <section
+      data-studio-guide="extra-photos"
       aria-label="Yêu cầu thêm ảnh"
       className={`relative mt-5 flex flex-col gap-4 rounded-panel p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 ${status.background}`}
     >

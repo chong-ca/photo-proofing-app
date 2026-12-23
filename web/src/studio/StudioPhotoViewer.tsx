@@ -13,6 +13,7 @@ import { useToast } from '../ui/toast';
 import { useNow } from '../ui/use-now';
 import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
 import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
+import { trapViewerTab, useViewerFocus } from '../ui/viewer/use-viewer-focus';
 import { useViewerViewport, viewerCommentsClass, viewerViewportClass } from '../ui/viewer/use-viewer-viewport';
 import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
@@ -55,6 +56,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
 
   const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
   const viewerRef = useViewerViewport(commentsOpen && Boolean(photo));
+  useViewerFocus(viewerRef, Boolean(photo));
   const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
   const hasPreview = Boolean(photo?.previewUrl);
@@ -79,7 +81,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]:not([data-photo-viewer])')) return;
       if (e.key === 'ArrowLeft' && prevId) onNavigate(prevId);
       if (e.key === 'ArrowRight' && nextId) onNavigate(nextId);
     };
@@ -95,7 +97,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
   const coverLabel = isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa';
 
   return (
-    <div ref={viewerRef} role="dialog" aria-label={`Ảnh ${photo.fileName}`} className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-[#0a0a0a] text-white md:flex-row`}>
+    <div ref={viewerRef} data-photo-viewer="" role="dialog" aria-modal="true" tabIndex={-1} onKeyDown={trapViewerTab} aria-label={`Ảnh ${photo.fileName}`} className={`${viewerViewportClass} z-40 flex animate-fade-in flex-col bg-[#0a0a0a] text-white md:flex-row`}>
       <div className="group/viewer relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ViewerTopBar fileName={photo.fileName} index={index} total={order.length} onClose={onClose} zoom={hasPreview && !showCompare ? zoom : undefined} />
 
@@ -110,8 +112,10 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
             <BeforeAfter
               key={photo.id}
               before={fitPreview}
+              beforeFallback={photo.previewUrl}
               beforeThumbnail={photo.thumbUrl}
               after={editedPreview}
+              afterFallback={photo.edited?.previewUrl}
               afterThumbnail={photo.edited?.thumbUrl}
               alt={photo.fileName}
               width={photo.width}
@@ -121,6 +125,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
             <ZoomLayer zoom={zoom} imageRef={imageRef} width={photo.width} height={photo.height}>
               <ViewerImage
                 src={fitPreview}
+                fallbackSrc={photo.previewUrl}
                 zoomSrc={zoom.zoomed ? photo.previewUrl ?? undefined : undefined}
                 thumbnail={photo.thumbUrl}
                 alt={photo.fileName}
@@ -135,7 +140,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
               {album.storageCleanup ? STORAGE_CLEANUP_LABEL[album.storageCleanup.state] : 'Ảnh không còn trong kho'}
             </p>
           )}
-          <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} />
+          <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} showOnMobile={showCompare} />
         </div>
 
         {printLabels.length > 0 && (

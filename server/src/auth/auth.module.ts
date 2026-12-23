@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ENV, type Env } from '../config/env.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { PasswordRecoveryService } from './password-recovery.service.js';
 import { SessionGuard } from './session.guard.js';
 import { SESSION_TTL_SECONDS } from './session-cookie.js';
 
@@ -17,7 +18,7 @@ import { SESSION_TTL_SECONDS } from './session-cookie.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, SessionGuard],
+  providers: [AuthService, PasswordRecoveryService, SessionGuard],
   exports: [AuthService, SessionGuard],
 })
 export class AuthModule {}

@@ -38,6 +38,7 @@ import {
   type PresignUploadResponse,
   type SessionUser,
 } from '@trap-anh/shared';
+import { RateLimit, RateLimitGuard, MINUTE } from '../common/rate-limit.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { CurrentUser, SessionGuard } from '../auth/session.guard.js';
 import { AlbumsService } from './albums.service.js';
@@ -193,6 +194,8 @@ export class AlbumsController {
   }
 
   @Post(':albumId/uploads')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'studio-presign', max: 120, windowMs: MINUTE, by: 'studio' })
   @HttpCode(200)
   presign(
     @CurrentUser() user: SessionUser,
@@ -204,6 +207,8 @@ export class AlbumsController {
 
   // 201 khi vừa tạo, 200 khi client gọi lại cùng key (idempotent).
   @Post(':albumId/photos')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'studio-finalize', max: 1200, windowMs: MINUTE, by: 'studio' })
   async finalize(
     @CurrentUser() user: SessionUser,
     @Param('albumId', uuid) albumId: string,

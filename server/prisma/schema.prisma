@@ -76,6 +76,9 @@ model User {
   studioId     String   @map("studio_id") @db.Uuid
   email        String   @unique
   passwordHash String   @map("password_hash")
+  sessionVersion Int    @default(0) @map("session_version")
+  passwordResetHash String? @unique @map("password_reset_hash")
+  passwordResetExpiresAt DateTime? @map("password_reset_expires_at") @db.Timestamptz(3)
   role         UserRole @default(STAFF)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -552,4 +555,14 @@ model BankTransferOrder {
   @@index([planId])
   @@index([status, createdAt])
   @@map("bank_transfer_order")
+}
+
+// Fixed-window rate limits dùng chung qua DB, kể cả khi có nhiều API instance.
+model RequestRateLimit {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("request_rate_limit")
 }

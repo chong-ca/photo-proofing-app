@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 export const DEFAULT_PRIMARY = '#a51e33';
 
@@ -55,7 +55,7 @@ export function isTooLight(hex: string): boolean {
 
 /** Áp màu chủ đạo của studio cho cả trang khi đang hiện; rời trang thì trả về màu mặc định. */
 export function useBrandColor(hex: string | null | undefined): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hex) return;
     const root = document.documentElement.style;
     root.setProperty('--brand-primary', hex);

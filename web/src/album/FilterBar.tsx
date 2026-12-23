@@ -54,6 +54,7 @@ export function FilterBar({
         <div
           role="group"
           aria-label="Lọc ảnh"
+          data-album-guide="filters"
           className="flex min-w-0 flex-wrap gap-1.5 md:flex-1"
         >
           {filters.map(({ value, label, icon: FilterIcon, count }) => {

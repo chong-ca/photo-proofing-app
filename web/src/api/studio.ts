@@ -17,6 +17,8 @@ import {
   type UpdateCommentResolution,
   type FinalizeUploadRequest,
   type LoginRequest,
+  type ForgotPasswordRequest,
+  type ResetPasswordRequest,
   type PresignLogoRequest,
   type PresignUploadRequest,
   type RegisterRequest,
@@ -42,6 +44,8 @@ export const studioApi = {
   me: (signal?: AbortSignal) => api('/api/auth/me', { schema: sessionUserSchema, signal }),
   login: (body: LoginRequest) => api('/api/auth/login', { method: 'POST', body, schema: sessionUserSchema }),
   register: (body: RegisterRequest) => api('/api/auth/register', { method: 'POST', body, schema: sessionUserSchema }),
+  forgotPassword: (body: ForgotPasswordRequest) => api('/api/auth/forgot-password', { method: 'POST', body }),
+  resetPassword: (body: ResetPasswordRequest) => api('/api/auth/reset-password', { method: 'POST', body }),
   logout: () => api('/api/auth/logout', { method: 'POST' }),
 
   albums: (signal?: AbortSignal) => api('/api/albums', { schema: albumList, signal }),

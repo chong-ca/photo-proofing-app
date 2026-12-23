@@ -46,7 +46,7 @@ export function BillingPage() {
       {data && (
         <>
           <section className="rounded-panel border border-neutral-200 bg-surface p-5 sm:p-6">
-            <h2 className="text-sm font-medium text-neutral-600">Gói hiện tại</h2>
+            <h2 data-studio-guide="billing-current" className="text-sm font-medium text-neutral-600">Gói hiện tại</h2>
             <p className="mt-1 text-xl font-semibold">{data.currentPlan?.name ?? 'Chưa gán gói'}</p>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-neutral-600">
               <span>
@@ -61,7 +61,7 @@ export function BillingPage() {
           {pending && <TransferInstructions order={pending} />}
           {(!pending || data.plans.length > 0) && (
             <section className="space-y-3">
-              <h2 className="text-xl font-semibold tracking-tight">Chọn gói</h2>
+              <h2 data-studio-guide="billing-plans" className="text-xl font-semibold tracking-tight">Chọn gói</h2>
               {!data.transferAvailable && <p role="status" className="text-sm text-amber-900">Chuyển khoản chưa mở. Vui lòng liên hệ quản trị viên.</p>}
               {pending && <p className="text-sm text-neutral-600">Đơn hiện tại cần được xử lý trước khi tạo đơn mới.</p>}
               {!data.plans.length && <p className="text-sm text-neutral-600">Hiện chưa có gói trả phí để chọn.</p>}
@@ -88,7 +88,7 @@ export function BillingPage() {
           )}
 
           <section className="space-y-3">
-            <h2 className="text-xl font-semibold tracking-tight">Lịch sử thanh toán</h2>
+            <h2 data-studio-guide="billing-history" className="text-xl font-semibold tracking-tight">Lịch sử thanh toán</h2>
             {!data.orders.length ? <p className="text-sm text-neutral-600">Chưa có giao dịch.</p> : (
               <ul className="divide-y divide-neutral-100 rounded-panel border border-neutral-200 bg-surface px-5">
                 {data.orders.map((order) => (

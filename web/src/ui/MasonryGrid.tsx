@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { layoutMasonry, type Sized } from './masonry';
 
 interface MasonryGridProps<T extends Sized> {
@@ -40,7 +40,8 @@ export function MasonryGrid<T extends Sized>({
     return () => observer.disconnect();
   }, []);
 
-  const { tiles, height } = layoutMasonry(items, width, columns(width), gap);
+  const count = columns(width);
+  const { tiles, height } = useMemo(() => layoutMasonry(items, width, count, gap), [items, width, count, gap]);
 
   // Padding nằm ở khung ngoài: ô đặt tuyệt đối tính từ mép padding nên ul không được có padding.
   return (

@@ -16,14 +16,21 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   ALBUM_EMAIL_FROM: z.string().trim().min(1).optional(),
   ALBUM_EMAIL_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),
+  AUTH_EMAIL_FROM: z.string().trim().min(1).optional(),
+  AUTH_EMAIL_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),
   ALBUM_EMAIL_CRON_SECRET: z.string().min(32).optional(),
   // Số proxy tin cậy đứng trước API (load balancer, CDN). 0 = lấy IP kết nối trực tiếp.
   // Đặt sai thì khách có thể giả IP qua X-Forwarded-For để né khoá PIN.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 }).refine((env) => {
-  const fields = [env.RESEND_API_KEY, env.ALBUM_EMAIL_FROM, env.ALBUM_EMAIL_ORIGIN];
-  return fields.every(Boolean) || fields.every((field) => field === undefined);
-}, { path: ['ALBUM_EMAIL_FROM'], message: 'Cần cấu hình cùng RESEND_API_KEY và ALBUM_EMAIL_ORIGIN' });
+  const album = [env.ALBUM_EMAIL_FROM, env.ALBUM_EMAIL_ORIGIN];
+  return album.every((field) => field === undefined) || Boolean(env.RESEND_API_KEY && album.every(Boolean));
+}, { path: ['ALBUM_EMAIL_FROM'], message: 'Cần cấu hình cùng RESEND_API_KEY và ALBUM_EMAIL_ORIGIN' }).refine((env) => {
+  const auth = [env.AUTH_EMAIL_FROM, env.AUTH_EMAIL_ORIGIN];
+  return auth.every((field) => field === undefined) || Boolean(env.RESEND_API_KEY && auth.every(Boolean));
+}, { path: ['AUTH_EMAIL_FROM'], message: 'Cần cấu hình cùng RESEND_API_KEY và AUTH_EMAIL_ORIGIN' }).refine((env) => {
+  return env.NODE_ENV !== 'production' || !env.AUTH_EMAIL_ORIGIN || env.AUTH_EMAIL_ORIGIN.startsWith('https://');
+}, { path: ['AUTH_EMAIL_ORIGIN'], message: 'Email khôi phục tài khoản production phải dùng HTTPS' });
 
 export type Env = z.infer<typeof envSchema>;
 

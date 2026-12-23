@@ -29,6 +29,7 @@ export function resolveE2eDatabaseUrl(): string {
 export function serverEnv(): Record<string, string> {
   return {
     NODE_ENV: 'test',
+    TRUST_PROXY_HOPS: '1', // Test IP riêng cho mỗi studio; production không dùng cấu hình này.
     DATABASE_URL: resolveE2eDatabaseUrl(),
     S3_BUCKET: E2E_BUCKET,
     S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:9100',

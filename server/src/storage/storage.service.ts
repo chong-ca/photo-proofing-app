@@ -49,6 +49,10 @@ export class StorageService {
     });
   }
 
+  async checkAvailability(): Promise<void> {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }), { abortSignal: AbortSignal.timeout(3_000) });
+  }
+
   // Chỉ dùng ở dev/test: bucket prod được tạo bằng hạ tầng, không do app tự tạo.
   async ensureBucket(allowedOrigins: string[]): Promise<void> {
     try {

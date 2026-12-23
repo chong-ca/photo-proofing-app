@@ -70,10 +70,10 @@ export function PipelinePage() {
     <main inert={modal !== null} className="mx-auto max-w-7xl px-4 py-8">
       <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-neutral-200/80 pb-5 lg:grid-cols-[minmax(0,1fr)_20rem_auto]">
         <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Album</h1>
-        <Link to={newAlbumPath} state={newAlbumState} aria-haspopup="dialog" onClick={rememberCreateTrigger} className={`${btn.primary} whitespace-nowrap lg:col-start-3 lg:row-start-1`}>
+        <Link to={newAlbumPath} state={newAlbumState} data-studio-guide="create" aria-haspopup="dialog" onClick={rememberCreateTrigger} className={`${btn.primary} whitespace-nowrap lg:col-start-3 lg:row-start-1`}>
           <PlusIcon width={16} height={16} /> Tạo album
         </Link>
-        <div className="col-span-2 flex min-w-0 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+        <div data-studio-guide="search" className="col-span-2 flex min-w-0 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
           <div className="relative min-w-0 flex-1">
             <SearchIcon width={16} height={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input

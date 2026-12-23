@@ -13,7 +13,10 @@ export interface SessionClaims {
   sub: string;
   // Phân biệt với token truy cập album của khách (cùng secret): không dùng thay cho nhau được.
   typ: 'studio';
+  ver?: number;
 }
+
+export interface AuthenticatedUser { user: SessionUser; version: number }
 
 const INVALID_LOGIN = 'Email hoặc mật khẩu không đúng';
 const SLUG_ATTEMPTS = 5;
@@ -25,7 +28,7 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
-  async register(input: RegisterRequest): Promise<SessionUser> {
+  async register(input: RegisterRequest): Promise<AuthenticatedUser> {
     const passwordHash = await hashSecret(input.password);
     const base = slugify(input.studioName);
 
@@ -47,7 +50,7 @@ export class AuthService {
             include: { studio: true },
           });
         });
-        return toSessionUser(user);
+        return { user: toSessionUser(user), version: user.sessionVersion };
       } catch (err) {
         if (!isUniqueViolation(err)) throw err;
         if (await this.prisma.user.findUnique({ where: { email: input.email } })) {
@@ -59,7 +62,7 @@ export class AuthService {
     throw new ConflictException('Không tạo được địa chỉ studio, vui lòng thử tên khác');
   }
 
-  async login(input: LoginRequest): Promise<SessionUser> {
+  async login(input: LoginRequest): Promise<AuthenticatedUser> {
     const user = await this.prisma.user.findUnique({
       where: { email: input.email },
       include: { studio: true },
@@ -68,11 +71,11 @@ export class AuthService {
     if (!user || !ok) throw new UnauthorizedException(INVALID_LOGIN);
     // Kiểm sau mật khẩu: người không biết mật khẩu không dò được studio nào đang bị khoá.
     if (user.studio.suspendedAt) throw new ForbiddenException('Studio đã bị tạm khoá. Vui lòng liên hệ quản trị viên.');
-    return toSessionUser(user);
+    return { user: toSessionUser(user), version: user.sessionVersion };
   }
 
-  issueToken(user: SessionUser): Promise<string> {
-    const claims: SessionClaims = { sub: user.id, typ: 'studio' };
+  issueToken(session: AuthenticatedUser): Promise<string> {
+    const claims: SessionClaims = { sub: session.user.id, typ: 'studio', ver: session.version };
     return this.jwt.signAsync(claims);
   }
 
@@ -89,7 +92,7 @@ export class AuthService {
       where: { id: claims.sub },
       include: { studio: true },
     });
-    return user && !user.studio.suspendedAt ? toSessionUser(user) : null;
+    return user && !user.studio.suspendedAt && (claims.ver ?? 0) === user.sessionVersion ? toSessionUser(user) : null;
   }
 }
 

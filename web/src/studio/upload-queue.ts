@@ -10,6 +10,10 @@ export interface UploadItem {
   /** 0..1 phần đã gửi lên kho. */
   progress: number;
   error: string | null;
+  /** Chỉ có với lỗi tạm thời; để người dùng thử lại mà không chọn lại file. */
+  retryable?: boolean;
+  /** PUT đã xong: finalize lại đúng key, tránh upload trùng khi phản hồi bị mất. */
+  uploadedKey?: string | undefined;
 }
 
 interface UploadLink {
@@ -61,7 +65,7 @@ export function validateFile(file: File): string | null {
 }
 
 function isRetryable(err: unknown): boolean {
-  if (err instanceof ApiError) return err.status >= 500;
+  if (err instanceof ApiError) return err.status >= 500 || err.status === 408;
   if (err instanceof PutError) return err.status >= 500 || err.status === 0;
   // fetch ném TypeError khi mất mạng.
   return err instanceof TypeError;
@@ -105,16 +109,20 @@ export async function runUploads(items: UploadItem[], transport: UploadTransport
   }
 
   const uploadOne = async (item: UploadItem, index: number) => {
+    let uploadedKey = item.uploadedKey;
     for (let attempt = 0; ; attempt++) {
       try {
-        onUpdate(item.id, { status: 'uploading', progress: 0, error: null });
-        const cached = attempt === 0 ? await presignedLink(index) : undefined;
-        const link = cached ?? (await transport.presign([item.file]))[0];
-        if (!link) throw new Error('Server không cấp link upload');
-        await transport.put(link.url, item.file, (progress) => onUpdate(item.id, { progress }));
-        onUpdate(item.id, { status: 'processing', progress: 1 });
-        await transport.finalize(link.key, item.file.name);
-        onUpdate(item.id, { status: 'done', progress: 1 });
+        if (!uploadedKey) {
+          onUpdate(item.id, { status: 'uploading', progress: 0, error: null, retryable: false });
+          const cached = attempt === 0 ? await presignedLink(index) : undefined;
+          const link = cached ?? (await transport.presign([item.file]))[0];
+          if (!link) throw new Error('Server không cấp link upload');
+          await transport.put(link.url, item.file, (progress) => onUpdate(item.id, { progress }));
+          uploadedKey = link.key;
+        }
+        onUpdate(item.id, { status: 'processing', progress: 1, error: null, retryable: false, uploadedKey });
+        await transport.finalize(uploadedKey, item.file.name);
+        onUpdate(item.id, { status: 'done', progress: 1, uploadedKey: undefined });
         return;
       } catch (err) {
         if (attempt < retries && isRetryable(err)) {
@@ -122,7 +130,8 @@ export async function runUploads(items: UploadItem[], transport: UploadTransport
           continue;
         }
         const needsMatch = err instanceof ApiError && err.body.reason === EDITED_MATCH_REQUIRED;
-        onUpdate(item.id, { status: needsMatch ? 'needs-match' : 'error', error: messageOf(err) });
+        const retryable = !needsMatch && (isRetryable(err) || (err instanceof ApiError && err.status === 429));
+        onUpdate(item.id, { status: needsMatch ? 'needs-match' : 'error', error: messageOf(err), retryable, uploadedKey: retryable ? uploadedKey : undefined });
         return;
       }
     }
@@ -141,11 +150,28 @@ export function xhrPut(url: string, file: File, onProgress: (ratio: number) => v
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
     xhr.setRequestHeader('Content-Type', file.type);
+    // Giới hạn thời gian KHÔNG có tiến độ, không giới hạn tổng thời gian một ảnh mạng chậm.
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        reject(new PutError(0));
+        xhr.abort();
+      }, 90_000);
+    };
+    const failed = () => { clearTimeout(idle); reject(new PutError(0)); };
     xhr.upload.onprogress = (e) => {
+      arm();
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new PutError(xhr.status)));
-    xhr.onerror = () => reject(new PutError(0));
-    xhr.send(file);
+    xhr.onload = () => {
+      clearTimeout(idle);
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new PutError(xhr.status));
+    };
+    xhr.onerror = failed;
+    xhr.onabort = failed;
+    arm();
+    try { xhr.send(file); } catch (err) { clearTimeout(idle); reject(err instanceof Error ? err : new PutError(0)); }
   });
 }

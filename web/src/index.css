@@ -118,7 +118,7 @@
   --color-primary-fill-hover: color-mix(in oklab, var(--color-primary-fill) 82%, var(--color-on-primary-fill));
 }
 
-html:has(dialog[data-responsive-dialog][open], [data-scrollable-dialog]) { overflow: hidden; }
+html:has(dialog[data-responsive-dialog][open], [data-scrollable-dialog], [data-photo-viewer]) { overflow: hidden; }
 
 @layer base {
   html {

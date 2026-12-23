@@ -7,11 +7,19 @@ interface Point {
 }
 
 type Gesture =
-  | { kind: 'swipe'; x: number }
-  | { kind: 'pan'; start: Point; from: Zoom }
+  | { kind: 'swipe'; start: Point; distance: number }
+  | { kind: 'pan'; start: Point; from: Zoom; distance: number }
   | { kind: 'pinch'; dist: number; center: Point; from: Zoom };
 
 export const SWIPE_PX = 60;
+const TAP_SLOP = 12;
+
+export function completedGesture(start: Point, end: Point, distance: number): 'tap' | 'swipe' | 'drag' {
+  const dx = Math.abs(end.x - start.x);
+  const dy = Math.abs(end.y - start.y);
+  if (Math.max(distance, Math.hypot(dx, dy)) <= TAP_SLOP) return 'tap';
+  return dx > SWIPE_PX && dx > dy * 1.25 ? 'swipe' : 'drag';
+}
 // Thả tay khi gần như chưa phóng thì coi như về kích thước gốc, khỏi kẹt ở 1.02x.
 const ZOOM_SNAP = 1.05;
 const WHEEL_SPEED = 0.0025;
@@ -26,8 +34,10 @@ interface ZoomPanOptions {
   swipeable: boolean;
   /** Nhả tay sau một lần vuốt; dx là quãng kéo ngang (dương là kéo sang phải). */
   onSwipeEnd: (dx: number, e: ReactPointerEvent<HTMLDivElement>) => void;
-  /** Nhả tay sau khi kéo ảnh đang phóng. */
-  onPanEnd?: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  /** Chỉ gọi cho lần chạm không di chuyển (kể cả khi đang phóng). */
+  onTap?: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  /** Xóa lần chạm trước khi có thao tác khác để không thả tim nhầm. */
+  onGestureCancel?: () => void;
 }
 
 export interface ZoomPan {
@@ -45,6 +55,7 @@ export interface ZoomPan {
     onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
     onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => void;
     onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => void;
+    onLostPointerCapture: (e: ReactPointerEvent<HTMLDivElement>) => void;
   };
 }
 
@@ -54,7 +65,7 @@ export function isControl(target: EventTarget): boolean {
 }
 
 /** Phóng, kéo, pinch và cuộn chuột trên ảnh xem lớn; dùng chung cho trang khách và trang studio. */
-export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, onSwipeEnd, onPanEnd }: ZoomPanOptions): ZoomPan {
+export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, onSwipeEnd, onTap, onGestureCancel }: ZoomPanOptions): ZoomPan {
   const [zoomPhotoId, setZoomPhotoId] = useState(photoId);
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [smooth, setSmooth] = useState(false);
@@ -94,18 +105,21 @@ export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, o
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (isControl(e.target)) return;
+    if (isControl(e.target) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // Giữ sự kiện khi ngón tay rời ảnh; không bắt pointer của thanh so sánh / nút.
+    if (zoomable || swipeable) e.currentTarget.setPointerCapture?.(e.pointerId);
     setSmooth(false);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const [a, b] = [...pointers.current.values()];
     if (a && b) {
+      onGestureCancel?.();
       gesture.current = zoomable
         ? { kind: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), center: midpoint(e.currentTarget, a, b), from: zoom }
         : null;
       return;
     }
-    if (zoomed) gesture.current = { kind: 'pan', start: { x: e.clientX, y: e.clientY }, from: zoom };
-    else if (swipeable) gesture.current = { kind: 'swipe', x: e.clientX };
+    if (zoomable && zoomed) gesture.current = { kind: 'pan', start: { x: e.clientX, y: e.clientY }, from: zoom, distance: 0 };
+    else if (swipeable) gesture.current = { kind: 'swipe', start: { x: e.clientX, y: e.clientY }, distance: 0 };
     else gesture.current = null;
   };
 
@@ -114,6 +128,9 @@ export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, o
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
     const box = imageBox(imageRef.current);
+    if (g?.kind === 'swipe' || g?.kind === 'pan') {
+      g.distance = Math.max(g.distance, Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y));
+    }
     if (g?.kind === 'pinch') {
       const [a, b] = [...pointers.current.values()];
       if (!a || !b || g.dist === 0) return;
@@ -137,13 +154,21 @@ export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, o
       return;
     }
     gesture.current = null;
-    if (g?.kind === 'pan') onPanEnd?.(e);
-    else if (g?.kind === 'swipe') onSwipeEnd(e.clientX - g.x, e);
+    if (g?.kind === 'pan' || g?.kind === 'swipe') {
+      const result = completedGesture(g.start, { x: e.clientX, y: e.clientY }, g.distance);
+      if (result === 'tap') onTap?.(e);
+      else {
+        onGestureCancel?.();
+        if (g.kind === 'swipe' && result === 'swipe') onSwipeEnd(e.clientX - g.start.x, e);
+      }
+    }
   };
 
   const onPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
-    pointers.current.delete(e.pointerId);
-    if (pointers.current.size === 0) gesture.current = null;
+    if (!pointers.current.delete(e.pointerId)) return;
+    onGestureCancel?.();
+    // Một thao tác nhiều ngón bị hủy không được biến thành vuốt ở ngón còn lại.
+    gesture.current = null;
   };
 
   return {
@@ -157,7 +182,7 @@ export function useZoomPan({ photoId, stageRef, imageRef, zoomable, swipeable, o
       setZoom(NO_ZOOM);
     },
     clear: () => setZoom(NO_ZOOM),
-    stageHandlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
+    stageHandlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel },
   };
 }
 

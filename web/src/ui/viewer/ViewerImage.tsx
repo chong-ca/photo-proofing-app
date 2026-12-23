@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type SyntheticEvent } from 'react';
 
 interface ViewerImageProps {
   src: string;
+  fallbackSrc?: string | null | undefined;
   zoomSrc?: string | undefined;
   thumbnail?: string | null | undefined;
   alt: string;
@@ -29,7 +30,7 @@ export function viewerPhotoSize(width: number, height: number): CSSProperties | 
 export function ViewerImage({ zoomSrc, ...props }: ViewerImageProps) {
   return (
     <>
-      <ImageSource key={props.src} {...props} />
+      <ImageSource key={JSON.stringify([props.src, props.fallbackSrc])} {...props} />
       {zoomSrc && zoomSrc !== props.src && (
         <ImageSource
           key={zoomSrc}
@@ -47,9 +48,11 @@ interface ImageSourceProps extends Omit<ViewerImageProps, 'zoomSrc'> {
   waitForDecode?: boolean;
 }
 
-function ImageSource({ src, thumbnail, alt, width = 0, height = 0, className, waitForDecode }: ImageSourceProps) {
+function ImageSource({ src, fallbackSrc, thumbnail, alt, width = 0, height = 0, className, waitForDecode }: ImageSourceProps) {
   const [ready, setReady] = useState(false);
-  const showThumbnail = Boolean(thumbnail && thumbnail !== src && !ready);
+  const [useFallback, setUseFallback] = useState(false);
+  const activeSrc = useFallback && fallbackSrc ? fallbackSrc : src;
+  const showThumbnail = Boolean(thumbnail && thumbnail !== activeSrc && !ready);
   const hidden = (showThumbnail || waitForDecode) && !ready;
 
   const showPreview = (event: SyntheticEvent<HTMLImageElement>) => {
@@ -58,7 +61,10 @@ function ImageSource({ src, thumbnail, alt, width = 0, height = 0, className, wa
       setReady(true);
       return;
     }
-    void image.decode().then(() => setReady(true), () => undefined);
+    // Một số trình duyệt có thể từ chối decode dù ảnh đã load thành công.
+    void image.decode().then(() => setReady(true), () => {
+      if (image.complete && image.naturalWidth > 0) setReady(true);
+    });
   };
 
   return (
@@ -74,7 +80,7 @@ function ImageSource({ src, thumbnail, alt, width = 0, height = 0, className, wa
         />
       )}
       <img
-        src={src}
+        src={activeSrc}
         alt={alt}
         width={width > 0 ? width : undefined}
         height={height > 0 ? height : undefined}
@@ -83,6 +89,13 @@ function ImageSource({ src, thumbnail, alt, width = 0, height = 0, className, wa
         fetchPriority="high"
         decoding="async"
         onLoad={hidden ? showPreview : undefined}
+        onError={() => {
+          // Nếu bản mobile không còn trong kho hoặc tải lỗi, thử bản preview chuẩn một lần.
+          if (!useFallback && fallbackSrc && fallbackSrc !== src) {
+            setReady(false);
+            setUseFallback(true);
+          }
+        }}
         className={`${className} ${hidden ? 'opacity-0' : 'opacity-100'}`}
       />
     </>

@@ -133,12 +133,37 @@ describe('runUploads', () => {
     expect(state.get('ok.jpg')?.status).toBe('done');
   });
 
+  it('finalize lỗi mạng không PUT lại ảnh đã gửi; thử tay dùng cùng key', async () => {
+    const t = transport({ finalize: vi.fn().mockRejectedValue(new TypeError('offline')) });
+    const queued = item('a.jpg');
+    const { state, onUpdate } = collect();
+    await runUploads([queued], t, { onUpdate, retries: 1, retryDelayMs: 0 });
+    expect(t.presign).toHaveBeenCalledTimes(1);
+    expect(t.put).toHaveBeenCalledTimes(1);
+    expect(t.finalize).toHaveBeenCalledTimes(2);
+    expect(state.get(queued.id)).toMatchObject({ status: 'error', retryable: true, uploadedKey: 'k/a.jpg' });
+    vi.mocked(t.finalize).mockResolvedValue(undefined);
+    await runUploads([{ ...queued, ...state.get(queued.id), status: 'queued' }], t, { onUpdate });
+    expect(t.presign).toHaveBeenCalledTimes(1);
+    expect(t.put).toHaveBeenCalledTimes(1);
+    expect(t.finalize).toHaveBeenLastCalledWith('k/a.jpg', 'a.jpg');
+    expect(state.get(queued.id)).toMatchObject({ status: 'done', uploadedKey: undefined });
+  });
+
+  it('429 để người dùng thử lại sau, không tự gửi liên tục', async () => {
+    const finalize = vi.fn().mockRejectedValue(new ApiError(429, { message: 'Thử lại sau' }));
+    const { state, onUpdate } = collect();
+    await runUploads([item('a.jpg')], transport({ finalize }), { onUpdate, retryDelayMs: 0 });
+    expect(finalize).toHaveBeenCalledTimes(1);
+    expect(state.get('a.jpg')).toMatchObject({ status: 'error', retryable: true });
+  });
+
   it('lỗi 4xx (trùng tên, file hỏng) không thử lại, hiện đúng thông báo server', async () => {
     const finalize = vi.fn(() => Promise.reject(new ApiError(409, { message: 'Thư mục đã có ảnh tên "a.jpg"' })));
     const { state, onUpdate } = collect();
     await runUploads([item('a.jpg')], transport({ finalize }), { onUpdate, retryDelayMs: 0 });
     expect(finalize).toHaveBeenCalledTimes(1);
-    expect(state.get('a.jpg')).toMatchObject({ status: 'error', error: 'Thư mục đã có ảnh tên "a.jpg"' });
+    expect(state.get('a.jpg')).toMatchObject({ status: 'error', retryable: false, error: 'Thư mục đã có ảnh tên "a.jpg"' });
   });
 
   it('chuyển file sang chờ ghép thủ công nếu server báo tên không còn khớp duy nhất', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { editedNameStems, uploadNameStem, type PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
@@ -18,11 +18,28 @@ export function useUploader(albumId: string) {
   const qc = useQueryClient();
   const [items, setItems] = useState<UploadItem[]>([]);
   const [running, setRunning] = useState(false);
+  // Trình duyệt có thể cảnh báo khi reload/đóng trang trong lúc còn file cần xử lý.
+  const hasPendingFiles = running || items.some((item) => item.status === 'needs-match' || item.retryable);
+  useEffect(() => {
+    if (!hasPendingFiles) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasPendingFiles]);
   const pending = useRef<{ items: UploadItem[]; transport: UploadTransport }[]>([]);
   // Ref chứ không phải state: hai lần thả file liên tiếp trong cùng một frame vẫn chỉ mở một vòng xử lý.
   const draining = useRef(false);
+  // Giữ đúng đích upload của từng file, kể cả studio đổi tab/thư mục trước khi thử lại.
+  const transports = useRef(new Map<string, { transport: UploadTransport; canRetry: boolean }>());
 
   const update = useCallback((id: string, patch: Partial<UploadItem>) => {
+    const target = transports.current.get(id);
+    if (patch.status === 'done' || patch.status === 'needs-match' || (patch.status === 'error' && !patch.retryable)) {
+      transports.current.delete(id);
+    } else if (target && patch.status === 'error') target.canRetry = true;
     setItems((list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   }, []);
 
@@ -73,6 +90,7 @@ export function useUploader(albumId: string) {
 
   const enqueue = useCallback((queued: UploadItem[], transport: UploadTransport) => {
     if (queued.length === 0) return;
+    for (const item of queued) transports.current.set(item.id, { transport, canRetry: false });
     pending.current.push({ items: queued, transport });
     if (!draining.current) void drain();
   }, [drain]);
@@ -110,15 +128,24 @@ export function useUploader(albumId: string) {
 
   const match = useCallback((item: UploadItem, originalPhotoId: string) => {
     if (item.status !== 'needs-match') return;
-    const queued: UploadItem = { ...item, status: 'queued', progress: 0, error: null };
+    const queued: UploadItem = { ...item, status: 'queued', progress: 0, error: null, retryable: false, uploadedKey: undefined };
     update(item.id, queued);
     enqueue([queued], transportFor('EDITED', undefined, originalPhotoId));
   }, [enqueue, transportFor, update]);
+
+  const retry = useCallback((item: UploadItem) => {
+    const target = transports.current.get(item.id);
+    if (item.status !== 'error' || !target?.canRetry) return;
+    target.canRetry = false; // Không enqueue hai lần nếu bấm đúp trước khi React render.
+    const queued: UploadItem = { ...item, status: 'queued', progress: item.uploadedKey ? 1 : 0, error: null, retryable: false };
+    update(item.id, queued);
+    enqueue([queued], target.transport);
+  }, [enqueue, update]);
 
   const skip = useCallback((id: string) =>
     setItems((list) => list.filter((item) => item.id !== id || item.status !== 'needs-match')), []);
 
   const clearFinished = useCallback(() => setItems((list) => list.filter((i) => i.status !== 'done')), []);
 
-  return { items, running, add, match, skip, clearFinished };
+  return { items, running, add, match, retry, skip, clearFinished };
 }

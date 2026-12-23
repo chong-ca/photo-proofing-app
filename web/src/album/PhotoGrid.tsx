@@ -70,7 +70,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
   return (
     // Chỉ cắt ảnh theo góc bo để tim có thể bay lên trên khung.
     <div className="group relative h-full w-full">
-      <button type="button" className="block h-full w-full overflow-hidden rounded-photo bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`} aria-describedby={printLabelIds}>
+      <button type="button" className="block h-full w-full overflow-hidden rounded-photo bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`} aria-describedby={printLabelIds} data-album-guide={p.edited ? 'photo edited' : 'photo'}>
         <img
           src={p.thumbUrl}
           alt=""
@@ -109,6 +109,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
 
       <button
         type="button"
+        data-album-guide="pick"
         aria-pressed={mine}
         aria-label={mine ? `Bỏ chọn ${p.fileName}` : `Chọn ${p.fileName}`}
         disabled={!album.selectionOpen}

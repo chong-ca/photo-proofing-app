@@ -99,7 +99,8 @@ export async function registerStudio(api: APIRequestContext, name: string): Prom
 
 export const test = base.extend<{ studio: Studio }>({
   studio: async ({ playwright }, use) => {
-    const api = await playwright.request.newContext({ baseURL: BASE_URL });
+    const ip = `2001:db8:${randomUUID().slice(0, 4)}:${randomUUID().slice(0, 4)}::1`;
+    const api = await playwright.request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { 'X-Forwarded-For': ip } });
     const studio = await registerStudio(api, `Studio E2E ${randomUUID().slice(0, 4)}`);
     await use(studio);
     // Xoá album qua API để server dọn luôn file trên bucket E2E, không để rác tích dần.
@@ -113,6 +114,8 @@ export { expect };
 
 /** Mở album, có thể chuẩn bị trước phiên khách đã khai tên cho bài kiểm thử. */
 export async function openAsGuest(page: Page, album: CreatedAlbum, name?: string): Promise<void> {
+  // Tour thao tác trên ảnh có bộ E2E riêng; không che vùng vuốt/zoom của các test nghiệp vụ.
+  await page.addInitScript(() => localStorage.setItem('trap-anh:album:photo-guide-v2-seen', '1'));
   if (name) {
     const joined = await page.request.post(`/api/public/a/${album.publicToken}/choosers`, {
       data: { displayName: name },
@@ -120,9 +123,11 @@ export async function openAsGuest(page: Page, album: CreatedAlbum, name?: string
     expect(joined.ok(), await joined.text()).toBe(true);
   }
   await page.goto(`/a/${album.publicToken}`);
-  await expect(page.getByRole('heading', { name: album.title, exact: true })).toBeVisible();
+  await expect(page.locator('main h1')).toHaveText(album.title);
   const reminder = page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' });
   if (await reminder.isVisible()) await reminder.getByRole('button', { name: 'Đã hiểu' }).click();
+  const skipGuide = page.getByRole('button', { name: 'Bỏ qua', exact: true });
+  if (await skipGuide.isVisible()) await skipGuide.click();
 }
 
 export const pickButton = (page: Page, fileName: string) =>
@@ -145,6 +150,8 @@ export const unpick = (page: Page, fileName: string) => togglePick(page, fileNam
 export async function submitPicks(page: Page): Promise<void> {
   // Nút Chốt ở thanh trên cùng luôn có khi đã chọn ảnh; nút ở pill chỉ hiện khi chọn đủ quota.
   await page.getByRole('button', { name: 'Chốt danh sách' }).click();
-  await page.getByRole('dialog', { name: /^Chốt \d+ ảnh/ }).getByRole('button', { name: 'Chốt và gửi studio' }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Mình chốt ảnh và gửi studio nhé?' });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Chốt và gửi studio' }).click();
   await expect(page.getByText(/Đã chốt danh sách ảnh/)).toBeVisible();
 }

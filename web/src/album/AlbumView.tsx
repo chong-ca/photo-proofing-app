@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { PublicAlbum } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
 import { btn } from '../ui/button';
 import { overQuotaBy } from './album-cache';
 import { AlbumHeader } from './AlbumHeader';
+import { AlbumGuide, hasSeenAlbumGuide, rememberAlbumGuide } from './AlbumGuide';
 import { AlbumDownloadDialog } from './AlbumDownloadDialog';
 import { AlbumDownloadReminder, rememberDownloadReminder, shouldShowDownloadReminder } from './AlbumDownloadReminder';
 import { AlbumEmailSignup } from './AlbumEmailSignup';
@@ -12,6 +13,7 @@ import { FilterBar } from './FilterBar';
 import { Lightbox } from './Lightbox';
 import { NameForm } from './NameForm';
 import { PhotoGrid } from './PhotoGrid';
+import { hasSeenPhotoGuide, rememberPhotoGuide } from './PhotoGuide';
 import { QuotaBar } from './QuotaBar';
 import { StatusBanner } from './StatusBanner';
 import { StudioFooter } from './StudioFooter';
@@ -22,6 +24,9 @@ import { useAlbumActions } from './use-album-actions';
 export function AlbumView({ token, album }: { token: string; album: PublicAlbum }) {
   const [query, setQuery] = useState<PhotoQuery>(DEFAULT_QUERY);
   const [renaming, setRenaming] = useState(false);
+  const [guidePending, setGuidePending] = useState(() => !hasSeenAlbumGuide());
+  const [photoGuidePending, setPhotoGuidePending] = useState(() => !hasSeenPhotoGuide());
+  const albumRef = useRef<HTMLElement>(null);
   const [downloadDialog, setDownloadDialog] = useState<'reminder' | 'options' | null>(
     () => album.allowDownload && shouldShowDownloadReminder(token) ? 'reminder' : null,
   );
@@ -72,6 +77,12 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
 
   const openPhotoExists = openPhotoId !== null && album.photos.some((p) => p.id === openPhotoId);
   const activeDownloadDialog = album.allowDownload ? downloadDialog : null;
+  const guideOpen = guidePending && !activeDownloadDialog && !openPhotoExists;
+  const closeGuide = () => {
+    rememberAlbumGuide();
+    setGuidePending(false);
+    requestAnimationFrame(() => albumRef.current?.querySelector<HTMLElement>('[data-album-guide-trigger]')?.focus({ preventScroll: true }));
+  };
   const dismissDownloadReminder = (next: 'options' | null) => {
     rememberDownloadReminder(token);
     setDownloadDialog(next);
@@ -79,7 +90,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
 
   return (
     <div className="min-h-dvh bg-surface">
-      <main className="mx-auto max-w-7xl">
+      <main ref={albumRef} inert={guideOpen} className="mx-auto max-w-7xl">
         <AlbumHeader
           token={token}
           album={album}
@@ -87,6 +98,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           onSubmit={actions.requestSubmit}
           onRemindDownload={() => setDownloadDialog('reminder')}
           onDownload={() => setDownloadDialog('options')}
+          onGuide={() => setGuidePending(true)}
           overQuota={overQuotaBy(album)}
         />
         <StatusBanner album={album} />
@@ -107,7 +119,9 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           />
         )}
       </main>
-      <StudioFooter studio={album.studio} />
+      <div inert={guideOpen}><StudioFooter studio={album.studio} /></div>
+
+      {guideOpen && <AlbumGuide album={album} albumRef={albumRef} onClose={closeGuide} />}
 
       {openPhotoExists && !activeDownloadDialog && (
         <Lightbox
@@ -119,9 +133,16 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           onNavigate={showPhoto}
           onClose={closePhoto}
           onTogglePick={actions.togglePick}
+          picking={actions.picking}
           onMarkPrint={actions.markPrint}
           printing={actions.printing}
           onNeedName={actions.askName}
+          guideEnabled={photoGuidePending && !actions.needsName}
+          onOpenGuide={() => setPhotoGuidePending(true)}
+          onCloseGuide={() => {
+            rememberPhotoGuide();
+            setPhotoGuidePending(false);
+          }}
         />
       )}
 
