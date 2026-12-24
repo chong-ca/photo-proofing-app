@@ -21,8 +21,9 @@ async function bootstrap(): Promise<void> {
   const env = app.get<Env>(ENV);
   const apiPort = Number(process.env.API_PORT ?? 4100);
   if (env.NODE_ENV === 'production') {
-    if (env.S3_CORS_ORIGIN) {
-      await app.get(StorageService).configureCors([env.S3_CORS_ORIGIN]);
+    const corsOrigins = [...new Set([...(env.S3_CORS_ORIGIN ? [env.S3_CORS_ORIGIN] : []), ...(env.S3_CORS_ORIGINS ?? [])])];
+    if (corsOrigins.length) {
+      await app.get(StorageService).configureCors(corsOrigins);
     }
     const web = fileURLToPath(new URL('../../web/dist/', import.meta.url));
     const index = fileURLToPath(new URL('../../web/dist/index.html', import.meta.url));

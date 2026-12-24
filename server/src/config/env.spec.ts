@@ -35,4 +35,14 @@ describe('loadEnv', () => {
   it('từ chối S3_ENDPOINT không phải URL', () => {
     expect(() => loadEnv({ ...valid, S3_ENDPOINT: 'localhost:9100' })).toThrow(/S3_ENDPOINT/);
   });
+
+  it('hỗ trợ nhiều origin CORS hợp lệ và giữ tương thích với biến cũ', () => {
+    const env = loadEnv({ ...valid, S3_CORS_ORIGIN: 'https://trap-anh.up.railway.app', S3_CORS_ORIGINS: 'https://trapanh.shop, https://trap-anh.up.railway.app' });
+    expect(env.S3_CORS_ORIGIN).toBe('https://trap-anh.up.railway.app');
+    expect(env.S3_CORS_ORIGINS).toEqual(['https://trapanh.shop', 'https://trap-anh.up.railway.app']);
+  });
+
+  it('từ chối wildcard hoặc URL sai khi cấu hình nhiều origin', () => {
+    expect(() => loadEnv({ ...valid, S3_CORS_ORIGINS: 'https://trapanh.shop, *' })).toThrow(/S3_CORS_ORIGINS/);
+  });
 });

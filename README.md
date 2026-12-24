@@ -91,7 +91,7 @@ S3_URL_STYLE=virtual
 ```
 
 4. Chọn **Healthcheck Path** là `/api/health`. Deploy rồi vào **Settings → Networking → Generate Domain** của app để lấy địa chỉ HTTPS miễn phí.
-5. Thêm `S3_CORS_ORIGIN=https://<địa-chỉ-app>.up.railway.app` vào Variables và deploy lại. Biến này thay chính sách CORS của bucket bằng quyền tải lên và đọc ảnh từ đúng địa chỉ web. Dùng bucket riêng cho Tráp Ảnh. Nếu muốn tạo super admin, cấu hình thêm `SEED_ADMIN_PASSWORD` rồi gỡ biến sau khi đăng nhập được ở `/admin/login`.
+5. Thêm `S3_CORS_ORIGIN=https://<địa-chỉ-app>.up.railway.app` vào Variables và deploy lại. Nếu chạy cả tên miền riêng và URL Railway, thêm `S3_CORS_ORIGINS=https://trapanh.shop,https://<địa-chỉ-app>.up.railway.app`. Các origin được hợp nhất và dùng để thay chính sách CORS của bucket bằng quyền tải lên và đọc ảnh từ đúng địa chỉ web. Dùng bucket riêng cho Tráp Ảnh. Nếu muốn tạo super admin, cấu hình thêm `SEED_ADMIN_PASSWORD` rồi gỡ biến sau khi đăng nhập được ở `/admin/login`.
 6. Đăng ký studio, tạo album, tải lên một ảnh, mở link khách trong cửa sổ ẩn danh, chọn ảnh và tải lại ảnh gốc để kiểm tra.
 
 Gói Free có hạn mức tài nguyên hàng tháng. App có thể tạm ngủ khi không có hoạt động và dừng nếu hết hạn mức.
