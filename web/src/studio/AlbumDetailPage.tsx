@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEFAULT_COVER_POSITION, type AlbumDetail, type CoverPosition, type StudioPhoto } from '@trap-anh/shared';
@@ -208,6 +208,16 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
   });
 
   const data = album.data;
+  const storageLocked = data ? isStorageLocked(data) : false;
+  const requestedTab = params.get('tab');
+  const tab: Tab = requestedTab === 'settings' ? 'settings'
+    : !storageLocked && (requestedTab === 'upload' || (!requestedTab && data?.photoCount === 0)) ? 'upload'
+    : 'photos';
+  const { clearFinished } = uploader;
+  // Đổi tab (kể cả Back/Forward): chỉ dọn lịch sử đã xong, không huỷ upload/retry đang chờ.
+  useEffect(() => {
+    clearFinished();
+  }, [tab, clearFinished]);
   const photos = data?.photos;
   const sortedPhotos = useMemo(() => sortPhotos(photos ?? [], sort), [photos, sort]);
   const unresolved = useMemo(
@@ -231,13 +241,8 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
     );
   }
 
-  const storageLocked = isStorageLocked(data);
   const editedUploadPhoto = !storageLocked && data.photos.find((photo) => photo.id === editedUpload?.photoId);
   const cleanup = data.storageCleanup;
-  const requestedTab = params.get('tab');
-  const tab: Tab = requestedTab === 'settings' ? 'settings'
-    : !storageLocked && (requestedTab === 'upload' || (!requestedTab && data.photoCount === 0)) ? 'upload'
-    : 'photos';
   const setTab = (t: Tab) =>
     setParams((p) => {
       p.set('tab', t);
@@ -259,7 +264,6 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
       { replace, state },
     );
 
-  const chooserName = new Map(data.choosers.map((c) => [c.id, c.displayName]));
   const link = `${location.origin}/a/${data.publicToken}`;
   const copyLink = async () => {
     try {
@@ -525,7 +529,7 @@ function StudioAlbumDetail({ albumId }: { albumId: string }) {
                         ))}
                       </div>
                     )}
-                    <TileFooter pickedBy={p.pickedBy.map((id) => chooserName.get(id) ?? '?')} commentCount={p.commentCount} reserveRight={!storageLocked} />
+                    <TileFooter pickedCount={p.pickedBy.length} commentCount={p.commentCount} reserveRight={!storageLocked} />
                     {!storageLocked && (
                       <button type="button"
                         className="pointer-events-none absolute bottom-2 right-2 z-10 grid size-9 translate-y-1.5 place-items-center rounded-full bg-[#0a0a0a]/75 text-white opacity-0 transition-[opacity,translate,background-color] duration-200 ease-out group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 hover:bg-[#0a0a0a] focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [@media(hover:none)]:hidden"

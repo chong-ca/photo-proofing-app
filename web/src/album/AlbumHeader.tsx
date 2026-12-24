@@ -19,9 +19,9 @@ interface AlbumHeaderProps {
   album: PublicAlbum;
   onRename: () => void;
   onSubmit: () => void;
-  onRemindDownload: () => void;
+  onRemindDownload?: (() => void) | undefined;
   onDownload: () => void;
-  onGuide: () => void;
+  onGuide?: (() => void) | undefined;
   /** Số ảnh vượt gói: còn vượt thì chưa cho chốt. */
   overQuota: number;
 }
@@ -86,7 +86,7 @@ export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload
           >
             {album.title}
           </p>
-          <button
+          {onGuide && <button
             type="button"
             className={barBtn(solid)}
             aria-label="Hướng dẫn"
@@ -96,8 +96,8 @@ export function AlbumHeader({ token, album, onRename, onSubmit, onRemindDownload
             onClick={onGuide}
           >
             <HelpIcon width={16} height={16} /> <span className="hidden sm:inline">Hướng dẫn</span>
-          </button>
-          {album.allowDownload && (
+          </button>}
+          {album.allowDownload && onRemindDownload && (
             <button
               type="button"
               className={barBtn(solid)}

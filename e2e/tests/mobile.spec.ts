@@ -283,9 +283,19 @@ test.describe('khách dùng điện thoại', () => {
     // Nút mũi tên ẩn trên điện thoại: chuyển ảnh bằng vuốt.
     await expect(first.getByRole('button', { name: 'Ảnh sau' })).toBeHidden();
 
+    await page.evaluate(() => {
+      document.body.dataset.viewerSlides = '';
+      document.addEventListener('animationstart', (event) => {
+        if (event.target instanceof HTMLElement && event.target.dataset.viewerSlideIn) {
+          document.body.dataset.viewerSlides += event.target.dataset.viewerSlideIn + ',';
+        }
+      });
+    });
     await swipe(page, first.getByRole('img', { name: 'IMG_0001.jpg' }), -150);
     const second = page.getByRole('dialog', { name: 'Ảnh IMG_0002.jpg' });
     await expect(second).toBeVisible();
+    await expect.poll(() => page.locator('body').getAttribute('data-viewer-slides')).toContain('next,');
+    await expect(second.locator('[data-viewer-slide-out]')).toHaveCount(0);
     // Vuốt ngắn hơn ngưỡng thì không chuyển ảnh (tránh chuyển nhầm khi chạm).
     await swipe(page, second.getByRole('img', { name: 'IMG_0002.jpg' }), -30);
     await expect(second).toBeVisible();
@@ -294,7 +304,8 @@ test.describe('khách dùng điện thoại', () => {
     await expect(second.getByRole('button', { name: 'Đã chọn' })).toBeVisible();
 
     await swipe(page, second.getByRole('img', { name: 'IMG_0002.jpg' }), 150);
-    await expect(page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' })).toBeVisible();
+    await expect(first).toBeVisible();
+    await expect.poll(() => page.locator('body').getAttribute('data-viewer-slides')).toContain('prev,');
   });
 
   test('nút Back của điện thoại đóng ảnh lớn, vẫn ở lại album', async ({ page, studio }) => {
@@ -372,7 +383,9 @@ test.describe('khách dùng điện thoại', () => {
     await page.evaluate(() => localStorage.clear());
     await page.context().clearCookies();
     await page.goto(`/a/${album.publicToken}?photo=${reply.photoId}&comment=${reply.id}`);
-    await page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).tap();
+    if (process.env.VITE_UI_GUIDES_ENABLED === 'true') {
+      await page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).tap();
+    }
     const guestViewer = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
     await expect(guestViewer.getByRole('heading', { name: 'Góp ý' })).toBeVisible();
     await expect(guestViewer.getByText('Studio sẽ xoá cột điện nhé.')).toBeVisible();

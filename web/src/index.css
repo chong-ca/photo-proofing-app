@@ -16,7 +16,7 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   --radius-panel: 8px;
-  --radius-photo: 6px;
+  --radius-photo: 0px;
   --radius-button: 8px;
   --radius-field: 6px;
 
@@ -159,4 +159,18 @@ html:has(dialog[data-responsive-dialog][open], [data-scrollable-dialog], [data-p
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Viewer carousel: outgoing/incoming panels move together in the direction of navigation. */
+.viewer-slide-in[data-viewer-slide-in='next'] { animation: viewer-slide-from-right 280ms cubic-bezier(0.22, 0.75, 0.25, 1) both; }
+.viewer-slide-in[data-viewer-slide-in='prev'] { animation: viewer-slide-from-left 280ms cubic-bezier(0.22, 0.75, 0.25, 1) both; }
+.viewer-slide-out[data-viewer-slide-out='next'] { animation: viewer-slide-to-left 280ms cubic-bezier(0.22, 0.75, 0.25, 1) both; }
+.viewer-slide-out[data-viewer-slide-out='prev'] { animation: viewer-slide-to-right 280ms cubic-bezier(0.22, 0.75, 0.25, 1) both; }
+@keyframes viewer-slide-from-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes viewer-slide-from-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes viewer-slide-to-left { to { transform: translateX(-100%); } }
+@keyframes viewer-slide-to-right { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .viewer-slide-in[data-viewer-slide-in] { animation: none; }
+  .viewer-slide-out[data-viewer-slide-out] { display: none; animation: none; }
 }

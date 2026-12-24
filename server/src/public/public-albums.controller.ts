@@ -88,7 +88,7 @@ export class PublicAlbumsController {
   @RateLimit({ scope: 'guest-join', max: 60, windowMs: 15 * MINUTE })
   async join(
     @Param('token') token: string,
-    @Body(new ZodValidationPipe(joinRequestSchema)) body: z.output<typeof joinRequestSchema>,
+    @Body(new ZodValidationPipe(joinRequestSchema.partial())) body: Partial<z.output<typeof joinRequestSchema>>,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Chooser> {

@@ -1,5 +1,5 @@
 import { ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE, EDITED_MATCH_REQUIRED, MAX_FILES_PER_PRESIGN, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
-import { ApiError } from '../api/http';
+import { ApiError } from '../api/http.js';
 
 export type UploadStatus = 'needs-match' | 'queued' | 'uploading' | 'processing' | 'done' | 'error';
 
@@ -77,6 +77,16 @@ function messageOf(err: unknown): string {
   return 'Mất kết nối, thử lại sau';
 }
 
+// Benchmark local: 5 workers saturate mixed PUT + finalize; finalize-only needs 3
+// to match the server's INGEST_CONCURRENCY without adding requests waiting in the backend.
+export const UPLOAD_CONCURRENCY = 5;
+export const FINALIZE_ONLY_CONCURRENCY = 3;
+
+export interface UploadBatch {
+  items: UploadItem[];
+  transport: UploadTransport;
+}
+
 interface RunOptions {
   concurrency?: number;
   retries?: number;
@@ -87,59 +97,70 @@ interface RunOptions {
 
 /** Chạy hàng đợi: tối đa `concurrency` ảnh cùng lúc, lỗi mạng/5xx thử lại, lỗi 4xx dừng ngay. */
 export async function runUploads(items: UploadItem[], transport: UploadTransport, opts: RunOptions): Promise<void> {
-  const { concurrency = 3, retries = 2, onUpdate, retryDelayMs = 1000 } = opts;
-  const queue = items.filter((i) => i.status === 'queued');
-  const signedBatches = new Map<number, Promise<{ links: UploadLink[]; requestedAt: number } | null>>();
+  await runUploadBatches([{ items, transport }], opts);
+}
 
-  async function presignedLink(index: number) {
-    const start = index - (index % PRESIGN_BATCH_SIZE);
-    let pending = signedBatches.get(start);
-    if (!pending) {
-      const files = queue.slice(start, start + PRESIGN_BATCH_SIZE).map((item) => item.file);
-      if (files.length === 1) return undefined;
-      const requestedAt = Date.now();
-      pending = transport.presign(files)
-        .then((links) => ({ links, requestedAt }))
-        // Một tên file lỗi hoặc lần gọi mạng lỗi không làm hỏng các ảnh còn lại trong lô.
-        .catch(() => null);
-      signedBatches.set(start, pending);
-    }
-    const batch = await pending;
-    return batch && Date.now() - batch.requestedAt < PRESIGN_REUSE_MS ? batch.links[index - start] : undefined;
-  }
+/** Một pool dùng chung cho mọi đích upload; cache presign riêng cho từng đích. */
+export async function runUploadBatches(batches: UploadBatch[], opts: RunOptions): Promise<void> {
+  const hasPut = batches.some(({ items }) => items.some((item) => item.status === 'queued' && !item.uploadedKey));
+  const { concurrency = hasPut ? UPLOAD_CONCURRENCY : FINALIZE_ONLY_CONCURRENCY, retries = 2, onUpdate, retryDelayMs = 1000 } = opts;
+  const jobs = batches.flatMap(({ items, transport }) => {
+    const queue = items.filter((i) => i.status === 'queued');
+    const needPut = queue.filter((item) => !item.uploadedKey);
+    const putIndexes = new Map(needPut.map((item, index) => [item.id, index]));
+    const signedBatches = new Map<number, Promise<{ links: UploadLink[]; requestedAt: number } | null>>();
 
-  const uploadOne = async (item: UploadItem, index: number) => {
-    let uploadedKey = item.uploadedKey;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        if (!uploadedKey) {
-          onUpdate(item.id, { status: 'uploading', progress: 0, error: null, retryable: false });
-          const cached = attempt === 0 ? await presignedLink(index) : undefined;
-          const link = cached ?? (await transport.presign([item.file]))[0];
-          if (!link) throw new Error('Server không cấp link upload');
-          await transport.put(link.url, item.file, (progress) => onUpdate(item.id, { progress }));
-          uploadedKey = link.key;
-        }
-        onUpdate(item.id, { status: 'processing', progress: 1, error: null, retryable: false, uploadedKey });
-        await transport.finalize(uploadedKey, item.file.name);
-        onUpdate(item.id, { status: 'done', progress: 1, uploadedKey: undefined });
-        return;
-      } catch (err) {
-        if (attempt < retries && isRetryable(err)) {
-          await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
-          continue;
-        }
-        const needsMatch = err instanceof ApiError && err.body.reason === EDITED_MATCH_REQUIRED;
-        const retryable = !needsMatch && (isRetryable(err) || (err instanceof ApiError && err.status === 429));
-        onUpdate(item.id, { status: needsMatch ? 'needs-match' : 'error', error: messageOf(err), retryable, uploadedKey: retryable ? uploadedKey : undefined });
-        return;
+    async function presignedLink(index: number) {
+      const start = index - (index % PRESIGN_BATCH_SIZE);
+      let pending = signedBatches.get(start);
+      if (!pending) {
+        const files = needPut.slice(start, start + PRESIGN_BATCH_SIZE).map((item) => item.file);
+        if (files.length === 1) return undefined;
+        const requestedAt = Date.now();
+        pending = transport.presign(files)
+          .then((links) => ({ links, requestedAt }))
+          // Một tên file lỗi hoặc lần gọi mạng lỗi không làm hỏng các ảnh còn lại trong lô.
+          .catch(() => null);
+        signedBatches.set(start, pending);
       }
+      const batch = await pending;
+      return batch && Date.now() - batch.requestedAt < PRESIGN_REUSE_MS ? batch.links[index - start] : undefined;
     }
-  };
 
-  const remaining = queue.entries();
-  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-    for (const [index, item] of remaining) await uploadOne(item, index);
+    const uploadOne = async (item: UploadItem) => {
+      let uploadedKey = item.uploadedKey;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          if (!uploadedKey) {
+            onUpdate(item.id, { status: 'uploading', progress: 0, error: null, retryable: false });
+            const cached = attempt === 0 ? await presignedLink(putIndexes.get(item.id)!) : undefined;
+            const link = cached ?? (await transport.presign([item.file]))[0];
+            if (!link) throw new Error('Server không cấp link upload');
+            await transport.put(link.url, item.file, (progress) => onUpdate(item.id, { progress }));
+            uploadedKey = link.key;
+          }
+          onUpdate(item.id, { status: 'processing', progress: 1, error: null, retryable: false, uploadedKey });
+          await transport.finalize(uploadedKey, item.file.name);
+          onUpdate(item.id, { status: 'done', progress: 1, uploadedKey: undefined });
+          return;
+        } catch (err) {
+          if (attempt < retries && isRetryable(err)) {
+            await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
+            continue;
+          }
+          const needsMatch = err instanceof ApiError && err.body.reason === EDITED_MATCH_REQUIRED;
+          const retryable = !needsMatch && (isRetryable(err) || (err instanceof ApiError && err.status === 429));
+          onUpdate(item.id, { status: needsMatch ? 'needs-match' : 'error', error: messageOf(err), retryable, uploadedKey: retryable ? uploadedKey : undefined });
+          return;
+        }
+      }
+    };
+
+    return queue.map((item) => () => uploadOne(item));
+  });
+  const remaining = jobs.values();
+  const workers = Array.from({ length: Math.min(Math.max(1, concurrency), jobs.length) }, async () => {
+    for (const run of remaining) await run();
   });
   await Promise.all(workers);
 }

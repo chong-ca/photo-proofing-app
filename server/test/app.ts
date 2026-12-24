@@ -183,7 +183,7 @@ export function guest(t: TestApp, publicToken: string, ip = '203.0.113.10') {
     agent,
     view: () => agent.get(base).set('X-Forwarded-For', ip),
     unlock: (pin: string) => agent.post(`${base}/unlock`).set('X-Forwarded-For', ip).send({ pin }),
-    join: (displayName: string) => agent.post(`${base}/choosers`).set('X-Forwarded-For', ip).send({ displayName }),
+    join: (displayName?: string) => agent.post(`${base}/choosers`).set('X-Forwarded-For', ip).send(displayName === undefined ? {} : { displayName }),
     rename: (displayName: string) => agent.patch(`${base}/choosers/me`).set('X-Forwarded-For', ip).send({ displayName }),
     pick: (photoId: string) => agent.put(`${base}/picks/${photoId}`).set('X-Forwarded-For', ip),
     unpick: (photoId: string) => agent.delete(`${base}/picks/${photoId}`).set('X-Forwarded-For', ip),

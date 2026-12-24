@@ -20,7 +20,6 @@ export function PhotoGrid({ token, album, photos, onOpen, onTogglePick }: PhotoG
   if (photos.length === 0) {
     return <p className="px-4 py-24 text-center text-sm text-neutral-400">Không có ảnh nào khớp bộ lọc.</p>;
   }
-  const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const meId = album.me?.id ?? null;
 
   return (
@@ -37,7 +36,7 @@ export function PhotoGrid({ token, album, photos, onOpen, onTogglePick }: PhotoG
           album={album}
           photo={p}
           mine={meId !== null && p.pickedBy.includes(meId)}
-          others={p.pickedBy.filter((id) => id !== meId).map((id) => names.get(id) ?? '?')}
+          others={p.pickedBy.filter((id) => id !== meId).length}
           onOpen={onOpen}
           onTogglePick={onTogglePick}
         />
@@ -51,7 +50,7 @@ interface TileProps {
   album: PublicAlbum;
   photo: PublicPhoto;
   mine: boolean;
-  others: string[];
+  others: number;
   onOpen: (photoId: string) => void;
   onTogglePick: (photoId: string) => void;
 }
@@ -63,12 +62,12 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
     .map(({ kind, label }) => ({ kind, label, id: `photo-${p.id}-print-${kind}` }));
   const printLabelIds = printLabels.length > 0 ? printLabels.map(({ id }) => id).join(' ') : undefined;
   const toggle = () => {
-    if (album.me) setBurst((b) => mine ? 0 : b + 1);
+    setBurst((b) => mine ? 0 : b + 1);
     onTogglePick(p.id);
   };
 
   return (
-    // Chỉ cắt ảnh theo góc bo để tim có thể bay lên trên khung.
+    // Tim có thể bay lên trên khung mà không bị cắt.
     <div className="group relative h-full w-full">
       <button type="button" className="block h-full w-full overflow-hidden rounded-photo bg-neutral-100" onClick={() => onOpen(p.id)} aria-label={`Xem ảnh ${p.fileName}`} aria-describedby={printLabelIds} data-album-guide={p.edited ? 'photo edited' : 'photo'}>
         <img
@@ -104,7 +103,7 @@ function Tile({ token, album, photo: p, mine, others, onOpen, onTogglePick }: Ti
         </a>
       )}
 
-      <TileFooter pickedBy={others} commentCount={p.commentCount} reserveRight />
+      <TileFooter pickedCount={others} commentCount={p.commentCount} reserveRight />
       {burst > 0 && <FlyingHeart key={burst} className="w-[clamp(2.75rem,7vw,5.5rem)]" rise={52} />}
 
       <button

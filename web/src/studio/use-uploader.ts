@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { editedNameStems, uploadNameStem, type PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
-import { normalizeImageFile, runUploads, validateFile, xhrPut, type UploadItem, type UploadTransport } from './upload-queue';
+import { normalizeImageFile, runUploadBatches, validateFile, xhrPut, type UploadBatch, type UploadItem, type UploadTransport } from './upload-queue';
 
 export type UploadKind = 'ORIGINAL' | 'EDITED';
 
@@ -29,7 +29,7 @@ export function useUploader(albumId: string) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasPendingFiles]);
-  const pending = useRef<{ items: UploadItem[]; transport: UploadTransport }[]>([]);
+  const pending = useRef<UploadBatch[][]>([]);
   // Ref chứ không phải state: hai lần thả file liên tiếp trong cùng một frame vẫn chỉ mở một vòng xử lý.
   const draining = useRef(false);
   // Giữ đúng đích upload của từng file, kể cả studio đổi tab/thư mục trước khi thử lại.
@@ -76,7 +76,7 @@ export function useUploader(albumId: string) {
     try {
       while (pending.current.length > 0) {
         for (let batch = pending.current.shift(); batch; batch = pending.current.shift()) {
-          await runUploads(batch.items, batch.transport, { onUpdate: update });
+          await runUploadBatches(batch, { onUpdate: update });
           // Làm mới sau mỗi lô để ảnh hiện dần, không đợi cả trăm ảnh xong.
           await qc.invalidateQueries({ queryKey: albumKey(albumId) });
         }
@@ -91,7 +91,7 @@ export function useUploader(albumId: string) {
   const enqueue = useCallback((queued: UploadItem[], transport: UploadTransport) => {
     if (queued.length === 0) return;
     for (const item of queued) transports.current.set(item.id, { transport, canRetry: false });
-    pending.current.push({ items: queued, transport });
+    pending.current.push([{ items: queued, transport }]);
     if (!draining.current) void drain();
   }, [drain]);
 
@@ -133,19 +133,29 @@ export function useUploader(albumId: string) {
     enqueue([queued], transportFor('EDITED', undefined, originalPhotoId));
   }, [enqueue, transportFor, update]);
 
-  const retry = useCallback((item: UploadItem) => {
-    const target = transports.current.get(item.id);
-    if (item.status !== 'error' || !target?.canRetry) return;
-    target.canRetry = false; // Không enqueue hai lần nếu bấm đúp trước khi React render.
-    const queued: UploadItem = { ...item, status: 'queued', progress: item.uploadedKey ? 1 : 0, error: null, retryable: false };
-    update(item.id, queued);
-    enqueue([queued], target.transport);
-  }, [enqueue, update]);
+  const retryMany = useCallback((failed: UploadItem[]) => {
+    const groups = new Map<UploadTransport, UploadItem[]>();
+    for (const item of failed) {
+      const target = transports.current.get(item.id);
+      if (item.status !== 'error' || !target?.canRetry) continue;
+      target.canRetry = false; // Chặn bấm đúp trước khi React render.
+      const queued: UploadItem = { ...item, status: 'queued', progress: item.uploadedKey ? 1 : 0, error: null, retryable: false };
+      update(item.id, queued);
+      const group = groups.get(target.transport) ?? [];
+      group.push(queued);
+      groups.set(target.transport, group);
+    }
+    if (!groups.size) return;
+    pending.current.push(Array.from(groups, ([transport, items]) => ({ items, transport })));
+    if (!draining.current) void drain();
+  }, [drain, update]);
+
+  const retry = useCallback((item: UploadItem) => retryMany([item]), [retryMany]);
 
   const skip = useCallback((id: string) =>
     setItems((list) => list.filter((item) => item.id !== id || item.status !== 'needs-match')), []);
 
-  const clearFinished = useCallback(() => setItems((list) => list.filter((i) => i.status !== 'done')), []);
+  const clearFinished = useCallback(() => setItems((list) => list.some((i) => i.status === 'done') ? list.filter((i) => i.status !== 'done') : list), []);
 
-  return { items, running, add, match, retry, skip, clearFinished };
+  return { items, running, add, match, retry, retryMany, skip, clearFinished };
 }

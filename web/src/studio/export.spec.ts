@@ -9,6 +9,7 @@ const photo = (id: string, fileName: string, over: Partial<StudioPhoto> = {}): S
   width: 1,
   height: 1,
   takenAt: null,
+  createdAt: '2026-12-01T00:00:00Z',
   sizeBytes: 1,
   kind: 'ORIGINAL',
   thumbUrl: '',

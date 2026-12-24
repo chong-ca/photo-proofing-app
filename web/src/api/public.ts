@@ -17,8 +17,8 @@ export const commentsKey = (token: string, photoId: string) => ['public-comments
 export const publicApi = {
   view: (token: string, signal?: AbortSignal) => api(base(token), { schema: publicAlbumSchema, signal }),
   unlock: (token: string, pin: string) => api(`${base(token)}/unlock`, { method: 'POST', body: { pin } }),
-  join: (token: string, displayName: string) =>
-    api(`${base(token)}/choosers`, { method: 'POST', body: { displayName }, schema: chooserSchema }),
+  join: (token: string, displayName?: string) =>
+    api(`${base(token)}/choosers`, { method: 'POST', body: displayName === undefined ? {} : { displayName }, schema: chooserSchema }),
   rename: (token: string, displayName: string) =>
     api(`${base(token)}/choosers/me`, { method: 'PATCH', body: { displayName }, schema: chooserSchema }),
   pick: (token: string, photoId: string) => api(`${base(token)}/picks/${photoId}`, { method: 'PUT' }),

@@ -10,6 +10,7 @@ function photo(id: string, over: Partial<PublicPhoto> = {}): PublicPhoto {
     width: 10,
     height: 10,
     takenAt: null,
+    createdAt: '2026-12-01T00:00:00Z',
     kind: 'ORIGINAL',
     thumbUrl: '',
     previewUrl: '',
@@ -57,17 +58,27 @@ describe('applyPhotoQuery', () => {
   });
 
   it.each([
-    ['oldest', ['z', 'y', 'v', 'w', 'x']],
-    ['newest', ['v', 'z', 'y', 'w', 'x']],
-  ] as const)('sắp theo thời gian (%s), ảnh thiếu ngày chụp xếp cuối và ảnh cùng giờ xếp theo tên', (sort, expected) => {
+    ['oldest', ['z', 'y', 'w', 'v', 'x']],
+    ['newest', ['x', 'v', 'w', 'z', 'y']],
+  ] as const)('sắp theo thời gian (%s), thiếu ngày chụp dùng createdAt, cùng giờ xếp theo tên', (sort, expected) => {
     const list = [
-      photo('x', { fileName: 'IMG_10.jpg' }),
+      photo('x', { fileName: 'IMG_10.jpg', createdAt: '2026-01-03T00:00:00Z' }),
       photo('y', { fileName: 'IMG_2.jpg', takenAt: '2026-01-01T00:00:00Z' }),
       photo('z', { fileName: 'IMG_1.jpg', takenAt: '2026-01-01T00:00:00Z' }),
-      photo('w', { fileName: 'IMG_9.jpg' }),
+      photo('w', { fileName: 'IMG_9.jpg', createdAt: '2026-01-01T12:00:00Z' }),
       photo('v', { fileName: 'IMG_3.jpg', takenAt: '2026-01-02T00:00:00Z' }),
     ];
     expect(ids(applyPhotoQuery(list, { ...DEFAULT_QUERY, sort }, null))).toEqual(expected);
+  });
+
+  it('vẫn đổi thứ tự mới/cũ nếu toàn bộ ảnh thiếu EXIF', () => {
+    const list = [
+      photo('a', { createdAt: '2026-12-01T00:00:02Z' }),
+      photo('b', { createdAt: '2026-12-01T00:00:01Z' }),
+      photo('c', { createdAt: '2026-12-01T00:00:02Z' }),
+    ];
+    expect(ids(applyPhotoQuery(list, { ...DEFAULT_QUERY, sort: 'oldest' }, null))).toEqual(['b', 'a', 'c']);
+    expect(ids(applyPhotoQuery(list, { ...DEFAULT_QUERY, sort: 'newest' }, null))).toEqual(['a', 'c', 'b']);
   });
 
   it.each([

@@ -6,7 +6,7 @@ import { studioApi } from '../api/studio';
 import { ApiError } from '../api/http';
 import { studioPhoto } from '../test/fake-studio-api';
 import { useUploader } from './use-uploader';
-import { xhrPut } from './upload-queue';
+import { FINALIZE_ONLY_CONCURRENCY, xhrPut } from './upload-queue';
 import type * as UploadQueue from './upload-queue';
 
 vi.mock('./upload-queue', async (importOriginal) => {
@@ -43,4 +43,49 @@ describe('retry upload giữ đúng file và đích đã chọn', () => {
     expect(finalize).toHaveBeenCalledTimes(2);
     expect(finalize).toHaveBeenLastCalledWith('album-1', { kind: 'ORIGINAL', folderId: 'folder-old', key: 'key/a', fileName: 'a.jpg' });
   });
+  it('retryMany dùng chung pool, giữ folder/key, bỏ qua file không retryable và chặn bấm đúp', async () => {
+    const presign = vi.spyOn(studioApi, 'presign').mockImplementation((_albumId, body) => Promise.resolve({
+      uploads: body.files.map(({ fileName }) => ({ fileName, key: `key/${fileName}`, url: `https://storage.test/${fileName}` })),
+    }));
+    const saved = { ...studioPhoto(1), thumbUrl: '/thumb.webp', previewUrl: '/preview.webp' };
+    let retrying = false;
+    let active = 0;
+    let peak = 0;
+    const finalize = vi.spyOn(studioApi, 'finalize').mockImplementation(async () => {
+      if (!retrying) throw new ApiError(429, { message: 'Thử lại sau' });
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      active--;
+      return saved;
+    });
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useUploader('album-1'), { wrapper });
+    const total = FINALIZE_ONLY_CONCURRENCY + 2;
+    act(() => {
+      // Một ảnh ở mỗi folder: từng transport riêng nhưng vẫn dùng chung pool retry.
+      for (let i = 0; i < total; i++) {
+        result.current.add([new File(['photo'], `${i}.jpg`, { type: 'image/jpeg' })], { kind: 'ORIGINAL', folderId: `folder-${i}` });
+      }
+      result.current.add([new File(['bad'], 'bad.txt', { type: 'text/plain' })], { kind: 'ORIGINAL', folderId: 'folder-0' });
+    });
+    await waitFor(() => expect(result.current.items.filter((item) => item.retryable)).toHaveLength(total));
+    const failed = result.current.items;
+    retrying = true;
+    act(() => {
+      result.current.retryMany(failed);
+      result.current.retryMany(failed);
+    });
+    await waitFor(() => expect(result.current.items.filter((item) => item.status === 'done')).toHaveLength(total));
+    expect(peak).toBe(FINALIZE_ONLY_CONCURRENCY);
+    expect(presign).toHaveBeenCalledTimes(total);
+    expect(xhrPut).toHaveBeenCalledTimes(total);
+    expect(finalize).toHaveBeenCalledTimes(total * 2);
+    expect(result.current.items.at(-1)?.status).toBe('error');
+    for (let i = 0; i < total; i++) {
+      expect(finalize).toHaveBeenCalledWith('album-1', { kind: 'ORIGINAL', folderId: `folder-${i}`, key: `key/${i}.jpg`, fileName: `${i}.jpg` });
+    }
+  });
+
 });

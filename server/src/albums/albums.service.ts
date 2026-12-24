@@ -666,6 +666,7 @@ function photoMetadata(p: PhotoRow): Omit<Photo, 'thumbUrl' | 'previewUrl' | 'mo
     width: p.width,
     height: p.height,
     takenAt: p.takenAt?.toISOString() ?? null,
+    createdAt: p.createdAt.toISOString(),
     sizeBytes: Number(p.sizeBytes),
     kind: p.kind,
   };

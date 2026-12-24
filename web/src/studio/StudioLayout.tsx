@@ -14,6 +14,7 @@ import { ThemeToggle } from '../ui/Theme';
 import { useToast } from '../ui/toast';
 import { useResponsiveDialog } from '../ui/useResponsiveDialog';
 import { StudioNotifications } from './StudioNotifications';
+import { uiGuidesEnabled } from '../ui/feature-flags';
 import { StudioGuide } from './StudioGuide';
 import { albumListPath } from './status';
 
@@ -31,7 +32,8 @@ export function StudioLayout() {
   const [guideLocation, setGuideLocation] = useState<string | null>(null);
   const studioRoot = useRef<HTMLDivElement>(null);
   const guideTrigger = useRef<HTMLButtonElement>(null);
-  const guideOpen = guideLocation === location.key;
+  const guidesEnabled = uiGuidesEnabled();
+  const guideOpen = guidesEnabled && guideLocation === location.key;
   if (guideLocation !== null && !guideOpen) setGuideLocation(null);
   const me = useQuery({ queryKey: meKey, queryFn: ({ signal }) => studioApi.me(signal) });
   // Màu và logo chỉ để trang trí: chưa tải xong hay lỗi thì vẫn dùng giao diện mặc định.
@@ -121,7 +123,7 @@ export function StudioLayout() {
             {navLinks}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            <button
+            {guidesEnabled && <button
               ref={guideTrigger}
               type="button"
               aria-label="Hướng dẫn Studio"
@@ -131,7 +133,7 @@ export function StudioLayout() {
               onClick={() => setGuideLocation(location.key)}
             >
               <HelpIcon width={20} height={20} /> <span className="hidden lg:inline">Hướng dẫn</span>
-            </button>
+            </button>}
             <ThemeToggle />
             <StudioNotifications />
             <button

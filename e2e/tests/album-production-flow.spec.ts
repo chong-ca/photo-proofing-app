@@ -96,20 +96,25 @@ test('tạo album theo mẫu, yêu cầu thêm ảnh, xử lý góp ý và tải
     let guest = await phone.newPage();
     const publicPath = `/api/public/a/${album.publicToken}`;
     await guest.goto(`/a/${album.publicToken}`);
-    await guest.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).click();
-    await guest.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
+    if (process.env.VITE_UI_GUIDES_ENABLED === 'true') {
+      await guest.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).click();
+      await guest.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
+    }
     await expect(guest.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeVisible();
     await expect(guest.getByRole('dialog')).toHaveCount(0);
     await expect(guest.getByText(legacyWelcome)).toHaveCount(0);
-    await guest.getByRole('button', { name: 'Chọn IMG_0001.jpg', exact: true }).click();
-    const nameDialog = guest.getByRole('dialog', { name: 'Bạn là ai trong nhà?' });
-    await nameDialog.getByLabel('Tên của bạn').fill('Cô dâu');
     const firstPick = guest.waitForResponse((response) =>
       new URL(response.url()).pathname.startsWith(`${publicPath}/picks/`) && response.request().method() === 'PUT',
     );
-    await nameDialog.getByRole('button', { name: 'Tiếp tục' }).click();
+    await guest.getByRole('button', { name: 'Chọn IMG_0001.jpg', exact: true }).click();
     expect((await firstPick).ok()).toBe(true);
     await expect(guest.getByRole('button', { name: 'Bỏ chọn IMG_0001.jpg', exact: true })).toBeVisible();
+    await expect(guest.getByRole('dialog', { name: 'Bạn là ai trong nhà?' })).toHaveCount(0);
+    await guest.getByRole('button', { name: 'Đổi tên' }).click();
+    const rename = guest.getByRole('dialog', { name: 'Đổi tên hiển thị' });
+    await rename.getByLabel('Tên của bạn').fill('Cô dâu');
+    await rename.getByRole('button', { name: 'Lưu' }).click();
+    await expect(guest.locator('header').getByText('Cô dâu', { exact: true })).toBeVisible();
 
     await guest.reload();
     await expect(guest.locator('header').getByText('Cô dâu', { exact: true })).toBeVisible();

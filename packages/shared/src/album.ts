@@ -115,6 +115,7 @@ export const photoSchema = z.object({
   width: z.number(),
   height: z.number(),
   takenAt: z.string().nullable(),
+  createdAt: z.iso.datetime({ offset: true }),
   sizeBytes: z.number(),
   kind: z.enum(['ORIGINAL', 'EDITED']),
   thumbUrl: z.string(),

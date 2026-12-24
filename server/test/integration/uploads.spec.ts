@@ -119,6 +119,7 @@ describe('finalize', () => {
     const up = await uploadFile(t, cookie, album.id, folderId, 'a.png', await plainPng(), 'image/png');
     const photo = (await finalize(up.key, up.fileName).expect(201)).body as Photo;
     expect(photo.takenAt).toBeNull();
+    expect(Number.isFinite(Date.parse(photo.createdAt))).toBe(true);
   });
 
   it('ảnh xoay 90° (orientation 6) lưu kích thước hiển thị và thumbnail đã xoay', async () => {

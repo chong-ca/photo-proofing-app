@@ -15,6 +15,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    env: { VITE_UI_GUIDES_ENABLED: 'false' },
     setupFiles: ['./src/test-setup.ts'],
   },
 });

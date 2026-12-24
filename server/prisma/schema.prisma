@@ -310,7 +310,7 @@ model Photo {
   width         Int
   height        Int
   hasMobilePreview Boolean @default(false) @map("has_mobile_preview")
-  // null khi ảnh không có EXIF; sắp xếp theo giờ chụp sẽ đẩy xuống cuối.
+  // null khi ảnh không có EXIF; UI sắp xếp theo createdAt khi thiếu giờ chụp.
   takenAt       DateTime? @map("taken_at") @db.Timestamptz(3)
   sizeBytes     BigInt    @map("size_bytes")
   kind          PhotoKind @default(ORIGINAL)

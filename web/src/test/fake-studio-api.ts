@@ -13,6 +13,7 @@ export function studioPhoto(n: number, over: Partial<StudioPhoto> = {}): StudioP
     width: 1200,
     height: 800,
     takenAt: null,
+    createdAt: '2026-12-01T00:00:00Z',
     sizeBytes: 1000,
     kind: 'ORIGINAL',
     thumbUrl: `/t/${n}.webp`,

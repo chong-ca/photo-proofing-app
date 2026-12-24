@@ -1,17 +1,16 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { PrintMark, PublicAlbum } from '@trap-anh/shared';
+import type { Chooser, PrintMark, PublicAlbum } from '@trap-anh/shared';
 import { albumKey, publicApi } from '../api/public';
 import { ApiError, errorMessage } from '../api/http';
 import { useToast } from '../ui/toast';
 import { withPick } from './album-cache';
 
 interface PrintAction { photoId: string; mark: PrintMark }
-type PendingAction = { kind: 'pick'; photoId: string } | ({ kind: 'print' } & PrintAction) | { kind: 'submit' } | { kind: 'name-only' };
+type PendingAction = ({ kind: 'print' } & PrintAction) | { kind: 'submit' } | { kind: 'name-only' };
 
 /**
- * Chọn/bỏ chọn ảnh với cập nhật lạc quan, và gom luồng "chưa khai tên": mở hộp nhập tên,
- * khai xong thì tự làm tiếp thao tác đang dở.
+ * Thả tim tạo phiên khách tự động; các thao tác khác vẫn có thể yêu cầu khai tên.
  */
 export function useAlbumActions(token: string, album: PublicAlbum) {
   const qc = useQueryClient();
@@ -41,20 +40,39 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
     if (pendingPicks + pendingPrints === 1) void qc.invalidateQueries({ queryKey: key });
   }
 
+  // Tất cả các lần thả tim đầu tiên dùng cùng một yêu cầu tạo phiên khách.
+  const joining = useRef<Promise<Chooser> | null>(null);
+  const ensureChooser = async () => {
+    const existing = qc.getQueryData<PublicAlbum>(key)?.me;
+    if (existing) return existing;
+    joining.current ??= publicApi.join(token).then(async (chooser) => {
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<PublicAlbum>(key, (current) => current && ({
+        ...current, me: chooser,
+        choosers: [...current.choosers.filter((c) => c.id !== chooser.id), chooser],
+      }));
+      return chooser;
+    }).finally(() => { joining.current = null; });
+    return joining.current;
+  };
+
   const pickMutation = useMutation({
     mutationKey: ['pick', token],
     mutationFn: ({ photoId, picked }: { photoId: string; picked: boolean }) =>
       picked ? publicApi.pick(token, photoId) : publicApi.unpick(token, photoId),
     onMutate: async ({ photoId, picked }) => {
       await qc.cancelQueries({ queryKey: key });
+      const chooser = await ensureChooser();
       const previous = qc.getQueryData<PublicAlbum>(key);
-      const meId = previous?.me?.id;
-      if (previous && meId) qc.setQueryData(key, withPick(previous, photoId, meId, picked));
-      return { previous };
+      const wasPicked = previous?.photos.find((p) => p.id === photoId)?.pickedBy.includes(chooser.id) ?? false;
+      if (previous) qc.setQueryData(key, withPick(previous, photoId, chooser.id, picked));
+      return { meId: chooser.id, wasPicked };
     },
     onError: (err, { photoId }, ctx) => {
-      if (ctx?.previous) qc.setQueryData(key, ctx.previous);
-      handleError(err, { kind: 'pick', photoId });
+      if (ctx) qc.setQueryData<PublicAlbum>(key, (current) =>
+        current?.me?.id === ctx.meId ? withPick(current, photoId, ctx.meId, ctx.wasPicked) : current);
+      // Mất cookie phiên: làm mới album để lần thử sau tạo phiên mới, không hỏi tên.
+      toast(errorMessage(err), 'error');
     },
     onSettled: refreshAfterSelections,
   });
@@ -92,13 +110,9 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
   const togglePick = useCallback(
     (photoId: string) => {
       const current = qc.getQueryData<PublicAlbum>(key) ?? album;
-      if (!current.me) {
-        setPending({ kind: 'pick', photoId });
-        return;
-      }
       const photo = current.photos.find((p) => p.id === photoId);
       if (!photo) return;
-      const picked = !photo.pickedBy.includes(current.me.id);
+      const picked = !current.me || !photo.pickedBy.includes(current.me.id);
       pickMutation.mutate({ photoId, picked });
     },
     [album, key, pickMutation, qc],
@@ -120,10 +134,9 @@ export function useAlbumActions(token: string, album: PublicAlbum) {
   const resumeAfterJoin = useCallback(() => {
     const action = pending;
     setPending(null);
-    if (action?.kind === 'pick') togglePick(action.photoId);
     if (action?.kind === 'print') printMutation.mutate(action);
     if (action?.kind === 'submit') setConfirmSubmit(true);
-  }, [pending, printMutation, togglePick]);
+  }, [pending, printMutation]);
 
   return {
     togglePick,

@@ -21,7 +21,7 @@ test.describe('hai người chọn trên cùng một album', () => {
     await openAsGuest(groom, album, 'Chú rể');
 
     await pick(bride, 'IMG_0001.jpg');
-    await expect(tile(groom, 'IMG_0001.jpg').getByText('Cô dâu')).toBeVisible(AFTER_POLL);
+    await expect(tile(groom, 'IMG_0001.jpg').getByTitle('1 người đã chọn')).toBeVisible(AFTER_POLL);
 
     // Chọn trùng ảnh người kia đã chọn không tốn thêm slot quota.
     await pick(groom, 'IMG_0001.jpg');
@@ -54,7 +54,7 @@ test.describe('hai người chọn trên cùng một album', () => {
     await openAsGuest(bride, album, 'Cô dâu');
     await openAsGuest(groom, album, 'Chú rể');
     await pick(bride, 'IMG_0001.jpg');
-    await expect(tile(groom, 'IMG_0001.jpg').getByText('Cô dâu')).toBeVisible(AFTER_POLL);
+    await expect(tile(groom, 'IMG_0001.jpg').getByTitle('1 người đã chọn')).toBeVisible(AFTER_POLL);
 
     await Promise.all([pick(bride, 'IMG_0002.jpg'), pick(groom, 'IMG_0003.jpg')]);
 

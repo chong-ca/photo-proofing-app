@@ -63,8 +63,10 @@ test.describe('PIN', () => {
 
     await pin.fill('2468');
     await page.getByRole('button', { name: 'Mở album' }).click();
-    await page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).click();
-    await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
+    if (process.env.VITE_UI_GUIDES_ENABLED === 'true') {
+      await page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' }).getByRole('button', { name: 'Đã hiểu' }).click();
+      await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
+    }
     await expect(page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 

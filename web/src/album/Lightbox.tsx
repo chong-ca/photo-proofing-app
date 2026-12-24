@@ -10,10 +10,12 @@ import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
 import { trapViewerTab, useViewerFocus } from '../ui/viewer/use-viewer-focus';
 import { useViewerViewport, viewerCommentsClass, viewerViewportClass } from '../ui/viewer/use-viewer-viewport';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
+import { ViewerSlide } from '../ui/viewer/ViewerSlide';
 import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { useToast } from '../ui/toast';
 import { CommentPanel, type DraftDrawing } from './CommentPanel';
 import { DrawingLayer } from './DrawingLayer';
+import { uiGuidesEnabled } from '../ui/feature-flags';
 import { PhotoGuide, photoGuideSteps, type PhotoGuideStep } from './PhotoGuide';
 import { albumPrintOptions } from './print-photos';
 
@@ -79,7 +81,7 @@ export function Lightbox({
   const meId = album.me?.id ?? null;
   const mine = meId !== null && (photo?.pickedBy.includes(meId) ?? false);
   const printOptions = albumPrintOptions(album).filter((option) => album.selectionOpen || photo?.[option.flag]);
-  const canShowGuide = album.selectionOpen && canViewComments && !focusCommentId;
+  const canShowGuide = uiGuidesEnabled() && album.selectionOpen && canViewComments && !focusCommentId;
   const showGuide = canShowGuide && guideEnabled && !draft.active;
   const savedPick = mine && !picking;
   const guideSteps = showGuide ? photoGuideSteps({
@@ -122,7 +124,7 @@ export function Lightbox({
       else if (e.key === 'ArrowRight' && nextId) navigateFromKeyboard(nextId);
       else if ((e.key === ' ' || e.key.toLowerCase() === 'p') && album.selectionOpen) {
         e.preventDefault();
-        if (album.me) setBurst((b) => mine ? 0 : b + 1);
+        setBurst((b) => mine ? 0 : b + 1);
         onTogglePick(photoId);
       } else return;
       e.preventDefault();
@@ -173,11 +175,11 @@ export function Lightbox({
     // Trên điện thoại trình duyệt có thể bắn cả double-tap tự bắt lẫn dblclick: chỉ tính một lần.
     if (at - lastLikeAt.current < 500) return;
     lastLikeAt.current = at;
-    if (album.me) setBurst((b) => b + 1);
+    setBurst((b) => b + 1);
     if (!mine) onTogglePick(photo.id);
   };
   const togglePick = () => {
-    if (album.me) setBurst((b) => mine ? 0 : b + 1);
+    setBurst((b) => mine ? 0 : b + 1);
     onTogglePick(photo.id);
   };
   function detectDoubleTap(e: React.PointerEvent) {
@@ -236,6 +238,7 @@ export function Lightbox({
             zoom.stageHandlers.onPointerDown(event);
           }}
         >
+          <ViewerSlide photo={photo} index={index} mobile={mobile}>
           {photo.edited ? (
             <BeforeAfter
               key={photo.id}
@@ -268,6 +271,7 @@ export function Lightbox({
               )}
             </ZoomLayer>
           )}
+          </ViewerSlide>
           {burst > 0 && <FlyingHeart key={burst} className="w-[clamp(5rem,15vw,7rem)]" />}
           <ViewerNav prevId={prevId} nextId={nextId} onNavigate={navigate} showOnMobile={Boolean(photo.edited)} />
           {guideStep?.id === 'navigate' && <div aria-hidden="true" className="pointer-events-none absolute inset-1 rounded-panel ring-2 ring-primary ring-inset" />}

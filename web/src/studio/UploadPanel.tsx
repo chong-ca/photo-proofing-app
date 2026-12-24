@@ -173,7 +173,7 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
               {uploader.running && ' · đang upload…'}
             </span>
             {retryable.length > 0 && (
-              <button type="button" className={btn.secondary} onClick={() => retryable.forEach(uploader.retry)}>
+              <button type="button" className={btn.secondary} onClick={() => uploader.retryMany(retryable)}>
                 Thử lại {retryable.length} ảnh lỗi
               </button>
             )}

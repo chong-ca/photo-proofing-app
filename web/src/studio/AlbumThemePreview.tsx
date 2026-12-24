@@ -61,7 +61,7 @@ export function AlbumThemePreview({ color, studioName, logoUrl }: { color: strin
           <p className="mt-1 text-white/80">8 ảnh · Bạn là <span className="font-semibold text-white">Khách</span></p>
         </CoverHero>
 
-        <p className="rounded-photo bg-sky-50 px-2 py-2 text-center text-sky-900">Còn 7 ngày để chọn ảnh</p>
+        <p className="rounded-md bg-sky-50 px-2 py-2 text-center text-sky-900">Còn 7 ngày để chọn ảnh</p>
 
         <div className="flex flex-wrap items-center gap-1">
           {filters.map(({ label, icon: Icon, count, filled }, index) => (

@@ -40,7 +40,8 @@ export function createFakeApi(opts: FakeOptions = {}) {
     fileName: `IMG_${String(i + 1).padStart(4, '0')}.jpg`,
     width: 1200,
     height: 800,
-    takenAt: `2026-05-01T0${i}:00:00+07:00`,
+    takenAt: new Date(Date.UTC(2026, 4, 1, i)).toISOString(),
+    createdAt: new Date(Date.UTC(2026, 4, 2, i)).toISOString(),
     kind: 'ORIGINAL',
     thumbUrl: `/thumb/${i + 1}.webp`,
     previewUrl: `/preview/${i + 1}.webp`,
@@ -140,13 +141,13 @@ export function createFakeApi(opts: FakeOptions = {}) {
     }
 
     if (method === 'POST' && path === '/choosers') {
-      const name = String(body.displayName);
+      const name = typeof body.displayName === 'string' ? body.displayName : undefined;
       if (state.me) {
         const me = state.choosers.find((c) => c.id === state.me);
-        if (me) me.displayName = name;
+        if (me && name !== undefined) me.displayName = name;
         return json(me);
       }
-      const chooser = { id: `ch-${state.choosers.length + 1}`, displayName: name };
+      const chooser = { id: `ch-${state.choosers.length + 1}`, displayName: name ?? `Khách ${state.choosers.length + 1}` };
       state.choosers.push(chooser);
       state.me = chooser.id;
       return json(chooser, 201);

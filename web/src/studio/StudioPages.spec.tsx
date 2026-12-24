@@ -612,7 +612,7 @@ describe('chi tiết album: lọc ảnh', () => {
     setup({ albums: [album('a1', { photos: [
       picked(1, { takenAt: '2026-12-01T10:00:00Z' }),
       studioPhoto(2),
-      picked(3, { takenAt: '2026-12-03T10:00:00Z' }),
+      picked(3, { takenAt: null, createdAt: '2026-12-03T10:00:00Z' }),
     ] })] }, '/studio/albums/a1');
 
     const sort = await screen.findByRole('combobox', { name: 'Sắp xếp' });
@@ -673,7 +673,7 @@ describe('xem ảnh trong studio', () => {
       '/studio/albums/a1',
     );
     const viewer = await openViewer();
-    expect(within(viewer).getByRole('img', { name: 'Cô dâu đã chọn' })).toBeInTheDocument();
+    expect(within(viewer).getByRole('img', { name: '1 người đã chọn' })).toBeInTheDocument();
     // jsdom không có matchMedia nên coi như màn hẹp: góp ý đóng sẵn.
     const toggle = within(viewer).getByRole('button', { name: 'Góp ý (1)' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -770,7 +770,7 @@ describe('xem ảnh trong studio', () => {
     expect(within(viewer).getByRole('img', { name: 'Khách chưa chọn ảnh này' })).toBeInTheDocument();
   });
 
-  it('nhiều người chọn: tim kèm số người, tên nằm trong nhãn', async () => {
+  it('nhiều người chọn: tim kèm số người, không ghi tên', async () => {
     setup(
       {
         albums: [
@@ -786,7 +786,7 @@ describe('xem ảnh trong studio', () => {
       '/studio/albums/a1',
     );
     const viewer = await openViewer();
-    const heart = within(viewer).getByRole('img', { name: 'Cô dâu, Mẹ đã chọn' });
+    const heart = within(viewer).getByRole('img', { name: '2 người đã chọn' });
     expect(heart).toHaveTextContent('2');
     expect(within(viewer).queryByText(/bởi/)).not.toBeInTheDocument();
   });
@@ -972,7 +972,7 @@ describe('trang chi tiết album', () => {
     expect(heading.closest('div.relative')?.querySelector('img')).toBeNull();
   });
 
-  it('ô ảnh trong lưới: tim kèm tên người chọn, số góp ý, nhãn đã sửa', async () => {
+  it('ô ảnh trong lưới: tim kèm số người chọn, số góp ý, nhãn đã sửa', async () => {
     const edited = { id: 'e1', fileName: 'IMG_0001.jpg', thumbUrl: '/e/t', previewUrl: '/e/p' };
     setup(
       {
@@ -990,7 +990,7 @@ describe('trang chi tiết album', () => {
     );
     const tile = (await screen.findByRole('button', { name: 'Xem ảnh IMG_0001.jpg' })).parentElement;
     if (!tile) throw new Error('thiếu ô ảnh');
-    expect(within(tile).getByTitle('Cô dâu, Mẹ đã chọn')).toHaveTextContent('Cô dâu +1');
+    expect(within(tile).getByTitle('2 người đã chọn')).toHaveTextContent('2');
     expect(within(tile).getByText('3')).toBeInTheDocument();
     expect(within(tile).getByText('Đã sửa')).toBeInTheDocument();
 

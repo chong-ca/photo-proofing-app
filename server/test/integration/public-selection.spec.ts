@@ -34,6 +34,19 @@ describe('khai tên người chọn', () => {
     expect(((await g.view().expect(200)).body as PublicAlbum).me?.displayName).toBe('Cô dâu');
   });
 
+  it('tạo phiên khách không cần tên; cookie giữ định danh, không đổi tên đã khai', async () => {
+    const a = await createSentAlbum(t, cookie);
+    const g = guest(t, a.publicToken);
+    const created = await g.join().expect(201);
+    expect((created.body as { displayName: string }).displayName).toMatch(/^Khách /);
+    expect((await g.join().expect(200)).body).toEqual(created.body);
+    await g.rename('Cô dâu').expect(200);
+    const existing = await g.join().expect(200);
+    expect(existing.body).toMatchObject({ id: (created.body as { id: string }).id, displayName: 'Cô dâu' });
+    expect(await t.prisma.chooser.count({ where: { albumId: a.id } })).toBe(1);
+    expect(((await g.view().expect(200)).body as PublicAlbum).me).toEqual(existing.body);
+  });
+
   it('cookie thiết bị chỉ lưu dạng hash trong DB', async () => {
     const a = await createSentAlbum(t, cookie);
     const res = await guest(t, a.publicToken).join('Mẹ').expect(201);

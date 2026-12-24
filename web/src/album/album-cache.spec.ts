@@ -10,6 +10,7 @@ const photo = (id: string, pickedBy: string[] = []): PublicPhoto => ({
   width: 1,
   height: 1,
   takenAt: null,
+  createdAt: '2026-12-01T00:00:00Z',
   kind: 'ORIGINAL',
   thumbUrl: '',
   previewUrl: '',

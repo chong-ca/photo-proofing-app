@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   HttpException,
@@ -82,6 +83,7 @@ export class PublicAlbumsService {
           width: p.width,
           height: p.height,
           takenAt: p.takenAt?.toISOString() ?? null,
+          createdAt: p.createdAt.toISOString(),
           kind: p.kind,
           ...(await photoUrls(this.storage, album.id, p)),
           pickedBy: viewOnly ? [] : p.picks.map((x) => x.chooserId),
@@ -123,11 +125,12 @@ export class PublicAlbumsService {
    * Khai tên người chọn. Thiết bị đã có người chọn thì chỉ đổi tên.
    * Trả deviceToken khi vừa tạo mới để controller set cookie.
    */
-  async join(ctx: PublicContext, displayName: string): Promise<{ chooser: ChooserDto; deviceToken: string | null }> {
-    if (ctx.chooser) return { chooser: await this.rename(ctx, displayName), deviceToken: null };
+  async join(ctx: PublicContext, displayName?: string): Promise<{ chooser: ChooserDto; deviceToken: string | null }> {
+    if (ctx.chooser) return { chooser: displayName === undefined ? toChooserDto(ctx.chooser) : await this.rename(ctx, displayName), deviceToken: null };
+    if (displayName === undefined) assertSelectionOpen(ctx.album, new Date());
 
     const deviceToken = newDeviceToken();
-    const chooser = await this.withUniqueName(displayName, (name) =>
+    const chooser = await this.withUniqueName(displayName ?? `Khách ${randomUUID().slice(0, 8)}`, (name) =>
       this.prisma.chooser.create({
         data: { albumId: ctx.album.id, displayName: name, deviceTokenHash: hashDeviceToken(deviceToken) },
       }),

@@ -47,7 +47,7 @@ export function EditedMatchDialog({ album, item, fingerprints, onMatch, onClose 
 
   return (
     <Dialog open title="Chọn ảnh gốc để ghép" onClose={onClose}>
-      <div className="mb-3 flex items-center gap-3 rounded-photo bg-neutral-100 p-2 text-sm">
+      <div className="mb-3 flex items-center gap-3 rounded-md bg-neutral-100 p-2 text-sm">
         <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-photo bg-neutral-200">
           <ImageIcon width={20} height={20} className="text-neutral-500" />
           <img ref={preview} alt="" className="absolute inset-0 size-full object-cover"

@@ -73,6 +73,14 @@ Trong **Settings → CORS Policy** của bucket R2, thêm cấu hình sau với 
 
 Mở `/api/health` để kiểm tra API, sau đó tạo một studio và album thử để kiểm tra tải ảnh lên, mở link khách và tải ảnh gốc. Render Free tạm ngủ khi vắng truy cập, nên lần mở đầu có thể chậm và tác vụ dọn ảnh có thể chạy trễ.
 
+## Bật/tắt hướng dẫn UI
+
+Mặc định `VITE_UI_GUIDES_ENABLED=false`: ẩn tour Studio, tour album khách, hướng dẫn trong màn xem ảnh và popup/nút nhắc tải ảnh. Chức năng xem, chọn, góp ý, tải ảnh và cảnh báo trạng thái lưu trữ vẫn hoạt động.
+
+Để bật lại trên local: `VITE_UI_GUIDES_ENABLED=true npm run dev:web`. Trên Railway, đặt build variable `VITE_UI_GUIDES_ENABLED=true` rồi build/deploy lại (cờ được biên dịch vào frontend, không phải runtime config). Để tắt, đặt lại `false` hoặc bỏ biến.
+
+E2E mặc định kiểm tra UI không có guideline. Kiểm thử lại guideline bật: `VITE_UI_GUIDES_ENABLED=true npm run test:e2e -- tests/guide.spec.ts`.
+
 ## Deploy toàn bộ app trên Railway Free
 
 1. Đăng nhập Railway bằng GitHub. Tạo project từ repo GitHub của Tráp Ảnh và giữ thư mục gốc của repo. Railway tự dùng `Dockerfile` để build và khởi động web cùng API. Để trống Build Command và Start Command nếu Railway hỏi.

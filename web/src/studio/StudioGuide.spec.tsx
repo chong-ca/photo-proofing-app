@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { album, createFakeStudioApi, studioPhoto } from '../test/fake-studio-api';
 import { renderApp } from '../test/render-app';
@@ -31,7 +31,18 @@ function finishTitles() {
   throw new Error('Hướng dẫn không có bước kết thúc');
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
+it('tắt cờ hướng dẫn: Studio không hiển thị nút hoặc dialog guideline', async () => {
+  vi.stubEnv('VITE_UI_GUIDES_ENABLED', 'false');
+  setup();
+  await screen.findByRole('link', { name: 'Tạo album' });
+  expect(screen.queryByRole('button', { name: 'Hướng dẫn Studio' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 describe('Hướng dẫn Studio', () => {
+  beforeEach(() => vi.stubEnv('VITE_UI_GUIDES_ENABLED', 'true'));
   it('không tự bật, highlight nút thật, cho chuyển bước, bỏ qua và mở lại', async () => {
     setup();
     const trigger = await screen.findByRole('button', { name: 'Hướng dẫn Studio' });

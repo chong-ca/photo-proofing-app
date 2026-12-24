@@ -15,6 +15,7 @@ import { SWIPE_PX, useZoomPan } from '../ui/viewer/use-zoom-pan';
 import { fitPreviewUrl, useViewerPhotos } from '../ui/viewer/use-viewer-photos';
 import { trapViewerTab, useViewerFocus } from '../ui/viewer/use-viewer-focus';
 import { useViewerViewport, viewerCommentsClass, viewerViewportClass } from '../ui/viewer/use-viewer-viewport';
+import { ViewerSlide } from '../ui/viewer/ViewerSlide';
 import { ViewerImage, viewerPhotoClass, viewerPhotoHeight } from '../ui/viewer/ViewerImage';
 import { barIcon, ViewerActionBar, ViewerNav, ViewerTopBar, ZoomLayer } from '../ui/viewer/ViewerChrome';
 import { DrawingLayer } from '../album/DrawingLayer';
@@ -57,7 +58,6 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
   const { index, photo, prevId, nextId, mobile } = useViewerPhotos(album.photos, order, photoId);
   const viewerRef = useViewerViewport(commentsOpen && Boolean(photo));
   useViewerFocus(viewerRef, Boolean(photo));
-  const names = new Map(album.choosers.map((c) => [c.id, c.displayName]));
   const photoComments = comments.filter((c) => c.photoId === photoId);
   const hasPreview = Boolean(photo?.previewUrl);
   const fitPreview = photo && fitPreviewUrl(photo, mobile);
@@ -92,7 +92,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
   if (!photo) return null;
 
   const printLabels = printOptions.filter(({ flag }) => photo[flag]);
-  const pickedNames = photo.pickedBy.map((id) => names.get(id) ?? '?');
+  const pickedCount = photo.pickedBy.length;
   const isCover = album.coverPhotoId === photo.id;
   const coverLabel = isCover ? 'Đang là ảnh bìa' : 'Đặt làm ảnh bìa';
 
@@ -108,6 +108,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
           }`}
           {...zoom.stageHandlers}
         >
+          <ViewerSlide photo={photo} index={index} mobile={mobile}>
           {fitPreview && showCompare && editedPreview ? (
             <BeforeAfter
               key={photo.id}
@@ -140,6 +141,7 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
               {album.storageCleanup ? STORAGE_CLEANUP_LABEL[album.storageCleanup.state] : 'Ảnh không còn trong kho'}
             </p>
           )}
+          </ViewerSlide>
           <ViewerNav prevId={prevId} nextId={nextId} onNavigate={onNavigate} showOnMobile={showCompare} />
         </div>
 
@@ -151,12 +153,12 @@ export function StudioPhotoViewer({ album, comments, order, photoId, coverBusy, 
         <ViewerActionBar>
           <span
             role="img"
-            aria-label={pickedNames.length > 0 ? `${pickedNames.join(', ')} đã chọn` : 'Khách chưa chọn ảnh này'}
-            title={pickedNames.length > 0 ? `${pickedNames.join(', ')} đã chọn` : 'Khách chưa chọn ảnh này'}
-            className={`mr-auto inline-flex h-12 items-center gap-1.5 px-2 ${pickedNames.length > 0 ? 'text-rose-500' : 'text-white/35'}`}
+            aria-label={pickedCount > 0 ? `${pickedCount} người đã chọn` : 'Khách chưa chọn ảnh này'}
+            title={pickedCount > 0 ? `${pickedCount} người đã chọn` : 'Khách chưa chọn ảnh này'}
+            className={`mr-auto inline-flex h-12 items-center gap-1.5 px-2 ${pickedCount > 0 ? 'text-rose-500' : 'text-white/35'}`}
           >
-            <HeartIcon filled={pickedNames.length > 0} width={28} height={28} />
-            {pickedNames.length > 0 && <span className="text-sm font-medium tabular-nums text-white">{pickedNames.length}</span>}
+            <HeartIcon filled={pickedCount > 0} width={28} height={28} />
+            {pickedCount > 0 && <span className="text-sm font-medium tabular-nums text-white">{pickedCount}</span>}
           </span>
           {onUploadEdited && (
             <button type="button" aria-label="Tải bản chỉnh sửa" title="Tải bản chỉnh sửa"

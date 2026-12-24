@@ -62,7 +62,7 @@ export default defineConfig({
       // Vite 8 khoá theo dự án dù dev và E2E dùng hai cổng khác nhau.
       command: 'npm run dev -w @trap-anh/web -- --bypass-lock',
       cwd: root,
-      env: { API_PORT: String(API_PORT), WEB_PORT: String(WEB_PORT) },
+      env: { API_PORT: String(API_PORT), WEB_PORT: String(WEB_PORT), VITE_UI_GUIDES_ENABLED: process.env.VITE_UI_GUIDES_ENABLED ?? 'false' },
       url: BASE_URL,
       reuseExistingServer: false,
       timeout: 60_000,

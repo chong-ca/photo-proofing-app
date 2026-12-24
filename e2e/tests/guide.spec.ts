@@ -14,6 +14,12 @@ test('Studio: guideline hiển thị đúng bước và đóng được trên de
   await studio.signIn(context);
   await page.goto('/studio');
   const trigger = page.getByRole('button', { name: 'Hướng dẫn Studio' });
+  if (process.env.VITE_UI_GUIDES_ENABLED !== 'true') {
+    await expect(page.getByRole('link', { name: 'Tạo album', exact: true })).toBeVisible();
+    await expect(trigger).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    return;
+  }
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Tạo album cho khách' });
   await fitsViewport(page, dialog);
@@ -33,6 +39,17 @@ test('Khách: hoàn thành guideline album và thao tác chọn ảnh trong view
   expect(joined.ok()).toBe(true);
   await page.goto(`/a/${album.publicToken}`);
   await expect(page.locator('main h1')).toHaveText(album.title);
+  if (process.env.VITE_UI_GUIDES_ENABLED !== 'true') {
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Hướng dẫn', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Xem lại nhắc nhở tải ảnh' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Xem ảnh IMG_0001.jpg' }).click();
+    const viewer = page.getByRole('dialog', { name: 'Ảnh IMG_0001.jpg' });
+    await expect(viewer.getByRole('button', { name: 'Hướng dẫn xem ảnh' })).toHaveCount(0);
+    await expect(viewer.getByRole('complementary', { name: 'Hướng dẫn thao tác trên ảnh' })).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: 'Chọn ảnh', exact: true })).toBeVisible();
+    return;
+  }
   const reminder = page.getByRole('dialog', { name: 'Nhắc tải ảnh về lưu' });
   if (await reminder.isVisible()) await reminder.getByRole('button', { name: 'Đã hiểu' }).click();
   const dialog = page.getByRole('dialog');

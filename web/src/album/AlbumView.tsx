@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { PublicAlbum } from '@trap-anh/shared';
 import { Dialog } from '../ui/Dialog';
+import { uiGuidesEnabled } from '../ui/feature-flags';
 import { btn } from '../ui/button';
 import { overQuotaBy } from './album-cache';
 import { AlbumHeader } from './AlbumHeader';
@@ -24,11 +25,12 @@ import { useAlbumActions } from './use-album-actions';
 export function AlbumView({ token, album }: { token: string; album: PublicAlbum }) {
   const [query, setQuery] = useState<PhotoQuery>(DEFAULT_QUERY);
   const [renaming, setRenaming] = useState(false);
-  const [guidePending, setGuidePending] = useState(() => !hasSeenAlbumGuide());
-  const [photoGuidePending, setPhotoGuidePending] = useState(() => !hasSeenPhotoGuide());
+  const guidesEnabled = uiGuidesEnabled();
+  const [guidePending, setGuidePending] = useState(() => guidesEnabled && !hasSeenAlbumGuide());
+  const [photoGuidePending, setPhotoGuidePending] = useState(() => guidesEnabled && !hasSeenPhotoGuide());
   const albumRef = useRef<HTMLElement>(null);
   const [downloadDialog, setDownloadDialog] = useState<'reminder' | 'options' | null>(
-    () => album.allowDownload && shouldShowDownloadReminder(token) ? 'reminder' : null,
+    () => guidesEnabled && album.allowDownload && shouldShowDownloadReminder(token) ? 'reminder' : null,
   );
   const [params, setParams] = useSearchParams();
   // Thứ tự ảnh khi mở lightbox được giữ cố định: lọc "Chưa chọn" rồi bấm chọn thì ảnh không biến mất giữa chừng.
@@ -77,7 +79,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
 
   const openPhotoExists = openPhotoId !== null && album.photos.some((p) => p.id === openPhotoId);
   const activeDownloadDialog = album.allowDownload ? downloadDialog : null;
-  const guideOpen = guidePending && !activeDownloadDialog && !openPhotoExists;
+  const guideOpen = guidesEnabled && guidePending && !activeDownloadDialog && !openPhotoExists;
   const closeGuide = () => {
     rememberAlbumGuide();
     setGuidePending(false);
@@ -96,9 +98,9 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           album={album}
           onRename={() => setRenaming(true)}
           onSubmit={actions.requestSubmit}
-          onRemindDownload={() => setDownloadDialog('reminder')}
+          onRemindDownload={guidesEnabled ? () => setDownloadDialog('reminder') : undefined}
           onDownload={() => setDownloadDialog('options')}
-          onGuide={() => setGuidePending(true)}
+          onGuide={guidesEnabled ? () => setGuidePending(true) : undefined}
           overQuota={overQuotaBy(album)}
         />
         <StatusBanner album={album} />
@@ -137,7 +139,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
           onMarkPrint={actions.markPrint}
           printing={actions.printing}
           onNeedName={actions.askName}
-          guideEnabled={photoGuidePending && !actions.needsName}
+          guideEnabled={guidesEnabled && photoGuidePending && !actions.needsName}
           onOpenGuide={() => setPhotoGuidePending(true)}
           onCloseGuide={() => {
             rememberPhotoGuide();
@@ -148,7 +150,7 @@ export function AlbumView({ token, album }: { token: string; album: PublicAlbum 
 
       <AlbumDownloadReminder
         album={album}
-        open={activeDownloadDialog === 'reminder'}
+        open={guidesEnabled && activeDownloadDialog === 'reminder'}
         onClose={() => dismissDownloadReminder(null)}
         onDownload={() => dismissDownloadReminder('options')}
       />

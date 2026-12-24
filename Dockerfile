@@ -6,6 +6,8 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY . .
+# Public flag compiled into the web bundle; guides remain disabled unless explicitly enabled.
+ARG VITE_UI_GUIDES_ENABLED=false
 RUN npm ci --include=dev && npm run build
 
 ENV NODE_ENV=production
