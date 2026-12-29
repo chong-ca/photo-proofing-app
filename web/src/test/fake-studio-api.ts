@@ -65,7 +65,7 @@ const NEXT: Partial<Record<string, { from: AlbumStatus[]; to: AlbumStatus }>> = 
   deliver: { from: ['EDITING'], to: 'DELIVERED' },
 };
 
-export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDetail[]; comments?: Comment[]; packages?: AlbumTemplate[] } = {}) {
+export function createFakeStudioApi(opts: { loggedIn?: boolean; demoToken?: string; albums?: AlbumDetail[]; comments?: Comment[]; packages?: AlbumTemplate[] } = {}) {
   const user: SessionUser = {
     id: 'u1',
     email: 'owner@studio.vn',
@@ -83,6 +83,7 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
   };
   const state = {
     loggedIn: opts.loggedIn ?? true,
+    demo: false,
     albums: new Map((opts.albums ?? []).map((a) => [a.id, structuredClone(a)])),
     comments: (opts.comments ?? []).map((comment) => ({ ...comment, resolved: false })),
     settings,
@@ -121,8 +122,14 @@ export function createFakeStudioApi(opts: { loggedIn?: boolean; albums?: AlbumDe
       state.loggedIn = true;
       return json({ ...user, studio: { ...user.studio, name: String(body.studioName) } }, 201);
     }
+    if (method === 'POST' && path === '/api/auth/demo') {
+      if (body.token !== opts.demoToken) return fail(401, 'Link xem thử không hợp lệ hoặc đã bị thu hồi');
+      state.loggedIn = true;
+      state.demo = true;
+      return json({ ...user, demo: true });
+    }
     if (!state.loggedIn) return fail(401, 'Cần đăng nhập');
-    if (method === 'GET' && path === '/api/auth/me') return json({ ...user, studio: { ...user.studio, name: state.settings.name } });
+    if (method === 'GET' && path === '/api/auth/me') return json({ ...user, studio: { ...user.studio, name: state.settings.name }, ...(state.demo ? { demo: true } : {}) });
     if (method === 'POST' && path === '/api/auth/logout') {
       state.loggedIn = false;
       return json(undefined, 204);

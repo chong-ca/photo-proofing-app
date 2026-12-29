@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  demoLoginRequestSchema,
   forgotPasswordRequestSchema,
   resetPasswordRequestSchema,
+  type DemoLoginRequest,
   type ForgotPasswordRequest,
   type ResetPasswordRequest,
   loginRequestSchema,
@@ -17,7 +19,7 @@ import { RateLimit, RateLimitGuard, MINUTE } from '../common/rate-limit.js';
 import { PasswordRecoveryService } from './password-recovery.service.js';
 import { AuthService, type AuthenticatedUser } from './auth.service.js';
 import { CurrentUser, SessionGuard } from './session.guard.js';
-import { SESSION_COOKIE, sessionCookieOptions } from './session-cookie.js';
+import { DEMO_SESSION_TTL_SECONDS, SESSION_COOKIE, sessionCookieOptions } from './session-cookie.js';
 
 @Controller('auth')
 export class AuthController {
@@ -49,6 +51,19 @@ export class AuthController {
   ): Promise<SessionUser> {
     const session = await this.auth.login(body);
     await this.startSession(res, session);
+    return session.user;
+  }
+
+  @Post('demo')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'demo-ip', max: 30, windowMs: 15 * MINUTE })
+  @HttpCode(200)
+  async demo(
+    @Body(new ZodValidationPipe(demoLoginRequestSchema)) body: DemoLoginRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionUser> {
+    const session = await this.auth.loginDemo(body.token);
+    res.cookie(SESSION_COOKIE, await this.auth.issueDemoToken(session, body.token), sessionCookieOptions(this.secure, DEMO_SESSION_TTL_SECONDS));
     return session.user;
   }
 

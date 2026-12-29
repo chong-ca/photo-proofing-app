@@ -135,7 +135,7 @@ export function StudioLayout() {
               <HelpIcon width={20} height={20} /> <span className="hidden lg:inline">Hướng dẫn</span>
             </button>}
             <ThemeToggle />
-            <StudioNotifications />
+            <StudioNotifications readOnly={me.data.demo} />
             <button
               type="button"
               aria-label="Đăng xuất"
@@ -149,6 +149,11 @@ export function StudioLayout() {
           </div>
         </div>
       </header>
+      {me.data.demo && (
+        <p role="note" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900">
+          Bạn đang xem thử studio demo. Mọi thay đổi sẽ không được lưu.
+        </p>
+      )}
       <SideMenu
         menu={menu}
         title="Menu Studio"

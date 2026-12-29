@@ -7,6 +7,12 @@
 - Chỉ phục vụ production qua HTTPS. Đặt `TRUST_PROXY_HOPS` theo đúng số proxy tin cậy trước API; proxy biên phải ghi lại X-Forwarded-For và không được có đường truy cập trực tiếp bỏ qua proxy. Không bật tùy tiện vì IP là một phần của khóa chống spam.
 - Cookie phiên studio cũ vẫn hợp lệ sau migration cho đến khi hết hạn hoặc tài khoản đặt lại mật khẩu. Khi đổi mật khẩu, tất cả phiên cũ của tài khoản đó bị thu hồi.
 
+## Link xem thử studio
+
+Đặt `DEMO_LOGIN_EMAIL` (tài khoản studio demo đã có) và `DEMO_LOGIN_TOKEN` (tạo bằng `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`), rồi gửi link `https://<domain>/studio/demo#token=<DEMO_LOGIN_TOKEN>`. Phải đặt cả hai biến; bỏ cả hai thì tính năng tắt.
+
+Ai có link đều xem được toàn bộ dữ liệu của studio đó, gồm PIN album và góp ý của khách, nên chỉ dùng tài khoản chứa dữ liệu mẫu. Phiên kéo dài 24 giờ và chỉ đọc. Link album dành cho khách vẫn thao tác được như khách thật. Đổi token để thu hồi link và mọi phiên xem thử đang mở.
+
 ## Khôi phục mật khẩu
 
 Cấu hình `RESEND_API_KEY`, `AUTH_EMAIL_FROM` (địa chỉ thuộc domain gửi đã xác minh), `AUTH_EMAIL_ORIGIN` (origin HTTPS thật của web). Có thể dùng chung API key với email album, nhưng cấu hình hai chức năng độc lập. Không đặt secret trong Git. Nếu chưa có cấu hình, API khôi phục trả 503.

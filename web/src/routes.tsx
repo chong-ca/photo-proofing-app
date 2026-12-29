@@ -26,6 +26,7 @@ export const routes: RouteObject[] = [{ Component: Outlet, HydrateFallback: Load
     children: [
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
+      { path: 'demo', lazy: async () => ({ Component: (await import('./studio/DemoLoginPage')).DemoLoginPage }) },
       { path: 'forgot-password', lazy: async () => ({ Component: (await import('./studio/PasswordRecoveryPages')).ForgotPasswordPage }) },
       { path: 'reset-password', lazy: async () => ({ Component: (await import('./studio/PasswordRecoveryPages')).ResetPasswordPage }) },
       {

@@ -31,8 +31,15 @@ export const sessionUserSchema = z.object({
   email: z.string(),
   role: z.enum(['OWNER', 'STAFF']),
   studio: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+  // Phiên mở từ link xem thử: server từ chối mọi thao tác ghi.
+  demo: z.literal(true).optional(),
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
+
+export const demoLoginRequestSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Link xem thử không hợp lệ'),
+});
+export type DemoLoginRequest = z.input<typeof demoLoginRequestSchema>;
 
 export const forgotPasswordRequestSchema = z.object({ email });
 export type ForgotPasswordRequest = z.input<typeof forgotPasswordRequestSchema>;

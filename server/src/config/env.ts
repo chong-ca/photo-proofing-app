@@ -20,6 +20,9 @@ const envSchema = z.object({
   ALBUM_EMAIL_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),
   AUTH_EMAIL_FROM: z.string().trim().min(1).optional(),
   AUTH_EMAIL_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),
+  // Link xem thử studio (chỉ đọc). Đổi hoặc bỏ token là thu hồi link và mọi phiên xem thử đang mở.
+  DEMO_LOGIN_EMAIL: z.string().trim().toLowerCase().pipe(z.email()).optional(),
+  DEMO_LOGIN_TOKEN: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Cần 43 ký tự base64url').optional(),
   ALBUM_EMAIL_CRON_SECRET: z.string().min(32).optional(),
   // Số proxy tin cậy đứng trước API (load balancer, CDN). 0 = lấy IP kết nối trực tiếp.
   // Đặt sai thì khách có thể giả IP qua X-Forwarded-For để né khoá PIN.
@@ -32,7 +35,9 @@ const envSchema = z.object({
   return auth.every((field) => field === undefined) || Boolean(env.RESEND_API_KEY && auth.every(Boolean));
 }, { path: ['AUTH_EMAIL_FROM'], message: 'Cần cấu hình cùng RESEND_API_KEY và AUTH_EMAIL_ORIGIN' }).refine((env) => {
   return env.NODE_ENV !== 'production' || !env.AUTH_EMAIL_ORIGIN || env.AUTH_EMAIL_ORIGIN.startsWith('https://');
-}, { path: ['AUTH_EMAIL_ORIGIN'], message: 'Email khôi phục tài khoản production phải dùng HTTPS' });
+}, { path: ['AUTH_EMAIL_ORIGIN'], message: 'Email khôi phục tài khoản production phải dùng HTTPS' }).refine((env) => {
+  return Boolean(env.DEMO_LOGIN_EMAIL) === Boolean(env.DEMO_LOGIN_TOKEN);
+}, { path: ['DEMO_LOGIN_TOKEN'], message: 'Cần cấu hình cùng DEMO_LOGIN_EMAIL' });
 
 export type Env = z.infer<typeof envSchema>;
 

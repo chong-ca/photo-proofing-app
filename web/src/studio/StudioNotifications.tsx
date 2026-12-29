@@ -11,7 +11,7 @@ import { useToast } from '../ui/toast';
 import { useResponsiveDialog } from '../ui/useResponsiveDialog';
 import { STORAGE_CLEANUP_LABEL } from './status';
 
-export function StudioNotifications() {
+export function StudioNotifications({ readOnly = false }: { readOnly?: boolean | undefined }) {
   const menu = useResponsiveDialog();
   const titleId = `${menu.dialog.id}-title`;
   const qc = useQueryClient();
@@ -72,7 +72,7 @@ export function StudioNotifications() {
               <CloseIcon />
             </button>
           </div>
-          {unread > 0 && (
+          {unread > 0 && !readOnly && (
             <button
               type="button"
               className={`${btn.ghost} min-h-9 text-blue-700 hover:bg-blue-50`}
@@ -100,7 +100,7 @@ export function StudioNotifications() {
                     to={notificationPath(item)}
                     onClick={(event) => {
                       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-                      if (item.unread) markRead.mutate({ key: item.key, revision: item.revision });
+                      if (item.unread && !readOnly) markRead.mutate({ key: item.key, revision: item.revision });
                       void qc.invalidateQueries({ queryKey: albumKey(item.albumId) });
                       if (item.kind === 'COMMENT') void qc.invalidateQueries({ queryKey: albumCommentsKey(item.albumId) });
                       menu.close();

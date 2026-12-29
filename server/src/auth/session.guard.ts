@@ -2,6 +2,7 @@ import {
   CanActivate,
   createParamDecorator,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -21,6 +22,10 @@ export class SessionGuard implements CanActivate {
     const token = readCookie(req.headers.cookie, SESSION_COOKIE);
     const user = token ? await this.auth.resolveSession(token) : null;
     if (!user) throw new UnauthorizedException('Cần đăng nhập');
+    // Chặn ở guard chung để API ghi mới thêm sau này cũng mặc định bị chặn.
+    if (user.demo && req.method !== 'GET' && req.method !== 'HEAD') {
+      throw new ForbiddenException('Bạn đang xem thử nên không thể thay đổi dữ liệu');
+    }
     req.sessionUser = user;
     return true;
   }

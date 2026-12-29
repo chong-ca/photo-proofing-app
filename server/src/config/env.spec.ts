@@ -45,4 +45,12 @@ describe('loadEnv', () => {
   it('từ chối wildcard hoặc URL sai khi cấu hình nhiều origin', () => {
     expect(() => loadEnv({ ...valid, S3_CORS_ORIGINS: 'https://trapanh.shop, *' })).toThrow(/S3_CORS_ORIGINS/);
   });
+
+  it('link demo cần đủ email và token 43 ký tự', () => {
+    const token = 'a'.repeat(43);
+    expect(loadEnv({ ...valid, DEMO_LOGIN_EMAIL: 'Demo@Test.vn', DEMO_LOGIN_TOKEN: token }).DEMO_LOGIN_EMAIL).toBe('demo@test.vn');
+    expect(() => loadEnv({ ...valid, DEMO_LOGIN_EMAIL: 'demo@test.vn' })).toThrow(/DEMO_LOGIN_TOKEN/);
+    expect(() => loadEnv({ ...valid, DEMO_LOGIN_TOKEN: token })).toThrow(/DEMO_LOGIN_TOKEN/);
+    expect(() => loadEnv({ ...valid, DEMO_LOGIN_EMAIL: 'demo@test.vn', DEMO_LOGIN_TOKEN: 'ngan' })).toThrow(/DEMO_LOGIN_TOKEN/);
+  });
 });

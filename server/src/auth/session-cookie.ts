@@ -2,15 +2,16 @@ import type { CookieOptions } from 'express';
 
 export const SESSION_COOKIE = 'proofing_session';
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+export const DEMO_SESSION_TTL_SECONDS = 24 * 60 * 60;
 
-export function sessionCookieOptions(secure: boolean): CookieOptions {
+export function sessionCookieOptions(secure: boolean, ttlSeconds = SESSION_TTL_SECONDS): CookieOptions {
   return {
     httpOnly: true,
     // Lax: trình duyệt không gửi cookie theo POST từ site khác, chặn CSRF cho mọi API ghi dữ liệu.
     sameSite: 'lax',
     secure,
     path: '/',
-    maxAge: SESSION_TTL_SECONDS * 1000,
+    maxAge: ttlSeconds * 1000,
   };
 }
 
