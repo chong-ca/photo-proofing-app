@@ -52,13 +52,14 @@ export class PublicAlbumsController {
     return this.albums.view(await this.access.resolve(token, req.headers.cookie, now), now);
   }
 
-  /** Logo studio cho phần xem trước link. Không cần PIN vì chỉ chứa logo. */
+  /** Ảnh xem trước của link. Không kiểm tra PIN vì album có PIN chỉ trả logo studio. */
   @Get('share.jpg')
   @UseGuards(RateLimitGuard)
   @RateLimit({ scope: 'share-image', max: 300, windowMs: 15 * MINUTE })
   async shareImage(@Param('token') token: string, @Res() res: Response): Promise<void> {
     const image = await this.share.image(token, new Date());
-    res.set('Cache-Control', 'public, max-age=86400').type('jpeg').send(image);
+    // Studio có thể đặt PIN sau khi gửi link, nên không cho giữ ảnh bìa lâu.
+    res.set('Cache-Control', 'public, max-age=3600').type('jpeg').send(image);
   }
 
   @Post('unlock')

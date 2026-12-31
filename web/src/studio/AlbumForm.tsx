@@ -373,6 +373,9 @@ function AlbumFormFields({ album, suggestion, initialPackage, submitLabel, pendi
               />
             </Field>
           )}
+          <p className="text-sm text-neutral-600">
+            Khi gửi link qua Zalo, Facebook, album không có PIN sẽ hiện ảnh bìa. Đặt PIN để chỉ hiện logo và tên studio.
+          </p>
         </fieldset>
 
         <label className="flex items-center gap-2.5 text-sm text-neutral-800">
