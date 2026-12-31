@@ -8,6 +8,7 @@ import { configureApp } from './configure-app.js';
 import { ENV, type Env } from './config/env.js';
 import { StorageService } from './storage/storage.service.js';
 import { startBackgroundJobs } from './background-jobs.js';
+import { AlbumShareService } from './public/album-share.service.js';
 import { serveWeb } from './serve-web.js';
 
 async function bootstrap(): Promise<void> {
@@ -24,7 +25,8 @@ async function bootstrap(): Promise<void> {
     if (corsOrigins.length) {
       await app.get(StorageService).configureCors(corsOrigins);
     }
-    serveWeb(app, fileURLToPath(new URL('../../web/dist/', import.meta.url)));
+    const share = app.get(AlbumShareService);
+    serveWeb(app, fileURLToPath(new URL('../../web/dist/', import.meta.url)), (token) => share.preview(token, new Date()));
     await app.listen(Number(process.env.PORT ?? apiPort), '0.0.0.0');
   } else {
     const webPort = Number(process.env.WEB_PORT ?? 4101);

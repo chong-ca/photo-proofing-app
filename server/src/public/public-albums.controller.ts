@@ -25,6 +25,7 @@ import {
   chooserCookieName,
   publicCookieOptions,
 } from './album-access.js';
+import { AlbumShareService } from './album-share.service.js';
 import { CommentsService } from './comments.service.js';
 import { DownloadService } from './download.service.js';
 import { PublicAccessService, type PublicContext } from './public-access.service.js';
@@ -42,12 +43,22 @@ export class PublicAlbumsController {
     private readonly downloads: DownloadService,
     private readonly extraPhotos: ExtraPhotosService,
     private readonly emailSubscriptions: AlbumEmailSubscriptionsService,
+    private readonly share: AlbumShareService,
   ) {}
 
   @Get()
   async view(@Param('token') token: string, @Req() req: Request): Promise<PublicAlbum> {
     const now = new Date();
     return this.albums.view(await this.access.resolve(token, req.headers.cookie, now), now);
+  }
+
+  /** Logo studio cho phần xem trước link. Không cần PIN vì chỉ chứa logo. */
+  @Get('share.jpg')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ scope: 'share-image', max: 300, windowMs: 15 * MINUTE })
+  async shareImage(@Param('token') token: string, @Res() res: Response): Promise<void> {
+    const image = await this.share.image(token, new Date());
+    res.set('Cache-Control', 'public, max-age=86400').type('jpeg').send(image);
   }
 
   @Post('unlock')

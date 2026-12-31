@@ -4,6 +4,7 @@ import { AlbumsModule } from '../albums/albums.module.js';
 import { AlbumEmailModule } from '../album-email/album-email.module.js';
 import { ENV, type Env } from '../config/env.js';
 import { ACCESS_TTL_SECONDS } from './album-access.js';
+import { AlbumShareService } from './album-share.service.js';
 import { CommentsService } from './comments.service.js';
 import { DownloadService } from './download.service.js';
 import { PinThrottleService } from './pin-throttle.service.js';
@@ -24,6 +25,6 @@ import { PublicAlbumsService } from './public-albums.service.js';
     }),
   ],
   controllers: [PublicAlbumsController],
-  providers: [PublicAccessService, PublicAlbumsService, PinThrottleService, CommentsService, DownloadService],
+  providers: [PublicAccessService, PublicAlbumsService, PinThrottleService, CommentsService, DownloadService, AlbumShareService],
 })
 export class PublicModule {}
