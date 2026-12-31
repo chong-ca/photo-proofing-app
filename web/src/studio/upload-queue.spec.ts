@@ -101,6 +101,43 @@ describe('runUploads', () => {
     }
   });
 
+  it('thu nhỏ trước khi xin link: link và PUT dùng file đã thu nhỏ, tên file giữ nguyên', async () => {
+    const small = new Map<File, File>();
+    const prepare = vi.fn((f: File) => {
+      const result = file(f.name, 'image/jpeg', 3);
+      small.set(f, result);
+      return Promise.resolve(result);
+    });
+    const photos = Array.from({ length: 14 }, (_, i) => item(`${i}.jpg`));
+    const t = transport({ prepare });
+    await runUploads(photos, t, collect());
+    const signed = vi.mocked(t.presign).mock.calls.flatMap(([files]) => files);
+    expect(signed).toEqual(photos.map((p) => small.get(p.file)));
+    expect(new Set(vi.mocked(t.put).mock.calls.map(([, f]) => f))).toEqual(new Set(small.values()));
+    expect(prepare).toHaveBeenCalledTimes(14);
+    expect(t.finalize).toHaveBeenCalledWith('k/13.jpg', '13.jpg');
+  });
+
+  it('PUT lỗi rồi thử lại không thu nhỏ lần hai; chỉ finalize lại thì không thu nhỏ', async () => {
+    const prepare = vi.fn((f: File) => Promise.resolve(f));
+    const put = vi.fn<UploadTransport['put']>().mockRejectedValueOnce(new PutError(503)).mockResolvedValue();
+    await runUploads([item('a.jpg'), { ...item('b.jpg'), uploadedKey: 'k/b.jpg' }], transport({ prepare, put }), { ...collect(), retryDelayMs: 0 });
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('không thu nhỏ trước quá xa: chỉ lô đang chạy và lô kế tiếp', async () => {
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const prepare = vi.fn((f: File) => Promise.resolve(f));
+    const run = runUploads(Array.from({ length: 40 }, (_, i) => item(`${i}.jpg`)), transport({ prepare, put: () => blocked }), collect());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(prepare).toHaveBeenCalledTimes(24);
+    release();
+    await run;
+    expect(prepare).toHaveBeenCalledTimes(40);
+  });
+
   it('lô bị từ chối vẫn xin lại riêng để ảnh hợp lệ tải lên', async () => {
     const presign = vi.fn<UploadTransport['presign']>()
       .mockRejectedValueOnce(new ApiError(400, { message: 'Tên file không hợp lệ' }))

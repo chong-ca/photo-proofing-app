@@ -54,7 +54,7 @@ export class StudioService {
   /** Trình duyệt PUT logo thẳng lên S3 như ảnh album, rồi gọi setLogo để gắn vào studio. */
   async presignLogo(studioId: string, input: PresignLogoInput): Promise<PresignLogoResponse> {
     const key = `${studioLogoPrefix(studioId)}${randomUUID()}${EXT_BY_TYPE[input.contentType]}`;
-    return { key, url: await this.storage.presignPut(key, input.contentType) };
+    return { key, url: await this.storage.presignPut(key, input.contentType, input.sizeBytes) };
   }
 
   async setLogo(studioId: string, key: string): Promise<StudioSettings> {

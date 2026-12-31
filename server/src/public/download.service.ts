@@ -11,7 +11,7 @@ import type { Readable, Writable } from 'node:stream';
 import archiver from 'archiver';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { thumbKey } from '../storage/storage-keys.js';
+import { isDisplayKey, thumbKey } from '../storage/storage-keys.js';
 import { slugify } from '../auth/slug.js';
 import type { PublicContext } from './public-access.service.js';
 
@@ -81,7 +81,7 @@ export class DownloadService {
     const multiFolder = new Set(photos.map((p) => p.folderId)).size > 1;
     const used = new Set<string>();
     const entries = photos.map((p) => {
-      const base = size === 'web' ? p.fileName.replace(/\.[^.]+$/, '') + '.webp' : p.fileName;
+      const base = size === 'web' ? p.fileName.replace(/\.[^.]+$/, '') + '.webp' : storedName(p);
       const name = uniqueName(multiFolder ? `${safeSegment(p.folder.name)}/${base}` : base, used);
       return { key: size === 'web' ? thumbKey(album.id, p.id, 1600) : p.storageKey, name };
     });
@@ -100,8 +100,9 @@ export class DownloadService {
     if (!photo) throw new NotFoundException('Không tìm thấy ảnh');
     // Chưa giao thì bản sửa vẫn là việc nội bộ của studio, khách chỉ nhận ảnh gốc.
     const file = album.status === 'DELIVERED' && photo.pairedBy ? photo.pairedBy : photo;
-    const ext = file.fileName.split('.').pop()?.toLowerCase() ?? '';
-    return { key: file.storageKey, fileName: file.fileName, contentType: CONTENT_TYPES[ext] ?? 'application/octet-stream' };
+    const fileName = storedName(file);
+    const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+    return { key: file.storageKey, fileName, contentType: CONTENT_TYPES[ext] ?? 'application/octet-stream' };
   }
 
   /**
@@ -154,6 +155,12 @@ export class DownloadService {
       out.destroy(err instanceof Error ? err : new Error(String(err)));
     }
   }
+}
+
+/** Album giữ tên file studio đặt, nhưng bản server tạo luôn là JPEG: file tải về phải mang đuôi đúng để mở được. */
+function storedName(photo: { fileName: string; storageKey: string }): string {
+  if (!isDisplayKey(photo.storageKey) || /\.jpe?g$/i.test(photo.fileName)) return photo.fileName;
+  return `${photo.fileName.replace(/\.[^.]+$/, '')}.jpg`;
 }
 
 function safeSegment(name: string): string {

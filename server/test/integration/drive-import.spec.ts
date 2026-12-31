@@ -148,6 +148,23 @@ describe('nhập từ Drive', () => {
     await preview().expect(503);
   });
 
+  it('worker ở tiến trình khác tự thấy lượt nhập mà web vừa xác nhận', async () => {
+    const png = await plainPng();
+    mockDrive(() => new Response(new Uint8Array(png)));
+    worker.start({ idlePollMs: 1_000 });
+    try {
+      // Để worker xong lượt đầu và chuyển sang chờ, rồi ghi thẳng DB: không có lời gọi nào đánh thức nó.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const checked = driveImportJobSchema.parse((await preview().expect(200)).body);
+      await t.prisma.driveImport.update({ where: { id: checked.id }, data: { status: 'RUNNING' } });
+      await vi.waitFor(async () => {
+        expect(await t.prisma.driveImport.findUnique({ where: { id: checked.id } })).toMatchObject({ status: 'DONE' });
+      }, { timeout: 9_000, interval: 200 });
+    } finally {
+      worker.onModuleDestroy();
+    }
+  });
+
   it('worker tự động nhập link một ảnh sau khi xác nhận', async () => {
     const png = await plainPng();
     const drive = mockDrive(() => new Response(new Uint8Array(png)));

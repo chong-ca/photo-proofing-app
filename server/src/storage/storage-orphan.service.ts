@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ENV, type Env } from '../config/env.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { THUMB_WIDTHS, thumbKey } from './storage-keys.js';
@@ -26,6 +27,7 @@ export class StorageOrphanService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async run(now = new Date()): Promise<void> {
@@ -33,6 +35,7 @@ export class StorageOrphanService {
     this.running = true;
     try {
       const cutoff = now.getTime() - ORPHAN_GRACE_MS;
+      const orphans: AlbumObject[] = [];
       for (let i = 0; i < PAGES_PER_RUN; i++) {
         const page = await this.storage.listObjects('albums/', this.continuationToken);
         const candidates = page.objects.flatMap(({ key, lastModified }) => {
@@ -45,10 +48,11 @@ export class StorageOrphanService {
           const managed = thumbnailId !== undefined || path.startsWith('originals/') || path.startsWith('edited/') || path.startsWith('covers/');
           return [{ key, albumId, managed, thumbnailId }];
         });
-        await this.sweepPage(candidates);
+        orphans.push(...await this.findOrphans(candidates));
         this.continuationToken = page.nextToken;
-        if (!this.continuationToken) return;
+        if (!this.continuationToken) break;
       }
+      await this.sweep(orphans);
     } catch (err) {
       // Token có thể hết hiệu lực giữa hai lượt. Lượt kế tiếp duyệt lại từ đầu.
       this.continuationToken = undefined;
@@ -58,24 +62,37 @@ export class StorageOrphanService {
     }
   }
 
-  private async sweepPage(objects: AlbumObject[]): Promise<void> {
-    if (objects.length === 0) return;
+  private async findOrphans(objects: AlbumObject[]): Promise<AlbumObject[]> {
+    if (objects.length === 0) return [];
     const albums = await this.prisma.album.findMany({
       where: { id: { in: [...new Set(objects.map((o) => o.albumId))] } },
       select: { id: true, filesPurgeStartedAt: true, filesPurgedAt: true },
     });
     const byId = new Map(albums.map((a) => [a.id, a]));
     const referenced = await referencedKeys(this.prisma, objects.filter((o) => o.managed && byId.has(o.albumId)));
-    const candidates = new Map<string, AlbumObject[]>();
-    for (const object of objects) {
+    return objects.filter((object) => {
       const album = byId.get(object.albumId);
-      if (!album || album.filesPurgedAt || (!album.filesPurgeStartedAt && object.managed && !referenced.has(object.key))) {
-        const group = candidates.get(object.albumId);
-        if (group) group.push(object);
-        else candidates.set(object.albumId, [object]);
-      }
+      if (!album || album.filesPurgedAt) return true;
+      return !album.filesPurgeStartedAt && object.managed && !referenced.has(object.key);
+    });
+  }
+
+  private async sweep(orphans: AlbumObject[]): Promise<void> {
+    const limit = this.env.STORAGE_ORPHAN_MAX_DELETE;
+    if (orphans.length > limit) {
+      this.logger.error(
+        `Dừng dọn file mồ côi: tìm thấy ${orphans.length} file, vượt STORAGE_ORPHAN_MAX_DELETE=${limit}. `
+        + 'Không xoá file nào. Kiểm tra DB có đúng và đủ mới không trước khi nâng ngưỡng.',
+      );
+      return;
     }
-    for (const [albumId, group] of candidates) {
+    const byAlbum = new Map<string, AlbumObject[]>();
+    for (const object of orphans) {
+      const group = byAlbum.get(object.albumId);
+      if (group) group.push(object);
+      else byAlbum.set(object.albumId, [object]);
+    }
+    for (const [albumId, group] of byAlbum) {
       try {
         await this.sweepAlbum(albumId, group);
       } catch (err) {

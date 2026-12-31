@@ -1,0 +1,13 @@
+# Bản backup thứ hai trên laptop. Chạy định kỳ:
+#   docker compose -f compose.laptop.yml run --rm pull
+name: trap-anh-laptop
+services:
+  pull:
+    image: trap-anh-backup
+    build: { context: .., dockerfile: deploy/backup.Dockerfile }
+    # Trên laptop dùng token CHỈ ĐỌC: mất laptop cũng không ai xoá được dữ liệu trên kho.
+    env_file: ${BACKUP_ENV_FILE:-.env.backup}
+    user: "${LAPTOP_UID:-1000}"
+    command: pull
+    volumes:
+      - ${LAPTOP_BACKUP_DIR:?Thiếu LAPTOP_BACKUP_DIR}:/backup

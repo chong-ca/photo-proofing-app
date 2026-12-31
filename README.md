@@ -81,6 +81,10 @@ Mặc định `VITE_UI_GUIDES_ENABLED=false`: ẩn tour Studio, tour album khác
 
 E2E mặc định kiểm tra UI không có guideline. Kiểm thử lại guideline bật: `VITE_UI_GUIDES_ENABLED=true npm run test:e2e -- tests/guide.spec.ts`.
 
+## Deploy trên VPS
+
+Xem [Chạy Tráp Ảnh trên VPS](docs/deploy-vps.md).
+
 ## Deploy toàn bộ app trên Railway Free
 
 1. Đăng nhập Railway bằng GitHub. Tạo project từ repo GitHub của Tráp Ảnh và giữ thư mục gốc của repo. Railway tự dùng `Dockerfile` để build và khởi động web cùng API. Để trống Build Command và Start Command nếu Railway hỏi.

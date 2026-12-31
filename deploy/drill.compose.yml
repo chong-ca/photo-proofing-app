@@ -1,0 +1,24 @@
+# Chỉ dùng bởi drill.sh: kho S3 giả lập CÓ kiểm chữ ký, thay cho R2.
+services:
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/s3.json -ip.bind=0.0.0.0
+    volumes:
+      - ${DRILL_DIR}/s3.json:/etc/s3.json:ro
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status || exit 1"]
+      interval: 2s
+      retries: 30
+  web:
+    depends_on:
+      s3: { condition: service_healthy }
+  laptop:
+    image: trap-anh-backup
+    profiles: [laptop]
+    env_file: ${BACKUP_ENV_FILE}
+    user: root
+    volumes: ["laptop:/backup"]
+volumes:
+  s3data:
+  laptop:

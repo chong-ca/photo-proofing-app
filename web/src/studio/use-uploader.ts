@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { editedNameStems, uploadNameStem, type PresignUploadRequest } from '@trap-anh/shared';
 import { albumKey, albumsKey, studioApi } from '../api/studio';
+import { shrinkPhoto } from './shrink-photo';
 import { normalizeImageFile, runUploadBatches, validateFile, xhrPut, type UploadBatch, type UploadItem, type UploadTransport } from './upload-queue';
 
 export type UploadKind = 'ORIGINAL' | 'EDITED';
@@ -45,6 +46,7 @@ export function useUploader(albumId: string) {
 
   const transportFor = useCallback(
     (kind: UploadKind, folderId?: string, originalPhotoId?: string): UploadTransport => ({
+      prepare: shrinkPhoto,
       presign: async (files) => {
         const res = await studioApi.presign(albumId, {
           kind,

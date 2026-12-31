@@ -928,6 +928,22 @@ describe('lightbox kiểu mạng xã hội', () => {
     expect(within(viewer).queryByTestId('zoom-preview')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['cho tải, ảnh 3000px: phóng bằng bản lớn', true, 3000, `/photos/${photoId(1)}/download`],
+    ['không cho tải: chỉ phóng bản xem', false, 3000, null],
+    ['ảnh cũ chưa thu nhỏ: không kéo cả file gốc về để phóng', true, 6000, null],
+    ['ảnh nhỏ: bản xem đã đủ nét', true, 1200, null],
+  ])('%s', async (_, allowDownload, width, expected) => {
+    const { viewer } = await openFirst({ allowDownload, photoWidth: width });
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Phóng to' }));
+    if (expected) {
+      const zoom = within(viewer).getByTestId('zoom-preview');
+      expect(zoom.getAttribute('src')).toContain(expected);
+      fireEvent.error(zoom);
+      expect(zoom).toHaveAttribute('src', '/preview/1.webp');
+    } else expect(within(viewer).queryByTestId('zoom-preview')).not.toBeInTheDocument();
+  });
+
   it('mobile thử bản 1600 px nếu preview 960 px lỗi và giữ thumbnail tới khi load xong', async () => {
     vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query.startsWith('(width < 768px)') }));
     const { viewer } = await openFirst();

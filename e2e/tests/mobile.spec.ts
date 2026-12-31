@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
+import sharp from 'sharp';
 import { expect, fixturePath, openAsGuest, pick, submitPicks, test } from '../support/fixtures.js';
 
 interface StudioComment {
@@ -143,8 +144,10 @@ test('studio tải ảnh HEIC lên từ bộ chọn ảnh trên điện thoại'
   await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480);
   const download = await page.request.get(`/api/public/a/${album.publicToken}/photos/${photoId}/download`);
   expect(download.ok()).toBe(true);
-  expect(download.headers()['content-type']).toBe('image/heic');
-  expect(await download.body()).toEqual(original);
+  // Kho chỉ giữ bản JPEG đổi từ HEIC, để máy nào của khách cũng mở được.
+  expect(download.headers()['content-type']).toBe('image/jpeg');
+  expect(download.headers()['content-disposition']).toContain('IMG_0001.jpg');
+  expect((await sharp(await download.body()).metadata()).format).toBe('jpeg');
 });
 
 test('mobile thử lại file lỗi khi finalize, giữ nguyên file và key đã đưa lên kho', async ({ page, context, studio }) => {

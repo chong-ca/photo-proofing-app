@@ -14,12 +14,23 @@ if (!root) throw new Error('Thiếu #root trong index.html');
 const router = createBrowserRouter(routes);
 const queryClient = createQueryClient();
 
-createRoot(root).render(
+const app = (
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>
     </QueryClientProvider>
-  </StrictMode>,
+  </StrictMode>
 );
+
+if (root.hasAttribute('data-prerendered') && !router.state.initialized) {
+  // Giữ nội dung dựng sẵn tới khi tải xong trang, thay vì đổi sang "Đang tải…" rồi mới hiện lại.
+  const stop = router.subscribe((state) => {
+    if (!state.initialized) return;
+    stop();
+    createRoot(root).render(app);
+  });
+} else {
+  createRoot(root).render(app);
+}

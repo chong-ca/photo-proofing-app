@@ -557,6 +557,12 @@ describe('logo studio', () => {
     await studio().post('/studio/logo/upload', { contentType: 'image/svg+xml', sizeBytes: 100 }).expect(400);
   });
 
+  it('URL upload logo khoá đúng dung lượng đã khai', async () => {
+    const presign = await studio().post('/studio/logo/upload', { contentType: 'image/png', sizeBytes: 100 }).expect(200);
+    const url = new URL((presign.body as { url: string }).url);
+    expect(url.searchParams.get('X-Amz-SignedHeaders')?.split(';')).toContain('content-length');
+  });
+
   it('chưa upload file thì 422', async () => {
     const presign = await studio().post('/studio/logo/upload', { contentType: 'image/png', sizeBytes: 100 }).expect(200);
     await studio().put('/studio/logo', { key: (presign.body as { key: string }).key }).expect(422);

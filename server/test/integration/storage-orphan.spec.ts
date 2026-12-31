@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createSentAlbum, createTestApp, plainPng, registerStudio, uploadEdited, uploadFile, type TestApp } from '../app.js';
 import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../../src/storage/storage-keys.js';
 import { StorageOrphanService } from '../../src/storage/storage-orphan.service.js';
+import { ENV, type Env } from '../../src/config/env.js';
 
 const LATER = 25 * 60 * 60 * 1000;
 const later = () => new Date(Date.now() + LATER);
@@ -53,6 +55,39 @@ it('dọn file cũ của album đã xoá và upload thiếu finalize, giữ file
   for (const key of [existing.storageKey, editedKey, thumbKey(live.id, existing.id, 480), thumbKey(live.id, edited.id, 1600), activeCover, logo]) {
     expect(await t.storage.headSize(key)).not.toBeNull();
   }
+});
+
+it('vượt ngưỡng thì không xoá file nào và ghi log lỗi, đúng ngưỡng thì vẫn dọn', async () => {
+  // Giả lập DB bị khôi phục về bản cũ: file còn trên kho nhưng DB không biết hai album này.
+  const keys = [randomUUID(), randomUUID()].flatMap((albumId) =>
+    ['a.jpg', 'b.jpg'].map((name) => `${originalsPrefix(albumId)}${name}`));
+  for (const key of keys) await t.storage.put(key, Buffer.from('img'), 'image/jpeg');
+  const env = t.app.get<Env>(ENV);
+  const withLimit = (limit: number) =>
+    new StorageOrphanService(t.prisma, t.storage, { ...env, STORAGE_ORPHAN_MAX_DELETE: limit });
+  const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+  await withLimit(3).run(later());
+  for (const key of keys) expect(await t.storage.headSize(key)).not.toBeNull();
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('STORAGE_ORPHAN_MAX_DELETE'));
+
+  error.mockClear();
+  await withLimit(4).run(later());
+  for (const key of keys) expect(await t.storage.headSize(key)).toBeNull();
+  expect(error).not.toHaveBeenCalled();
+});
+
+it('cộng dồn file qua nhiều trang trước khi so với ngưỡng', async () => {
+  const keys = ['a.jpg', 'b.jpg'].map((name) => `${originalsPrefix(randomUUID())}${name}`);
+  for (const key of keys) await t.storage.put(key, Buffer.from('img'), 'image/jpeg');
+  const lastModified = new Date();
+  vi.spyOn(t.storage, 'listObjects')
+    .mockResolvedValueOnce({ objects: [{ key: keys[0] ?? '', lastModified }], nextToken: 'trang-2' })
+    .mockResolvedValueOnce({ objects: [{ key: keys[1] ?? '', lastModified }], nextToken: undefined });
+  vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+  await new StorageOrphanService(t.prisma, t.storage, { ...t.app.get<Env>(ENV), STORAGE_ORPHAN_MAX_DELETE: 1 }).run(later());
+  for (const key of keys) expect(await t.storage.headSize(key)).not.toBeNull();
 });
 
 it('dọn lượt PUT về muộn sau khi album đã dọn, thử lại lỗi và tiếp tục với album khác', async () => {

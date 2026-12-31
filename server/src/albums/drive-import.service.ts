@@ -12,7 +12,7 @@ import { ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_TYPES_MESSAGE, MAX_UPLOAD_BYTES, upl
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { originalsPrefix } from '../storage/storage-keys.js';
+import { displayKey, originalsPrefix } from '../storage/storage-keys.js';
 import { StorageService } from '../storage/storage.service.js';
 import { AlbumsService } from './albums.service.js';
 import { DriveTemporaryError, GoogleDrive, type DriveFile } from './google-drive.js';
@@ -58,6 +58,7 @@ export class DriveImportService implements OnModuleDestroy {
   private running = false;
   private nextCleanup = 0;
   private nextCheck = 0;
+  private idlePollMs = IDLE_POLL_MS;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -66,8 +67,10 @@ export class DriveImportService implements OnModuleDestroy {
     private readonly albums: AlbumsService,
   ) {}
 
-  start(): void {
+  /** `idlePollMs` ngắn hơn khi chạy ở worker riêng: confirm() ở tiến trình web không đánh thức được worker. */
+  start({ idlePollMs = IDLE_POLL_MS }: { idlePollMs?: number } = {}): void {
     if (!this.drive.enabled || this.timer) return;
+    this.idlePollMs = idlePollMs;
     const tick = () => {
       if (this.running || Date.now() < this.nextCheck) return;
       this.running = true;
@@ -192,7 +195,7 @@ export class DriveImportService implements OnModuleDestroy {
       select: { availableAt: true },
     });
     const current = Date.now();
-    return Math.max(current + WORKER_TICK_MS, Math.min(current + IDLE_POLL_MS, next?.availableAt.getTime() ?? Infinity));
+    return Math.max(current + WORKER_TICK_MS, Math.min(current + this.idlePollMs, next?.availableAt.getTime() ?? Infinity));
   }
 
   private async processItem(item: WorkItem): Promise<void> {
@@ -228,7 +231,7 @@ export class DriveImportService implements OnModuleDestroy {
         return;
       }
       // Giữ ảnh nếu finalize đã commit trước khi có lỗi ở bước trả kết quả.
-      if (await this.prisma.photo.findUnique({ where: { storageKey: key }, select: { id: true } })) {
+      if (await this.prisma.photo.findFirst({ where: { storageKey: { in: [key, displayKey(key)] } }, select: { id: true } })) {
         result = { status: 'IMPORTED', message: null };
       } else {
         await this.storage.deleteKeys([key], AbortSignal.timeout(15_000)).catch(() => {
@@ -250,7 +253,7 @@ export class DriveImportService implements OnModuleDestroy {
     const { albumId, folderId, album } = item.job;
     if (album.filesPurgeStartedAt) return { status: 'FAILED', message: LOCKED };
     const existing = await this.findDuplicate(item);
-    if (existing) return existing.storageKey === key
+    if (existing) return [key, displayKey(key)].includes(existing.storageKey)
       ? { status: 'IMPORTED', message: null }
       : { status: 'SKIPPED', message: DUPLICATE };
     if (await this.storage.headSize(key, AbortSignal.timeout(15_000)) === null) {

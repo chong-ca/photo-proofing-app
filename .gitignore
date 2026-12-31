@@ -13,3 +13,5 @@ server/src/generated/
 sample_albums/
 /work/
 /generated_images/
+/deploy/.env.*
+!/deploy/.env.*example

@@ -1,61 +1,41 @@
-import { createRequire } from 'node:module';
-import sharp from 'sharp';
+import { Worker } from 'node:worker_threads';
+import sharp, { type Sharp } from 'sharp';
+import type { HeicThreadResult } from './heic-decode-thread.js';
 
-interface HeifPixels {
-  width: number;
-  height: number;
-  data: Uint8ClampedArray;
+const DECODE_TIMEOUT_MS = 30_000;
+// Vitest chạy thẳng source .ts (Node tự bỏ kiểu), bản build chạy .js.
+const THREAD = new URL(`./heic-decode-thread${import.meta.url.endsWith('.ts') ? '.ts' : '.js'}`, import.meta.url);
+
+/** Bộ giải mã chết hoặc quá giờ, khác với ảnh hỏng. */
+export class HeicDecoderError extends Error {
+  override name = 'HeicDecoderError';
 }
 
-interface HeifImage {
-  get_width(): number;
-  get_height(): number;
-  is_primary(): boolean;
-  display(pixels: HeifPixels, callback: (pixels: HeifPixels | null) => void): void;
-  free(): void;
+let previous: Promise<unknown> = Promise.resolve();
+
+/** Giải mã HEIC trong thread riêng vì libheif chạy đồng bộ, mỗi ảnh 20MP chặn event loop khoảng một giây. */
+export function decodeHeic(bytes: Buffer): Promise<Sharp> {
+  // Mỗi lần một ảnh: điểm ảnh thô 20MP chiếm khoảng 80MB, chưa kể bộ nhớ WASM.
+  const decoded = previous.then(() => runThread(bytes));
+  previous = decoded.catch(() => undefined);
+  return decoded.then((result) => {
+    if ('invalid' in result) throw new Error(result.invalid);
+    return sharp(result.data, { raw: { width: result.width, height: result.height, channels: 4 } });
+  });
 }
 
-interface HeifDecoder {
-  decode(bytes: Buffer): HeifImage[];
-}
-
-const require = createRequire(import.meta.url);
-const MAX_HEIC_PIXELS = 50_000_000;
-let decoder: HeifDecoder | undefined;
-let previousPreview = Promise.resolve();
-
-export function heicPreview(bytes: Buffer, maxWidth: number) {
-  // The decoder owns one context at a time. Finish resizing before decoding the next full-size image.
-  const preview = previousPreview.then(() => decodePreview(bytes, maxWidth));
-  previousPreview = preview.then(() => undefined, () => undefined);
-  return preview;
-}
-
-async function decodePreview(bytes: Buffer, maxWidth: number) {
-  if (!decoder) {
-    const { HeifDecoder } = require('libheif-js/wasm-bundle.js') as { HeifDecoder: new () => HeifDecoder };
-    decoder = new HeifDecoder();
-  }
-  const images = decoder.decode(bytes);
-  try {
-    const primary = images.find((image) => image.is_primary()) ?? images[0];
-    if (!primary) throw new Error('Missing HEIC image');
-    const width = primary.get_width();
-    const height = primary.get_height();
-    if (width <= 0 || height <= 0 || width * height > MAX_HEIC_PIXELS) throw new Error('Invalid HEIC dimensions');
-
-    const pixels = { width, height, data: new Uint8ClampedArray(width * height * 4) };
-    await new Promise<void>((resolve, reject) => {
-      primary.display(pixels, (decoded) => decoded ? resolve() : reject(new Error('Could not decode HEIC image')));
+function runThread(bytes: Buffer): Promise<HeicThreadResult> {
+  return new Promise((resolve, reject) => {
+    const thread = new Worker(THREAD, { workerData: bytes });
+    const timer = setTimeout(() => {
+      reject(new HeicDecoderError('Giải mã HEIC quá giờ'));
+      void thread.terminate();
+    }, DECODE_TIMEOUT_MS);
+    thread.once('message', resolve);
+    thread.once('error', (err) => reject(new HeicDecoderError(`Thread giải mã HEIC lỗi: ${String(err)}`)));
+    thread.once('exit', (code) => {
+      clearTimeout(timer);
+      reject(new HeicDecoderError(`Thread giải mã HEIC dừng sớm (${code})`));
     });
-
-    // libheif applies the container rotation and mirroring during decode.
-    const { data, info } = await sharp(pixels.data, { raw: { width, height, channels: 4 } })
-      .resize({ width: maxWidth, withoutEnlargement: true })
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    return { width, height, preview: { data, raw: { width: info.width, height: info.height, channels: info.channels } } };
-  } finally {
-    for (const image of images) image.free();
-  }
+  });
 }

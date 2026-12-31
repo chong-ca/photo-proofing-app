@@ -1,5 +1,6 @@
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { STORAGE_NOTICE_MS, STORAGE_RETENTION_MS } from '@trap-anh/shared';
+import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { albumPrefix } from './storage-keys.js';
 import { StorageOrphanService } from './storage-orphan.service.js';
@@ -18,10 +19,15 @@ export class StoragePurgeService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly orphans: StorageOrphanService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   start(): void {
     if (this.timer) return;
+    if (!this.env.STORAGE_CLEANUP_ENABLED) {
+      this.logger.warn('Job dọn kho ảnh đang tắt (STORAGE_CLEANUP_ENABLED=false)');
+      return;
+    }
     const tick = () => {
       void this.run().catch((err: unknown) => {
         this.logger.error(`Lượt dọn kho ảnh bị lỗi: ${String(err)}`);

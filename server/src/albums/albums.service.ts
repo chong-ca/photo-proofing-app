@@ -413,7 +413,7 @@ export class AlbumsService {
     const uploads = await Promise.all(
       input.files.map(async (f) => {
         const key = `${prefix}${randomUUID()}${EXT_BY_TYPE[f.contentType]}`;
-        return { fileName: f.fileName, key, url: await this.storage.presignPut(key, f.contentType) };
+        return { fileName: f.fileName, key, url: await this.storage.presignPut(key, f.contentType, f.sizeBytes) };
       }),
     );
     // Một lượt ký có thể trùng với lúc job đánh dấu. Chỉ trả URL nếu album vẫn nhận upload.
@@ -438,7 +438,7 @@ export class AlbumsService {
     let target: { folderId: string; pairedPhotoId?: string };
     if (input.kind === 'EDITED') {
       // Client gọi lại cùng key (retry): trả bản đã ghép, đừng xoá nhầm nó như "bản cũ".
-      const existing = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
+      const existing = await this.ingestion.findByUploadKey(input.key);
       if (existing) {
         if (input.originalPhotoId && existing.pairedPhotoId !== input.originalPhotoId) {
           throw new ConflictException('File đã được ghép với ảnh gốc khác');

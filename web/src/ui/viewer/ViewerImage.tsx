@@ -35,6 +35,7 @@ export function ViewerImage({ zoomSrc, ...props }: ViewerImageProps) {
         <ImageSource
           key={zoomSrc}
           src={zoomSrc}
+          fallbackSrc={props.fallbackSrc}
           alt=""
           waitForDecode
           className="pointer-events-none absolute inset-0 h-full w-full rounded-photo object-contain"

@@ -1,0 +1,103 @@
+# Chạy Tráp Ảnh trên một VPS. Hướng dẫn: docs/deploy-vps.md
+#   cd deploy && docker compose up -d --build --wait
+name: trap-anh
+
+x-app: &app
+  image: trap-anh-app
+  init: true
+  restart: unless-stopped
+  env_file: ${APP_ENV_FILE:-.env}
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://proofing:${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD}@postgres:5432/${DB_NAME:-proofing}
+  PORT: "4100"
+  # Caddy là proxy duy nhất đứng trước web. Bật proxy (đám mây cam) của Cloudflare thì phải cấu hình lại.
+  TRUST_PROXY_HOPS: "1"
+  BACKGROUND_JOBS_IN_WEB: "false"
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      APP_DOMAINS: ${APP_DOMAINS:?Thiếu APP_DOMAINS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+    logging: *logging
+
+  web:
+    <<: *app
+    build: { context: .. }
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  worker:
+    <<: *app
+    environment: *app-env
+    command: npm run start:worker
+    # Nhập ảnh Drive không được lấy hết CPU, RAM của web và Postgres trên máy 2 vCPU/4GB.
+    cpus: 1
+    mem_limit: 1200m
+    depends_on:
+      # Web chạy migration xong mới báo healthy.
+      web: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: proofing
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: proofing
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 128m
+    healthcheck:
+      # Qua TCP: lúc khởi tạo lần đầu, Postgres tạm chỉ nghe socket nội bộ rồi khởi động lại.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "proofing"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: *logging
+
+  backup:
+    image: trap-anh-backup
+    build: { context: .., dockerfile: deploy/backup.Dockerfile }
+    init: true
+    restart: unless-stopped
+    # Credential kho backup nằm riêng: web và worker không đọc được.
+    env_file: ${BACKUP_ENV_FILE:-.env.backup}
+    environment:
+      PGHOST: postgres
+      PGUSER: proofing
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${DB_NAME:-proofing}
+    command: loop
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      # Quá 2 giờ không có bản dump mới thì báo unhealthy.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/last-success -mmin -130 2>/dev/null)\""]
+      interval: 60s
+      start_period: 120s
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:

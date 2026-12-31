@@ -77,10 +77,11 @@ export class StorageService {
     );
   }
 
-  presignPut(key: string, contentType: string): Promise<string> {
+  /** Dung lượng nằm trong chữ ký để kho từ chối file khác mức client đã khai, trước khi file chiếm chỗ. */
+  presignPut(key: string, contentType: string, sizeBytes: number): Promise<string> {
     return getSignedUrl(
       this.client,
-      new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }),
+      new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ContentLength: sizeBytes }),
       { expiresIn: UPLOAD_URL_TTL_SECONDS },
     );
   }

@@ -46,6 +46,19 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid, S3_CORS_ORIGINS: 'https://trapanh.shop, *' })).toThrow(/S3_CORS_ORIGINS/);
   });
 
+  it('job dọn kho: mặc định bật với ngưỡng 500, từ chối giá trị sai', () => {
+    expect(loadEnv(valid)).toMatchObject({ STORAGE_CLEANUP_ENABLED: true, STORAGE_ORPHAN_MAX_DELETE: 500 });
+    expect(loadEnv({ ...valid, STORAGE_CLEANUP_ENABLED: 'false' }).STORAGE_CLEANUP_ENABLED).toBe(false);
+    expect(() => loadEnv({ ...valid, STORAGE_CLEANUP_ENABLED: 'off' })).toThrow(/STORAGE_CLEANUP_ENABLED/);
+    expect(() => loadEnv({ ...valid, STORAGE_ORPHAN_MAX_DELETE: '0' })).toThrow(/STORAGE_ORPHAN_MAX_DELETE/);
+  });
+
+  it('job nền chạy trong tiến trình web, trừ khi tắt để chạy worker riêng', () => {
+    expect(loadEnv(valid).BACKGROUND_JOBS_IN_WEB).toBe(true);
+    expect(loadEnv({ ...valid, BACKGROUND_JOBS_IN_WEB: 'false' }).BACKGROUND_JOBS_IN_WEB).toBe(false);
+    expect(() => loadEnv({ ...valid, BACKGROUND_JOBS_IN_WEB: 'no' })).toThrow(/BACKGROUND_JOBS_IN_WEB/);
+  });
+
   it('link demo cần đủ email và token 43 ký tự', () => {
     const token = 'a'.repeat(43);
     expect(loadEnv({ ...valid, DEMO_LOGIN_EMAIL: 'Demo@Test.vn', DEMO_LOGIN_TOKEN: token }).DEMO_LOGIN_EMAIL).toBe('demo@test.vn');

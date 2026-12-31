@@ -10,6 +10,8 @@ interface TitledText {
 export interface LandingCopy {
   /** Tiêu đề tab trình duyệt. */
   pageTitle: string;
+  /** Mô tả trên Google và khi chia sẻ link. */
+  pageDescription: string;
   nav: {
     features: string; how: string; pricing: string; faq: string; login: string;
     register: string; registerShort: string; switchLabel: string; menu: string; closeMenu: string;
@@ -41,6 +43,8 @@ export interface LandingCopy {
 
 const vi: LandingCopy = {
   pageTitle: `${PRODUCT_NAME} – Gửi ảnh cho khách chọn, gọn trong một đường link`,
+  pageDescription:
+    'Công cụ chọn ảnh cho studio cưới và nhiếp ảnh gia: gửi album qua một đường link, khách thả tim và góp ý trên điện thoại, studio nhận danh sách ảnh đã chốt.',
   nav: {
     features: 'Tính năng',
     how: 'Cách dùng',
@@ -149,6 +153,8 @@ const vi: LandingCopy = {
 
 const en: LandingCopy = {
   pageTitle: `${PRODUCT_NAME} – Client photo selection in a single link`,
+  pageDescription:
+    'Photo proofing for wedding studios and photographers: send one link, clients tap hearts and leave notes on their phone, and you get the final selection.',
   nav: {
     features: 'Features',
     how: 'How it works',

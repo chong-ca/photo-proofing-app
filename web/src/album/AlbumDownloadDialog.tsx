@@ -17,15 +17,15 @@ export function AlbumDownloadDialog({ token, album, open, onClose }: {
           <DownloadOption
             href={publicApi.downloadUrl(token, 'all', 'edited')}
             title="Ảnh đã chỉnh sửa"
-            detail="Bản studio đã sửa xong, chất lượng gốc"
+            detail="Bản studio đã sửa xong, cạnh dài tối đa 3000px"
           />
         )}
         <DownloadOption href={publicApi.downloadUrl(token, 'all', 'web')} title="Tất cả ảnh · bản xem" detail="Nhẹ, hợp để xem trên điện thoại" />
-        <DownloadOption href={publicApi.downloadUrl(token, 'all', 'original')} title="Tất cả ảnh · bản gốc" detail="Dung lượng lớn, nên tải bằng Wi-Fi" />
+        <DownloadOption href={publicApi.downloadUrl(token, 'all', 'original')} title="Tất cả ảnh · bản lớn" detail="Cạnh dài tối đa 3000px, không phải file gốc. Nên tải bằng Wi-Fi" />
         {album.pickedCount > 0 && (
           <>
             <DownloadOption href={publicApi.downloadUrl(token, 'picked', 'web')} title={`Ảnh đã chọn (${album.pickedCount}) · bản xem`} />
-            <DownloadOption href={publicApi.downloadUrl(token, 'picked', 'original')} title={`Ảnh đã chọn (${album.pickedCount}) · bản gốc`} />
+            <DownloadOption href={publicApi.downloadUrl(token, 'picked', 'original')} title={`Ảnh đã chọn (${album.pickedCount}) · bản lớn`} />
           </>
         )}
       </ul>

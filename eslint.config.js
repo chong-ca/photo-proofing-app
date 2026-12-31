@@ -38,9 +38,9 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    // Các script FFmpeg là JavaScript chạy trực tiếp bằng Node, không thuộc TS project.
+    // Script FFmpeg, dựng sẵn trang chủ và diễn tập khôi phục là JavaScript chạy trực tiếp bằng Node, không thuộc TS project.
     ...tseslint.configs.disableTypeChecked,
-    files: ['e2e/recording/**/*.mjs'],
+    files: ['e2e/recording/**/*.mjs', 'deploy/**/*.mjs', 'web/*.mjs'],
     languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: globals.node },
   },
 );

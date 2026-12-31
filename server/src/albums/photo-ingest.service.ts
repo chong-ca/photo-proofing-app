@@ -1,14 +1,14 @@
 import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import sharp from 'sharp';
 import exifr from 'exifr';
-import { EDITED_MATCH_REQUIRED, MAX_UPLOAD_BYTES } from '@trap-anh/shared';
+import { EDITED_MATCH_REQUIRED, MAX_PHOTO_EDGE, MAX_UPLOAD_BYTES, PHOTO_JPEG_QUALITY } from '@trap-anh/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { MOBILE_PREVIEW_WIDTH, THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
+import { displayKey, MOBILE_PREVIEW_WIDTH, THUMB_WIDTHS, thumbKey } from '../storage/storage-keys.js';
 import type { Photo as PhotoRow } from '../generated/prisma/client.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { parseExifDateTime } from './exif-time.js';
-import { heicPreview } from './heic-preview.js';
+import { decodeHeic, HeicDecoderError } from './heic-preview.js';
 
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
 const LARGEST_THUMB_WIDTH = Math.max(...THUMB_WIDTHS);
@@ -46,9 +46,18 @@ export class PhotoIngestService {
 
   async ingest(input: IngestInput): Promise<IngestResult> {
     // Finalize gọi lại cùng key (client retry) thì trả ảnh đã có, không làm lại.
-    const existing = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
+    const existing = await this.findByUploadKey(input.key);
     if (existing) return { kind: 'existing', photo: existing };
-    return this.withSlot(() => this.process(input));
+    const result = await this.withSlot(() => this.process(input));
+    if (result.kind !== 'missing') return result;
+    // Lượt chạy song song có thể vừa lưu bản thu nhỏ rồi xoá file gốc trước khi lượt này kịp đọc.
+    const raced = await this.findByUploadKey(input.key);
+    return raced ? { kind: 'existing', photo: raced } : result;
+  }
+
+  /** Ảnh đã lưu từ một key upload, dù kho đang giữ đúng file đó hay bản thu nhỏ của nó. */
+  findByUploadKey(key: string): Promise<PhotoRow | null> {
+    return this.prisma.photo.findFirst({ where: { storageKey: { in: [key, displayKey(key)] } } });
   }
 
   private async process(input: IngestInput): Promise<IngestResult> {
@@ -59,12 +68,32 @@ export class PhotoIngestService {
       throw new UnprocessableEntityException('Ảnh vượt quá 50MB');
     }
 
-    const bytes = await this.storage.getBytes(input.key);
-    const analysed = await analyse(bytes).catch(() => null);
+    const bytes = await this.storage.getBytes(input.key).catch(async (err: unknown) => {
+      if (await this.storage.headSize(input.key) === null) return null;
+      throw err;
+    });
+    if (!bytes) return { kind: 'missing' };
+    const analysed = await analyse(bytes).catch((err: unknown) => {
+      // Bộ giải mã chết hoặc quá giờ không có nghĩa là ảnh hỏng: giữ file để lượt sau thử lại.
+      if (err instanceof HeicDecoderError) throw err;
+      return null;
+    });
     if (!analysed) {
       await this.discard([input.key]);
       throw new UnprocessableEntityException('File không phải ảnh JPEG, PNG, WebP hoặc HEIC/HEIF hợp lệ');
     }
+
+    const storageKey = analysed.display ? displayKey(input.key) : input.key;
+    // Nén xong hết trước khi khoá album: khách đang chọn ảnh phải chờ khoá này.
+    const thumbs = await Promise.all(
+      THUMB_WIDTHS.filter((width) => width !== MOBILE_PREVIEW_WIDTH || analysed.width > width).map(async (width) => ({
+        width,
+        body: await sharp(analysed.pixels.data, { raw: analysed.pixels.raw })
+          .resize({ width, withoutEnlargement: true })
+          .webp({ quality: 80 })
+          .toBuffer(),
+      })),
+    );
 
     try {
       const saved = await this.prisma.$transaction(async (tx) => {
@@ -93,7 +122,7 @@ export class PhotoIngestService {
         const previous = input.pairedPhotoId
           ? await tx.photo.findUnique({ where: { pairedPhotoId: input.pairedPhotoId } })
           : null;
-        if (previous?.storageKey === input.key) return { kind: 'existing' as const, photo: previous, replaced: null };
+        if (previous && [input.key, storageKey].includes(previous.storageKey)) return { kind: 'existing' as const, photo: previous, replaced: null };
         if (previous) await tx.photo.deleteMany({ where: { id: previous.id } });
 
         const created = await tx.photo.create({
@@ -101,24 +130,20 @@ export class PhotoIngestService {
             albumId: input.albumId,
             folderId: input.folderId,
             fileName: input.fileName,
-            storageKey: input.key,
+            storageKey,
             width: analysed.width,
             height: analysed.height,
             hasMobilePreview: analysed.width > MOBILE_PREVIEW_WIDTH,
             takenAt: analysed.takenAt,
-            sizeBytes: BigInt(size),
+            sizeBytes: BigInt(analysed.display?.length ?? size),
             kind: input.kind ?? 'ORIGINAL',
             pairedPhotoId: input.pairedPhotoId ?? null,
           },
         });
-        for (const width of THUMB_WIDTHS) {
-          if (width === MOBILE_PREVIEW_WIDTH && !created.hasMobilePreview) continue;
-          const thumb = await sharp(analysed.preview.data, { raw: analysed.preview.raw })
-            .resize({ width, withoutEnlargement: true })
-            .webp({ quality: 80 })
-            .toBuffer();
-          await this.storage.put(thumbKey(input.albumId, created.id, width), thumb, 'image/webp', signal);
-        }
+        await Promise.all([
+          ...(analysed.display ? [this.storage.put(storageKey, analysed.display, 'image/jpeg', signal)] : []),
+          ...thumbs.map(({ width, body }) => this.storage.put(thumbKey(input.albumId, created.id, width), body, 'image/webp', signal)),
+        ]);
         return { kind: 'created' as const, photo: created, replaced: previous };
       }, { timeout: 60_000 });
       if (!saved) return { kind: 'missing' };
@@ -126,15 +151,16 @@ export class PhotoIngestService {
         await this.discard([input.key]);
         throw new NotFoundException({ message: 'Không tìm thấy ảnh gốc trong album', reason: EDITED_MATCH_REQUIRED });
       }
+      if (saved.kind === 'created' && storageKey !== input.key) await this.discard([input.key]);
       if (saved.replaced) {
-        const { id, storageKey } = saved.replaced;
-        await this.discard([storageKey, ...THUMB_WIDTHS.map((width) => thumbKey(input.albumId, id, width))]);
+        const { id, storageKey: replacedKey } = saved.replaced;
+        await this.discard([replacedKey, ...THUMB_WIDTHS.map((width) => thumbKey(input.albumId, id, width))]);
       }
       return { kind: saved.kind, photo: saved.photo };
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
       // Hai request finalize cùng key chạy song song: request kia đã tạo xong, dùng lại.
-      const raced = await this.prisma.photo.findUnique({ where: { storageKey: input.key } });
+      const raced = await this.findByUploadKey(input.key);
       if (raced) return { kind: 'existing', photo: raced };
       await this.discard([input.key]);
       return { kind: 'duplicate-name' };
@@ -171,19 +197,36 @@ interface Analysed {
   width: number;
   height: number;
   takenAt: Date | null;
-  /** Điểm ảnh đã xoay đúng chiều, sRGB 8-bit, rộng tối đa bằng thumbnail lớn nhất. */
-  preview: { data: Buffer; raw: { width: number; height: number; channels: 1 | 2 | 3 | 4 } };
+  /** JPEG thay cho file upload; null khi file đã đủ nhỏ để giữ nguyên. */
+  display: Buffer | null;
+  /** Điểm ảnh đã xoay đúng chiều, sRGB 8-bit: nguồn cho mọi thumbnail. */
+  pixels: RawImage;
+}
+
+export interface RawImage {
+  data: Buffer;
+  raw: { width: number; height: number; channels: 1 | 2 | 3 | 4 };
 }
 
 async function analyse(bytes: Buffer): Promise<Analysed> {
   const meta = await sharp(bytes, { failOn: 'error' }).metadata();
-  if (meta.format === 'heif' && meta.compression === 'hevc') {
-    const preview = await heicPreview(bytes, LARGEST_THUMB_WIDTH);
-    return { ...preview, takenAt: await readTakenAt(bytes) };
+  const exif = await readExifDate(bytes);
+  const takenAt = parseExifDateTime(exif.DateTimeOriginal, exif.OffsetTimeOriginal);
+  const heic = meta.format === 'heif' && meta.compression === 'hevc';
+  if (!heic && (!meta.format || !ACCEPTED_FORMATS.has(meta.format))) throw new Error('unsupported format');
+
+  // Trình duyệt không mở được HEIC nên luôn đổi sang JPEG, kể cả ảnh nhỏ.
+  if (heic || Math.max(meta.width, meta.height) > MAX_PHOTO_EDGE) {
+    const { data, info } = await (heic ? await decodeHeic(bytes) : sharp(bytes, { failOn: 'error' }).rotate())
+      .resize({ width: MAX_PHOTO_EDGE, height: MAX_PHOTO_EDGE, fit: 'inside', withoutEnlargement: true })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const pixels = { data, raw: { width: info.width, height: info.height, channels: info.channels } };
+    return { width: info.width, height: info.height, takenAt, display: await encodeDisplay(pixels, exif), pixels };
   }
-  if (!meta.format || !ACCEPTED_FORMATS.has(meta.format)) throw new Error('unsupported format');
-  // Giải mã file gốc đúng một lần. Lần giải mã này vừa là bước kiểm tra thân file (header hợp lệ nhưng
-  // thân hỏng thì metadata() vẫn qua), vừa là nguồn cho mọi thumbnail: giải mã ảnh 20MP là phần tốn CPU nhất
+
+  // Giải mã file đúng một lần. Lần giải mã này vừa là bước kiểm tra thân file (header hợp lệ nhưng
+  // thân hỏng thì metadata() vẫn qua), vừa là nguồn cho mọi thumbnail: giải mã là phần tốn CPU nhất
   // của một lần upload, không lặp lại cho từng cỡ thumbnail.
   const { data, info } = await sharp(bytes, { failOn: 'error' })
     .rotate()
@@ -193,20 +236,30 @@ async function analyse(bytes: Buffer): Promise<Analysed> {
 
   // EXIF orientation 5-8 là ảnh xoay 90°: kích thước hiển thị đảo chiều so với kích thước lưu.
   const rotated = (meta.orientation ?? 1) >= 5;
-  const width = rotated ? meta.height : meta.width;
-  const height = rotated ? meta.width : meta.height;
-
   return {
-    width,
-    height,
-    takenAt: await readTakenAt(bytes),
-    preview: { data, raw: { width: info.width, height: info.height, channels: info.channels } },
+    width: rotated ? meta.height : meta.width,
+    height: rotated ? meta.width : meta.height,
+    takenAt,
+    display: null,
+    pixels: { data, raw: { width: info.width, height: info.height, channels: info.channels } },
   };
 }
 
-async function readTakenAt(bytes: Buffer): Promise<Date | null> {
+function encodeDisplay(pixels: RawImage, exif: ExifDate): Promise<Buffer> {
+  const image = sharp(pixels.data, { raw: pixels.raw }).flatten({ background: '#ffffff' }).jpeg({ quality: PHOTO_JPEG_QUALITY });
+  // Chỉ chép giờ chụp để ứng dụng ảnh của khách xếp đúng ngày. Vị trí GPS không đi theo ảnh.
+  const dates = Object.fromEntries(Object.entries(exif).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  return (Object.keys(dates).length > 0 ? image.withExif({ IFD2: dates }) : image).toBuffer();
+}
+
+interface ExifDate {
+  DateTimeOriginal?: unknown;
+  OffsetTimeOriginal?: unknown;
+}
+
+async function readExifDate(bytes: Buffer): Promise<ExifDate> {
   const exif = (await exifr
     .parse(bytes, { pick: ['DateTimeOriginal', 'OffsetTimeOriginal'], reviveValues: false })
-    .catch(() => null)) as { DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown } | null;
-  return parseExifDateTime(exif?.DateTimeOriginal, exif?.OffsetTimeOriginal);
+    .catch(() => null)) as ExifDate | null | undefined;
+  return exif ?? {};
 }

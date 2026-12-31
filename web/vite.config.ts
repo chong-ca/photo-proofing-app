@@ -6,6 +6,8 @@ const apiPort = Number(process.env.API_PORT ?? 4100);
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // prerender.mjs đọc manifest để biết file CSS của trang chủ.
+  build: { manifest: true },
   server: {
     port: Number(process.env.WEB_PORT ?? 4101),
     // Lỡ trùng cổng mà Vite âm thầm nhảy sang cổng khác thì proxy và link chia sẻ đều sai.

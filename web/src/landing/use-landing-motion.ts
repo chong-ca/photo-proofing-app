@@ -17,6 +17,12 @@ export function useLandingMotion(mainRef: RefObject<HTMLElement | null>, lang: L
     const intro = main.querySelector('.landing-intro');
     const gallery = main.querySelector('.landing-intro-preview');
     if (!intro || !gallery) return;
+    const root = document.getElementById('root');
+    if (root?.hasAttribute('data-prerendered')) {
+      // Khách đã thấy phần này từ HTML dựng sẵn: chạy lại hiệu ứng sẽ làm nó chớp tắt.
+      root.removeAttribute('data-prerendered');
+      return;
+    }
 
     const media = gsap.matchMedia();
     media.add(MOTION, ({ conditions }) => {

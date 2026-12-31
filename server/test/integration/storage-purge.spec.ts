@@ -7,6 +7,7 @@ import { AdminStudiosService } from '../../src/admin/admin-studios.service.js';
 import { albumPrefix, editedPrefix, originalsPrefix, thumbKey } from '../../src/storage/storage-keys.js';
 import { StoragePurgeService } from '../../src/storage/storage-purge.service.js';
 import { StorageOrphanService } from '../../src/storage/storage-orphan.service.js';
+import { ENV, type Env } from '../../src/config/env.js';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -46,6 +47,17 @@ function editAlbum(id: string, body: Record<string, unknown>) {
 }
 
 describe('dọn kho ảnh', () => {
+  it.each([[true, 1], [false, 0]])('STORAGE_CLEANUP_ENABLED=%s thì start() chạy %i lượt mỗi job', (enabled, runs) => {
+    const orphans = t.app.get(StorageOrphanService);
+    const service = new StoragePurgeService(t.prisma, t.storage, orphans, { ...t.app.get<Env>(ENV), STORAGE_CLEANUP_ENABLED: enabled });
+    const expired = vi.spyOn(service, 'run').mockResolvedValue();
+    const orphaned = vi.spyOn(orphans, 'run').mockResolvedValue();
+    service.start();
+    service.onModuleDestroy();
+    expect(expired).toHaveBeenCalledTimes(runs);
+    expect(orphaned).toHaveBeenCalledTimes(runs);
+  });
+
   it.each([
     ['quá hạn 29 ngày', ago(29 * DAY), oldExpiry, false],
     ['đúng mốc 30 ngày', oldExpiry, oldExpiry, true],
@@ -188,7 +200,7 @@ describe('dọn kho ảnh', () => {
 
     deletion.mockRestore();
     const next = new Date(now.getTime() + HOUR);
-    const otherWorker = new StoragePurgeService(t.prisma, t.storage, t.app.get(StorageOrphanService));
+    const otherWorker = new StoragePurgeService(t.prisma, t.storage, t.app.get(StorageOrphanService), t.app.get<Env>(ENV));
     await Promise.all([purge.run(next), otherWorker.run(next)]);
     await purge.run(new Date(next.getTime() + HOUR));
     expect((await getAlbum(first)).filesPurgedAt).toEqual(next);
@@ -240,9 +252,9 @@ describe('dọn kho ảnh', () => {
     const { id, folderId } = await createSentAlbum(t, owner.cookie, { photoCount: 1 });
     await setDates(id);
     const sign = t.storage.presignPut.bind(t.storage);
-    vi.spyOn(t.storage, 'presignPut').mockImplementationOnce(async (key, mime) => {
+    vi.spyOn(t.storage, 'presignPut').mockImplementationOnce(async (...args) => {
       await purge.run(now);
-      return sign(key, mime);
+      return sign(...args);
     });
     await request(t.http()).post(`/api/albums/${id}/uploads`).set('Cookie', owner.cookie)
       .send({ folderId, files: [{ fileName: 'anh.png', contentType: 'image/png', sizeBytes: 100 }] }).expect(409);

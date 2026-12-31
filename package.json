@@ -16,6 +16,7 @@
     "build": "npm run build -w @trap-anh/shared && npm run build -w @trap-anh/server && npm run build -w @trap-anh/web",
     "build:shared": "npm run build -w @trap-anh/shared",
     "start:render": "npm run db:deploy && npm run db:seed:platform -w @trap-anh/server && npm run start:prod -w @trap-anh/server",
+    "start:worker": "npm run start:worker -w @trap-anh/server",
     "dev:server": "npm run build:shared && npm run dev -w @trap-anh/server",
     "dev:web": "npm run build:shared && npm run dev -w @trap-anh/web",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",

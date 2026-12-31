@@ -14,6 +14,12 @@ const envSchema = z.object({
   S3_BUCKET: z.string().min(3),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
+  // Tắt trước khi khôi phục DB hoặc đổi bucket: job so kho ảnh với DB nên DB cũ hơn kho sẽ làm mất ảnh thật.
+  STORAGE_CLEANUP_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  // Một lượt tìm thấy nhiều file mồ côi hơn số này thì dừng, vì thường là DB sai chứ không phải rác thật.
+  STORAGE_ORPHAN_MAX_DELETE: z.coerce.number().int().min(1).default(500),
+  // false khi có tiến trình worker riêng (npm run start:worker). Không có worker mà đặt false thì job nền không chạy.
+  BACKGROUND_JOBS_IN_WEB: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   GOOGLE_DRIVE_API_KEY: z.string().trim().transform((key) => key || undefined).optional(),
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   ALBUM_EMAIL_FROM: z.string().trim().min(1).optional(),

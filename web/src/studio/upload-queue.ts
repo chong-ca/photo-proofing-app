@@ -23,6 +23,8 @@ interface UploadLink {
 
 /** Ba bước upload một ảnh; tách ra để test hàng đợi mà không cần mạng thật. */
 export interface UploadTransport {
+  /** Chạy trước khi xin link vì link khoá đúng dung lượng file sẽ gửi. */
+  prepare?: (file: File) => Promise<File>;
   presign: (files: File[]) => Promise<UploadLink[]>;
   put: (url: string, file: File, onProgress: (ratio: number) => void) => Promise<void>;
   finalize: (key: string, fileName: string) => Promise<void>;
@@ -108,17 +110,34 @@ export async function runUploadBatches(batches: UploadBatch[], opts: RunOptions)
     const queue = items.filter((i) => i.status === 'queued');
     const needPut = queue.filter((item) => !item.uploadedKey);
     const putIndexes = new Map(needPut.map((item, index) => [item.id, index]));
+    const prepared = new Map<string, Promise<File>>();
     const signedBatches = new Map<number, Promise<{ links: UploadLink[]; requestedAt: number } | null>>();
+
+    function prepare(item: UploadItem): Promise<File> {
+      let pending = prepared.get(item.id);
+      if (!pending) {
+        pending = transport.prepare?.(item.file) ?? Promise.resolve(item.file);
+        prepared.set(item.id, pending);
+      }
+      return pending;
+    }
 
     async function presignedLink(index: number) {
       const start = index - (index % PRESIGN_BATCH_SIZE);
       let pending = signedBatches.get(start);
       if (!pending) {
-        const files = needPut.slice(start, start + PRESIGN_BATCH_SIZE).map((item) => item.file);
-        if (files.length === 1) return undefined;
-        const requestedAt = Date.now();
-        pending = transport.presign(files)
-          .then((links) => ({ links, requestedAt }))
+        const batch = needPut.slice(start, start + PRESIGN_BATCH_SIZE);
+        if (batch.length === 1) return undefined;
+        pending = Promise.all(batch.map(prepare))
+          .then(async (files) => {
+            // Chuẩn bị sẵn lô kế tiếp trong lúc lô này đang gửi, để đường truyền không phải chờ.
+            for (const next of needPut.slice(start + PRESIGN_BATCH_SIZE, start + 2 * PRESIGN_BATCH_SIZE)) {
+              // Lỗi được báo khi tới lượt gửi chính ảnh đó.
+              prepare(next).catch(() => undefined);
+            }
+            const requestedAt = Date.now();
+            return { links: await transport.presign(files), requestedAt };
+          })
           // Một tên file lỗi hoặc lần gọi mạng lỗi không làm hỏng các ảnh còn lại trong lô.
           .catch(() => null);
         signedBatches.set(start, pending);
@@ -134,10 +153,12 @@ export async function runUploadBatches(batches: UploadBatch[], opts: RunOptions)
           if (!uploadedKey) {
             onUpdate(item.id, { status: 'uploading', progress: 0, error: null, retryable: false });
             const cached = attempt === 0 ? await presignedLink(putIndexes.get(item.id)!) : undefined;
-            const link = cached ?? (await transport.presign([item.file]))[0];
+            const file = await prepare(item);
+            const link = cached ?? (await transport.presign([file]))[0];
             if (!link) throw new Error('Server không cấp link upload');
-            await transport.put(link.url, item.file, (progress) => onUpdate(item.id, { progress }));
+            await transport.put(link.url, file, (progress) => onUpdate(item.id, { progress }));
             uploadedKey = link.key;
+            prepared.delete(item.id);
           }
           onUpdate(item.id, { status: 'processing', progress: 1, error: null, retryable: false, uploadedKey });
           await transport.finalize(uploadedKey, item.file.name);

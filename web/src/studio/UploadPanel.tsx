@@ -134,6 +134,9 @@ export function UploadPanel({ album, uploader }: { album: AlbumDetail; uploader:
           <span className="hidden sm:inline">Kéo thả ảnh vào đây · </span>
           JPEG, PNG, WebP, HEIC/HEIF · tối đa 50MB/ảnh
         </p>
+        <p className="max-w-md text-xs text-neutral-500">
+          Tráp Ảnh chỉ lưu bản cạnh dài tối đa 3000px để xem và tải về, không lưu file gốc. Studio hãy tự giữ file gốc để in ấn.
+        </p>
         <div data-studio-guide="upload-files" className="flex flex-wrap justify-center gap-2">
           <label className={`${btn.primary} cursor-pointer focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2`}>
             <UploadIcon width={16} height={16} /> Chọn ảnh từ máy

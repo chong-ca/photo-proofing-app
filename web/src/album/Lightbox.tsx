@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
-import { DRAWING_STROKES_MAX, type Comment, type PrintMark, type PublicAlbum } from '@trap-anh/shared';
+import { DRAWING_STROKES_MAX, MAX_PHOTO_EDGE, type Comment, type PrintMark, type PublicAlbum } from '@trap-anh/shared';
 import { publicApi } from '../api/public';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { useEscapeLayer } from '../ui/escape-stack';
@@ -168,6 +168,10 @@ export function Lightbox({
     onOpenGuide();
   };
 
+  // Bản xem rộng 1600px. Ảnh cũ chưa thu nhỏ có thể nặng tới 50MB nên không dùng để phóng.
+  const hasLargerVersion = photo.width > 1600 && Math.max(photo.width, photo.height) <= MAX_PHOTO_EDGE;
+  const zoomSrc = album.allowDownload && hasLargerVersion ? publicApi.photoDownloadUrl(token, photo.id) : photo.previewUrl;
+
   const canLikeByGesture = album.selectionOpen && !draft.active && !photo.edited;
   // Như Instagram: chạm đúp chỉ thả tim, không bỏ tim. Muốn bỏ thì bấm nút tim.
   const likeByGesture = (at: number) => {
@@ -257,7 +261,7 @@ export function Lightbox({
               <ViewerImage
                 src={fitPreviewUrl(photo, mobile)}
                 fallbackSrc={photo.previewUrl}
-                zoomSrc={zoom.zoomed ? photo.previewUrl : undefined}
+                zoomSrc={zoom.zoomed ? zoomSrc : undefined}
                 thumbnail={photo.thumbUrl}
                 alt={photo.fileName}
                 width={photo.width}

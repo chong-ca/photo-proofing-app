@@ -57,6 +57,13 @@ describe('presign', () => {
     expect(uploads[0]?.key).not.toBe(uploads[1]?.key);
   });
 
+  // Kho S3 local không kiểm chữ ký nên chỉ kiểm được URL đã khoá dung lượng, chưa kiểm được việc kho từ chối.
+  it('URL khoá đúng dung lượng đã khai', async () => {
+    const res = await presign([{ fileName: 'a.jpg', contentType: 'image/jpeg', sizeBytes: 1000 }]).expect(200);
+    const url = new URL((res.body as { uploads: { url: string }[] }).uploads[0]?.url ?? '');
+    expect(url.searchParams.get('X-Amz-SignedHeaders')?.split(';')).toContain('content-length');
+  });
+
   it('đúng 50MB được nhận', async () => {
     await presign([{ fileName: 'a.jpg', contentType: 'image/jpeg', sizeBytes: MAX_UPLOAD_BYTES }]).expect(200);
   });

@@ -22,6 +22,7 @@ export interface FakeOptions {
   /** Album đã giao: ảnh 1 có bản chỉnh sửa, chọn ảnh đã đóng. */
   delivered?: boolean;
   allowDownload?: boolean;
+  photoWidth?: number;
   emailNotificationsEnabled?: boolean;
   studio?: Partial<PublicAlbum['studio']>;
 }
@@ -38,7 +39,7 @@ export function createFakeApi(opts: FakeOptions = {}) {
     id: photoId(i + 1),
     folderId: folders[i % folders.length]?.id ?? 'f1',
     fileName: `IMG_${String(i + 1).padStart(4, '0')}.jpg`,
-    width: 1200,
+    width: opts.photoWidth ?? 1200,
     height: 800,
     takenAt: new Date(Date.UTC(2026, 4, 1, i)).toISOString(),
     createdAt: new Date(Date.UTC(2026, 4, 2, i)).toISOString(),

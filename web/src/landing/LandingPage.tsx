@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import type { PublicPlan } from '@trap-anh/shared';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/500.css';
@@ -56,7 +56,7 @@ export function LandingPage({ lang }: { lang: Lang }) {
   const menu = useResponsiveDialog('(min-width: 64rem)');
   const stopSectionScroll = useRef<(() => void) | undefined>(undefined);
   const navigate = useNavigate();
-  const initialHash = useRef(window.location.hash);
+  const initialHash = useRef(useLocation().hash);
   const initialHashTarget = useRef<Element>(null);
   const plans = useQuery({ queryKey: publicPlansKey, queryFn: ({ signal }) => publicPlans(signal) }).data ?? [];
   const hasPricing = plans.length > 0;

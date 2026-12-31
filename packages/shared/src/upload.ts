@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+// Kho chỉ giữ bản đủ nét để xem và tải về. Studio tự giữ file gốc để in.
+export const MAX_PHOTO_EDGE = 3000;
+export const PHOTO_JPEG_QUALITY = 85;
 export const MAX_FILES_PER_PRESIGN = 100;
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'] as const;
 export const ALLOWED_IMAGE_TYPES_MESSAGE = 'Chỉ nhận ảnh JPEG, PNG, WebP hoặc HEIC/HEIF';
